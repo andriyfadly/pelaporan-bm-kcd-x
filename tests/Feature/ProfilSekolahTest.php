@@ -2,6 +2,8 @@
 
 namespace Tests\Feature;
 
+use App\Models\Master\Pegawai;
+use App\Models\Master\PenugasanPegawai;
 use App\Models\Master\Sekolah;
 use App\Models\User;
 use Database\Seeders\PeranDanHakAksesSeeder;
@@ -35,6 +37,75 @@ class ProfilSekolahTest extends TestCase
         $user->assignRole($role);
 
         return $user;
+    }
+
+    public function test_pejabat_berwenang_tersimpan_sebagai_penugasan(): void
+    {
+        $sekolah = $this->sekolah();
+        $operator = $this->user($sekolah, 'op.pejabat');
+
+        $this->actingAs($operator)
+            ->put(route('master-data.profil-sekolah.update'), [
+                'alamat' => 'Jl. Raya No. 1',
+                'kota' => 'Kota Bandung',
+                'kode_pos' => '40111',
+                'pejabat' => [
+                    'kepala_sekolah' => ['nama' => 'Drs. Asep', 'nip' => '19700101', 'pangkat' => 'IV/a'],
+                    'wakasek_sarpras' => ['nama' => 'Budi', 'nip' => '19800202', 'pangkat' => 'III/c'],
+                    'pembantu_pengurus_barang' => ['nama' => '', 'nip' => '', 'pangkat' => ''],
+                ],
+            ])
+            ->assertRedirect()
+            ->assertSessionHas('success');
+
+        $penugasan = PenugasanPegawai::query()
+            ->where('sekolah_id', $sekolah->id)
+            ->whereNull('selesai_menjabat')
+            ->with('pegawai:id,nama_lengkap,nip,pangkat_golongan', 'jabatan:id,kode')
+            ->get()
+            ->keyBy(fn (PenugasanPegawai $p): string => (string) $p->jabatan?->kode);
+
+        // Acuan mengisi tiga pejabat; yang namanya kosong tidak punya penugasan.
+        $this->assertArrayHasKey('kepala_sekolah', $penugasan->all());
+        $this->assertArrayHasKey('wakasek_sarpras', $penugasan->all());
+        $this->assertArrayNotHasKey('pembantu_pengurus_barang', $penugasan->all());
+
+        $this->assertSame('Drs. Asep', $penugasan['kepala_sekolah']->pegawai->nama_lengkap);
+        $this->assertSame('19700101', $penugasan['kepala_sekolah']->pegawai->nip);
+        $this->assertSame('IV/a', $penugasan['kepala_sekolah']->pegawai->pangkat_golongan);
+
+        // Nilai terkirim balik ke form supaya operator melihat yang tersimpan.
+        $this->actingAs($operator)
+            ->get(route('master-data.profil-sekolah.edit'))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('sekolah.pejabat.kepala_sekolah.nama', 'Drs. Asep')
+                ->where('sekolah.pejabat.wakasek_sarpras.nip', '19800202')
+                ->where('sekolah.pejabat.pembantu_pengurus_barang.nama', ''));
+    }
+
+    public function test_mengosongkan_nama_pejabat_mengakhiri_penugasan(): void
+    {
+        $sekolah = $this->sekolah();
+        $operator = $this->user($sekolah, 'op.pejabat2');
+
+        $this->actingAs($operator)->put(route('master-data.profil-sekolah.update'), [
+            'pejabat' => ['kepala_sekolah' => ['nama' => 'Drs. Asep', 'nip' => '19700101']],
+        ])->assertRedirect();
+
+        $this->actingAs($operator)->put(route('master-data.profil-sekolah.update'), [
+            'pejabat' => ['kepala_sekolah' => ['nama' => '', 'nip' => '', 'pangkat' => '']],
+        ])->assertRedirect();
+
+        $aktif = PenugasanPegawai::query()
+            ->where('sekolah_id', $sekolah->id)
+            ->whereNull('selesai_menjabat')
+            ->count();
+
+        $this->assertSame(0, $aktif);
+        // Histori tidak dihapus: pegawai dan periode lamanya tetap ada.
+        $this->assertSame(1, Pegawai::where('sekolah_id', $sekolah->id)->count());
+        $this->assertSame(1, PenugasanPegawai::where('sekolah_id', $sekolah->id)->count());
     }
 
     public function test_operator_dapat_melihat_dan_mengisi_profil_sekolah_sendiri(): void

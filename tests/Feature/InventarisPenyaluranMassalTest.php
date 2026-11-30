@@ -193,6 +193,30 @@ class InventarisPenyaluranMassalTest extends TestCase
         $this->assertSame(0, Mutasi::count());
     }
 
+    public function test_pembatas_tahun_ditandai_saat_barang_sama_beda_tahun(): void
+    {
+        // Barang identik (nama, merk, kode, harga) dengan tahun perolehan berbeda:
+        // acuan menyisipkan pembatas hijau di antara kedua kelompok.
+        app(PendaftaranInventarisService::class)->daftarkan($this->sekolah->id, [
+            'kode_barang' => '1.3.2.10.01.02.002',
+            'nama_barang' => 'Laptop',
+            'merk_tipe' => 'Lenovo',
+            'volume' => 1,
+            'harga_satuan' => 0,
+            'tanggal_perolehan' => '2025-03-10',
+        ]);
+
+        $this->actingAs($this->operator)
+            ->get(route('pencatatan-bm.penyaluran.index'))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                // Urutan acuan: tahun terbaru dulu, jadi baris 2026 di depan.
+                ->where('baris.0.tahun_perolehan', 2026)
+                ->where('baris.0.pemisah_tahun', false)
+                ->where('baris.3.tahun_perolehan', 2025)
+                ->where('baris.3.pemisah_tahun', true));
+    }
+
     public function test_restart_penyaluran_mengosongkan_lokasi_dan_mencatat_koreksi(): void
     {
         $unit = $this->units[0];

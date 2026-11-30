@@ -123,34 +123,7 @@ class InventarisKonsolTest extends TestCase
             ->assertInertia(fn ($page) => $page->has('units.data', 0));
     }
 
-    public function test_hapus_semua_hanya_menyentuh_sekolah_sendiri(): void
-    {
-        $lain = app(PendaftaranInventarisService::class)->daftarkan($this->sekolahLain->id, [
-            'kode_barang' => '1.3.2.10.01.02.002',
-            'nama_barang' => 'Laptop Lain',
-            'volume' => 1,
-            'tanggal_perolehan' => '2026-03-10',
-        ])[0];
-
-        $this->actingAs($this->operator)
-            ->post(route('pencatatan-bm.inventaris.destroy-semua'), ['konfirmasi' => 'HAPUS SEMUA'])
-            ->assertRedirect()
-            ->assertSessionHas('success');
-
-        $this->assertSame(InventarisUnit::STATUS_DIHAPUS_MANUAL, $this->unit->fresh()->status);
-        $this->assertSame(InventarisUnit::STATUS_AKTIF, $lain->fresh()->status);
-    }
-
-    public function test_hapus_semua_menolak_konfirmasi_salah(): void
-    {
-        $this->actingAs($this->operator)
-            ->post(route('pencatatan-bm.inventaris.destroy-semua'), ['konfirmasi' => 'hapus'])
-            ->assertSessionHasErrors('konfirmasi');
-
-        $this->assertSame(InventarisUnit::STATUS_AKTIF, $this->unit->fresh()->status);
-    }
-
-    public function test_kondisi_massal_mengubah_semua_unit_dan_mencatat_koreksi(): void
+    public function test_kondisi_per_baris_mengubah_semua_unit_dan_mencatat_koreksi(): void
     {
         $kedua = app(PendaftaranInventarisService::class)->daftarkan($this->sekolah->id, [
             'kode_barang' => '1.3.2.10.01.02.002',
@@ -162,19 +135,21 @@ class InventarisKonsolTest extends TestCase
         ])[0];
 
         $this->actingAs($this->operator)
-            ->put(route('pencatatan-bm.inventaris.kondisi-massal'), [
-                'unit_ids' => [$this->unit->id, $kedua->id],
-                'kondisi' => [$this->unit->id => 'RR', $kedua->id => 'RB'],
+            ->put(route('pencatatan-bm.inventaris.kondisi', $this->unit), [
+                'items' => [
+                    ['id' => $this->unit->id, 'kondisi' => 'RR'],
+                    ['id' => $kedua->id, 'kondisi' => 'RB'],
+                ],
             ])
             ->assertRedirect()
-            ->assertSessionHas('success', 'Kondisi detail seluruh unit berhasil disimpan!');
+            ->assertSessionHas('success');
 
         $this->assertSame('RR', $this->unit->fresh()->kondisi);
         $this->assertSame('RB', $kedua->fresh()->kondisi);
         $this->assertSame(2, Mutasi::where('jenis', 'koreksi')->count());
     }
 
-    public function test_kondisi_massal_menolak_unit_sekolah_lain(): void
+    public function test_kondisi_per_baris_menolak_unit_sekolah_lain(): void
     {
         $lain = app(PendaftaranInventarisService::class)->daftarkan($this->sekolahLain->id, [
             'kode_barang' => '1.3.2.10.01.02.002',
@@ -185,13 +160,65 @@ class InventarisKonsolTest extends TestCase
         ])[0];
 
         $this->actingAs($this->operator)
-            ->put(route('pencatatan-bm.inventaris.kondisi-massal'), [
-                'unit_ids' => [$this->unit->id, $lain->id],
-                'kondisi' => [$this->unit->id => 'RR', $lain->id => 'RR'],
+            ->put(route('pencatatan-bm.inventaris.kondisi', $this->unit), [
+                'items' => [
+                    ['id' => $this->unit->id, 'kondisi' => 'RR'],
+                    ['id' => $lain->id, 'kondisi' => 'RR'],
+                ],
             ])
             ->assertNotFound();
 
         $this->assertSame(InventarisUnit::KONDISI_BELUM_DISET, $this->unit->fresh()->kondisi);
+    }
+
+    public function test_edit_menambah_volume_membuat_unit_baru(): void
+    {
+        $this->actingAs($this->operator)
+            ->put(route('pencatatan-bm.inventaris.update', $this->unit), $this->payload([
+                'volume' => 3,
+                'unit_ids' => [$this->unit->id],
+            ]))
+            ->assertRedirect()
+            ->assertSessionHas('success');
+
+        $unit = InventarisUnit::query()
+            ->where('sekolah_id', $this->sekolah->id)
+            ->whereIn('status', [InventarisUnit::STATUS_AKTIF])
+            ->orderBy('nomor_register')
+            ->get();
+
+        $this->assertCount(3, $unit);
+        $this->assertSame(['001', '002', '003'], $unit->pluck('nomor_register')->all());
+        $this->assertSame(['Lenovo'], $unit->pluck('merk_tipe')->unique()->values()->all());
+    }
+
+    public function test_edit_mengurangi_volume_menandai_unit_terakhir_dihapus(): void
+    {
+        $this->actingAs($this->operator)
+            ->put(route('pencatatan-bm.inventaris.update', $this->unit), $this->payload([
+                'volume' => 2,
+                'unit_ids' => [$this->unit->id],
+            ]))
+            ->assertRedirect();
+
+        $unit = InventarisUnit::query()
+            ->where('sekolah_id', $this->sekolah->id)
+            ->orderBy('nomor_register')
+            ->get();
+
+        $this->assertSame(['001', '002'], $unit->pluck('nomor_register')->all());
+
+        $this->actingAs($this->operator)
+            ->put(route('pencatatan-bm.inventaris.update', $this->unit), $this->payload([
+                'volume' => 1,
+                'unit_ids' => $unit->pluck('id')->all(),
+            ]))
+            ->assertRedirect();
+
+        $this->assertSame(
+            InventarisUnit::STATUS_DIHAPUS_MANUAL,
+            InventarisUnit::where('nomor_register', '002')->firstOrFail()->status,
+        );
     }
 
     public function test_pratinjau_register_tidak_menaikkan_sequence(): void

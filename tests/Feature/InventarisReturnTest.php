@@ -177,6 +177,37 @@ class InventarisReturnTest extends TestCase
         $this->assertSame('B', $mutasi->asal_kondisi);
     }
 
+    public function test_pengembalian_menerima_satu_nomor_unit(): void
+    {
+        // Acuan memakai satu kolom "Ketik No. Unit Yang Rusak/Kembali"
+        // (`Contoh: 009 atau 9`), bukan rentang awal-akhir.
+        $this->salurkan();
+
+        $this->actingAs($this->operator)
+            ->post(route('pencatatan-bm.pengembalian.store'), [
+                'unit_ids' => [$this->unit->id],
+                'unit_reg' => '009',
+                'kondisi' => 'B',
+            ])
+            ->assertSessionHasErrors('unit_reg');
+
+        $this->assertSame(InventarisUnit::STATUS_AKTIF, $this->unit->fresh()->status);
+
+        $this->actingAs($this->operator)
+            ->post(route('pencatatan-bm.pengembalian.store'), [
+                'unit_ids' => [$this->unit->id],
+                'unit_reg' => '1',
+                'kondisi' => 'RR',
+            ])
+            ->assertRedirect()
+            ->assertSessionHas('dokumen_id');
+
+        $unit = $this->unit->fresh();
+        $this->assertSame(InventarisUnit::STATUS_DIKEMBALIKAN, $unit->status);
+        $this->assertSame('RR', $unit->kondisi);
+        $this->assertSame(1, Dokumen::where('jenis', 'pengembalian')->count());
+    }
+
     public function test_pengembalian_tanpa_kondisi_ditolak(): void
     {
         $this->salurkan();

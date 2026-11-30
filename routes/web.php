@@ -17,6 +17,7 @@ use App\Http\Controllers\DistribusiBhp\ReviewPengajuanController as BhpReviewPen
 use App\Http\Controllers\DistribusiBhp\SaldoAwalController as BhpSaldoAwalController;
 use App\Http\Controllers\DistribusiBhp\SettingsController as BhpSettingsController;
 use App\Http\Controllers\Master\JabatanController as MasterJabatanController;
+use App\Http\Controllers\Master\KodeSekolahController as MasterKodeSekolahController;
 use App\Http\Controllers\Master\PegawaiController as MasterPegawaiController;
 use App\Http\Controllers\Master\PenugasanPegawaiController as MasterPenugasanPegawaiController;
 use App\Http\Controllers\Master\ProfilSekolahController as MasterProfilSekolahController;
@@ -255,6 +256,8 @@ Route::middleware(['auth'])->group(function () {
     Route::prefix('master-data')->name('master-data.')->middleware('permission:kelola-master-data-sekolah')->group(function () {
         Route::get('/profil-sekolah', [MasterProfilSekolahController::class, 'edit'])->name('profil-sekolah.edit');
         Route::put('/profil-sekolah', [MasterProfilSekolahController::class, 'update'])->name('profil-sekolah.update');
+        // Daftar kode sekolah lintas tenant (kode_sekolah.php): hanya-baca.
+        Route::get('/kode-sekolah', [MasterKodeSekolahController::class, 'index'])->name('kode-sekolah.index');
     });
 
     // Master aset milik sekolah — dipakai sebagai penempatan/penanggung jawab
@@ -331,16 +334,12 @@ Route::middleware(['auth'])->group(function () {
                 ->middleware(['permission:kelola-inventaris-bm', 'throttle:120,1'])->name('inventaris.cari-kode-barang');
             Route::get('/inventaris/{unit}', [PencatatanInventarisController::class, 'show'])->name('inventaris.show');
             Route::get('/inventaris/{unit}/kartu', [PencatatanInventarisController::class, 'kartu'])->name('inventaris.kartu');
-            Route::put('/inventaris/kondisi-massal', [PencatatanInventarisController::class, 'updateKondisiMassal'])
-                ->middleware('permission:kelola-inventaris-bm')->name('inventaris.kondisi-massal');
             Route::put('/inventaris/{unit}/kondisi', [PencatatanInventarisController::class, 'updateKondisi'])
                 ->middleware('permission:kelola-inventaris-bm')->name('inventaris.kondisi');
             Route::put('/inventaris/{unit}', [PencatatanInventarisController::class, 'update'])
                 ->middleware('permission:kelola-inventaris-bm')->name('inventaris.update');
             Route::delete('/inventaris/{unit}', [PencatatanInventarisController::class, 'destroy'])
                 ->middleware('permission:kelola-inventaris-bm')->name('inventaris.destroy');
-            Route::post('/inventaris-hapus-semua', [PencatatanInventarisController::class, 'destroySemua'])
-                ->middleware('permission:kelola-inventaris-bm')->name('inventaris.destroy-semua');
             Route::get('/inventaris-export', [PencatatanInventarisController::class, 'export'])
                 ->middleware(['permission:cetak-inventaris-bm', 'throttle:30,1'])->name('inventaris.export');
 

@@ -237,24 +237,6 @@ class InventarisHalamanTest extends TestCase
             ->assertInertia(fn ($page) => $page->has('baris', 1)->has('riwayat', 0));
     }
 
-    public function test_halaman_dokumen_menampilkan_riwayat_dokumen(): void
-    {
-        activity()->withoutLogging(fn () => Dokumen::create([
-            'sekolah_id' => $this->sekolah->id,
-            'jenis' => 'bast',
-            'nomor' => 'BAST-01',
-            'payload' => ['sekolah' => ['nama_sekolah' => 'SMA Halaman']],
-        ]));
-
-        $this->actingAs($this->operator)
-            ->get(route('pencatatan-bm.dokumen.index'))
-            ->assertOk()
-            ->assertInertia(fn ($page) => $page
-                ->has('dokumen', 1)
-                // Prop ini dipakai bagian "Cetak Langsung"; tanpa itu UI blank.
-                ->has('ruangList'));
-    }
-
     public function test_halaman_dokumen_menyediakan_ruang_untuk_cetak_kir(): void
     {
         activity()->withoutLogging(fn () => Ruang::create([

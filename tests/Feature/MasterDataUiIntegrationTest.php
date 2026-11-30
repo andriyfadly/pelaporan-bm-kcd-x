@@ -79,7 +79,7 @@ class MasterDataUiIntegrationTest extends TestCase
             ->assertInertia(fn ($page) => $page
                 ->component('MasterData/Pegawai/Index')
                 ->has('pegawai.0', fn ($item) => $item
-                    ->hasAll(['id', 'nama_lengkap', 'nip', 'pangkat_golongan', 'unit_aktif_count'])
+                    ->hasAll(['id', 'nama_lengkap', 'nip', 'pangkat_golongan', 'jabatan'])
                     ->etc()));
     }
 

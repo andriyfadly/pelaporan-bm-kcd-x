@@ -27,7 +27,6 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
-use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 use Inertia\Inertia;
@@ -270,63 +269,9 @@ class InventarisController extends Controller
     }
 
     /**
-     * `Ubah Semua Sekaligus` dari acuan: pilih banyak unit, satu kondisi untuk
-     * semua, tetap tercatat sebagai koreksi per unit.
-     */
-    public function updateKondisiMassal(Request $request): RedirectResponse
-    {
-        $validated = $request->validate([
-            'unit_ids' => ['required', 'array', 'min:1', 'max:200'],
-            'unit_ids.*' => ['required', 'uuid', 'exists:inventaris_unit,id'],
-            'kondisi' => ['required', 'array'],
-            'kondisi.*' => [Rule::in(array_keys(InventarisUnit::KONDISI))],
-        ]);
-
-        $sekolahId = $this->resolveSekolahIdWajib($request);
-
-        $units = InventarisUnit::query()
-            ->where('sekolah_id', $sekolahId)
-            ->whereIn('id', $validated['unit_ids'])
-            ->get();
-
-        if ($units->count() !== count($validated['unit_ids'])) {
-            abort(404);
-        }
-
-        $tanpaKondisi = array_diff($validated['unit_ids'], array_keys($validated['kondisi']));
-
-        if ($tanpaKondisi !== []) {
-            throw ValidationException::withMessages([
-                'kondisi' => 'Setiap unit yang dipilih harus punya nilai kondisi.',
-            ]);
-        }
-
-        DB::transaction(function () use ($units, $validated, $request): void {
-            foreach ($units as $unit) {
-                $this->pastikanSekolahSendiri($request, $unit->sekolah_id);
-                Gate::authorize('update', $unit);
-                $this->pastikanBisaDiubah($unit);
-
-                $kondisi = $validated['kondisi'][$unit->id];
-
-                if ($kondisi === $unit->kondisi) {
-                    continue;
-                }
-
-                $this->mutasi->koreksi(
-                    $unit,
-                    ['kondisi' => $kondisi, 'tanggal' => now()->toDateString()],
-                    (string) $request->user()->id,
-                );
-            }
-        });
-
-        return back()->with('success', 'Kondisi detail seluruh unit berhasil disimpan!');
-    }
-
-    /**
-     * Edit data barang satu unit atau satu rentang register. Register dan volume
-     * tidak berubah: nomor yang sudah terbit tidak boleh bergeser karena koreksi data.
+     * Edit data barang satu unit atau satu rentang register. Nomor register yang
+     * sudah terbit tidak bergeser; perubahan volume menambah unit baru dengan
+     * nomor berikutnya atau menghapus unit bernomor terbesar, seperti acuan.
      */
     public function update(UpdateInventarisRequest $request, InventarisUnit $unit): RedirectResponse
     {
@@ -341,7 +286,9 @@ class InventarisController extends Controller
             ? array_values(array_unique($validated['unit_ids']))
             : [$unit->id];
 
-        unset($validated['kondisi'], $validated['foto'], $validated['unit_ids']);
+        $volumeBaru = isset($validated['volume']) ? (int) $validated['volume'] : null;
+
+        unset($validated['kondisi'], $validated['foto'], $validated['unit_ids'], $validated['volume']);
 
         $atribut = $validated + [
             'tahun_perolehan' => $tanggal->year,
@@ -350,7 +297,7 @@ class InventarisController extends Controller
             'nilai_perolehan_unit' => (float) ($validated['nilai_perolehan_unit'] ?? $validated['harga_satuan'] ?? 0),
         ];
 
-        DB::transaction(function () use ($unit, $targetIds, $atribut, $kondisiBaru, $validated, $tanggal, $request): void {
+        DB::transaction(function () use ($unit, $targetIds, $atribut, $kondisiBaru, $validated, $tanggal, $volumeBaru, $request): void {
             $terkunciList = InventarisUnit::query()
                 ->where('sekolah_id', $unit->sekolah_id)
                 ->whereIn('id', $targetIds)
@@ -382,6 +329,10 @@ class InventarisController extends Controller
                     );
                 }
             }
+
+            if ($volumeBaru !== null && $volumeBaru !== $terkunciList->count()) {
+                $this->sesuaikanVolume($terkunciList, $volumeBaru, (int) $tanggal->year, (string) $request->user()->id);
+            }
         });
 
         if ($request->hasFile('foto')) {
@@ -389,6 +340,57 @@ class InventarisController extends Controller
         }
 
         return back()->with('success', 'Data barang berhasil diperbarui.');
+    }
+
+    /**
+     * Volume yang diubah di modal edit: kelebihan unit ditandai `dihapus_manual`
+     * (nomor register tidak dipakai ulang), kekurangan unit ditambah dengan
+     * nomor berikutnya. Sama seperti acuan yang mewajibkan `volume` di form edit.
+     *
+     * @param  Collection<int, InventarisUnit>  $units
+     */
+    private function sesuaikanVolume(Collection $units, int $volumeBaru, int $tahun, string $penggunaId): void
+    {
+        $selisih = $volumeBaru - $units->count();
+
+        if ($selisih > 0) {
+            $contoh = $units->last();
+
+            for ($i = 0; $i < $selisih; $i++) {
+                InventarisUnit::create([
+                    'sekolah_id' => $contoh->sekolah_id,
+                    'realisasi_id' => null,
+                    'unit_index' => null,
+                    'kode_barang' => $contoh->kode_barang,
+                    'nomor_register' => InventarisRegisterSequence::alokasi($contoh->sekolah_id, $contoh->kode_barang, $tahun),
+                    'nama_barang' => $contoh->nama_barang,
+                    'jenis_aset' => $contoh->jenis_aset,
+                    'merk_tipe' => $contoh->merk_tipe,
+                    'bahan' => $contoh->bahan,
+                    'no_sertifikat' => $contoh->no_sertifikat,
+                    'ukuran_bangunan' => $contoh->ukuran_bangunan,
+                    'satuan' => $contoh->satuan,
+                    'tanggal_perolehan' => $contoh->tanggal_perolehan,
+                    'bulan_perolehan' => $contoh->bulan_perolehan,
+                    'tahun_perolehan' => $contoh->tahun_perolehan,
+                    'harga_satuan' => $contoh->harga_satuan,
+                    'nilai_perolehan_unit' => $contoh->nilai_perolehan_unit,
+                    'asal_perolehan' => $contoh->asal_perolehan,
+                    'kondisi' => $contoh->kondisi,
+                    'keterangan' => $contoh->keterangan,
+                ]);
+            }
+
+            return;
+        }
+
+        foreach ($units->slice($volumeBaru) as $kelebihan) {
+            $kelebihan->update([
+                'status' => InventarisUnit::STATUS_DIHAPUS_MANUAL,
+                'ruang_id' => null,
+                'pegawai_id' => null,
+            ]);
+        }
     }
 
     /** Hapus satu unit atau rentang unit dari daftar: histori tetap, unit ditandai `dihapus_manual`. */
@@ -439,30 +441,6 @@ class InventarisController extends Controller
         });
 
         return back()->with('success', 'Data barang berhasil dihapus.');
-    }
-
-    public function destroySemua(Request $request): RedirectResponse
-    {
-        $sekolahId = $this->resolveSekolahIdWajib($request);
-
-        $request->validate([
-            'konfirmasi' => ['required', Rule::in(['HAPUS SEMUA'])],
-        ]);
-
-        $jumlah = DB::transaction(fn (): int => InventarisUnit::query()
-            ->where('sekolah_id', $sekolahId)
-            ->whereIn('status', $this->statusTampil())
-            ->update([
-                'status' => InventarisUnit::STATUS_DIHAPUS_MANUAL,
-                'ruang_id' => null,
-                'pegawai_id' => null,
-                'updated_at' => now(),
-            ]));
-
-        return back()->with(
-            'success',
-            $jumlah > 0 ? 'Seluruh data barang berhasil dihapus.' : 'Tidak ada data barang yang bisa dihapus.',
-        );
     }
 
     /** Pratinjau nomor register berikutnya (tidak menaikkan sequence). */

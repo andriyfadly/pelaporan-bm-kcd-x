@@ -1,6 +1,6 @@
 import { Head, router } from '@inertiajs/react';
 import React, { useState } from 'react';
-import { Calendar, CalendarRange, FileDown, Layers, Printer, UserCheck } from 'lucide-react';
+import { Calendar, FileDown, Layers, Printer, UserCheck } from 'lucide-react';
 import AppLayout from '@/Layouts/AppLayout';
 import { tanggalHariIni } from '@/Utils/format';
 
@@ -33,7 +33,6 @@ export default function Index({
 }: Props) {
     const [tanggal, setTanggal] = useState<string>(() => tanggalHariIni());
     const [tahun, setTahun] = useState<string>('');
-    const [semester, setSemester] = useState<string>('');
 
     const isAdminPicker = sekolahList.length > 0;
     const siapCetak = Boolean(tanggal) && (!isAdminPicker || Boolean(selectedSekolahId));
@@ -54,9 +53,6 @@ export default function Index({
         }
         if (tahun) {
             params.set('tahun', tahun);
-        }
-        if (semester) {
-            params.set('semester', semester);
         }
         if (isAdminPicker && selectedSekolahId) {
             params.set('sekolah_id', selectedSekolahId);
@@ -152,30 +148,6 @@ export default function Index({
                                             {t}
                                         </option>
                                     ))}
-                                </select>
-                            </div>
-                        </div>
-
-                        <div className="flex items-end gap-3">
-                            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-blue-700">
-                                <CalendarRange className="h-5 w-5" />
-                            </div>
-                            <div className="min-w-0 flex-1 space-y-1">
-                                <label
-                                    htmlFor="buku-semester"
-                                    className="block text-xs font-bold uppercase tracking-wide text-slate-600"
-                                >
-                                    Semester
-                                </label>
-                                <select
-                                    id="buku-semester"
-                                    value={semester}
-                                    onChange={(e) => setSemester(e.target.value)}
-                                    className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
-                                >
-                                    <option value="">-- Semua Semester (Jan - Des) --</option>
-                                    <option value="1">Semester 1 (Januari - Juni)</option>
-                                    <option value="2">Semester 2 (Juli - Desember)</option>
                                 </select>
                             </div>
                         </div>

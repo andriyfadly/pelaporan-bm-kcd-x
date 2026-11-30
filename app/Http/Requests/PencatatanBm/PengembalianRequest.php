@@ -26,8 +26,11 @@ class PengembalianRequest extends FormRequest
         return [
             'unit_ids' => ['required', 'array', 'min:1', 'max:100'],
             'unit_ids.*' => ['required', 'uuid', 'distinct', 'exists:inventaris_unit,id'],
+            // Acuan hanya punya satu kolom "Ketik No. Unit Yang Rusak/Kembali"
+            // (`Contoh: 009 atau 9`), bukan rentang awal-akhir.
+            'unit_reg' => ['nullable', 'string', 'max:10'],
             'kondisi' => ['required', Rule::in(array_keys(InventarisUnit::KONDISI))],
-            'tanggal' => ['required', 'date'],
+            'tanggal' => ['nullable', 'date'],
             'keterangan' => ['nullable', 'string', 'max:1000'],
         ];
     }

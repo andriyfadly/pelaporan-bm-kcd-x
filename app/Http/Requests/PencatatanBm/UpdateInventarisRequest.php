@@ -8,8 +8,9 @@ use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
 /**
- * Edit satu unit dari daftar barang. Volume tidak bisa diubah per unit:
- * menambah/mengurangi jumlah unit harus lewat pendaftaran/penghapusan.
+ * Edit satu baris barang (satu unit atau satu rentang register). Volume ikut
+ * bisa diubah seperti acuan: menambah volume membuat unit baru dengan nomor
+ * register berikutnya, mengurangi volume menghapus unit dengan nomor terbesar.
  */
 class UpdateInventarisRequest extends FormRequest
 {
@@ -63,6 +64,7 @@ class UpdateInventarisRequest extends FormRequest
             'no_sertifikat' => ['nullable', 'string', 'max:255'],
             'tanggal_perolehan' => ['required', 'date'],
             'keterangan' => ['nullable', 'string', 'max:1000'],
+            'volume' => ['nullable', 'integer', 'min:1', 'max:500'],
             'kondisi' => ['nullable', Rule::in(array_keys(InventarisUnit::KONDISI))],
             'foto' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:5120'],
             'unit_ids' => ['nullable', 'array', 'max:500'],

@@ -35,6 +35,7 @@ class PendaftaranInventarisRequest extends FormRequest
             'asal_perolehan' => ['nullable', 'string', 'max:150'],
             'kondisi' => ['nullable', Rule::in(array_keys(InventarisUnit::KONDISI))],
             'keterangan' => ['nullable', 'string', 'max:1000'],
+            'foto' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:5120'],
         ];
     }
 

@@ -110,24 +110,6 @@ class InventarisDokumenCetakTest extends TestCase
         $this->assertStringStartsWith('%PDF', $response->getContent());
     }
 
-    public function test_buku_inventaris_semester_menyaring_bulan_perolehan(): void
-    {
-        $units = fn (int $semester) => InventarisUnit::query()
-            ->where('tahun_perolehan', 2026)
-            ->when($semester === 1, fn ($q) => $q->whereBetween('bulan_perolehan', [1, 6]))
-            ->when($semester === 2, fn ($q) => $q->whereBetween('bulan_perolehan', [7, 12]))
-            ->get();
-
-        $this->assertSame(1, $units(1)->count());
-        $this->assertSame(0, $units(2)->count());
-
-        $response = $this->actingAs($this->operator)
-            ->get(route('pencatatan-bm.dokumen.buku-inventaris', ['tahun' => 2026, 'semester' => 2]));
-
-        $response->assertOk();
-        $this->assertStringStartsWith('%PDF', $response->getContent());
-    }
-
     public function test_dokumen_index_mengirim_pj_per_ruang_untuk_kir(): void
     {
         $this->actingAs($this->operator)

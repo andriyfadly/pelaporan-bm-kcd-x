@@ -1,0 +1,86 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Master\Sekolah;
+use App\Models\User;
+use Database\Seeders\PeranDanHakAksesSeeder;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\TestCase;
+
+/**
+ * Halaman Kode Sekolah (`kode_sekolah.php` acuan): daftar lintas sekolah,
+ * hanya-baca, dengan pencarian nama sekolah / kode sub pengguna.
+ */
+class KodeSekolahHalamanTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private User $admin;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->seed(PeranDanHakAksesSeeder::class);
+
+        activity()->withoutLogging(function (): void {
+            Sekolah::create([
+                'nama_sekolah' => 'SMKN 4 Kuningan',
+                'kota_kab' => 'Kab. Kuningan',
+                'kode_sub_pengguna' => '20246369',
+                'kode_wilayah' => '10.24',
+            ]);
+
+            Sekolah::create([
+                'nama_sekolah' => 'SMAN 1 Cirebon',
+                'kota_kab' => 'Kota Cirebon',
+                'kode_sub_pengguna' => '20211001',
+                'kode_wilayah' => '10.11',
+            ]);
+        });
+
+        $this->admin = activity()->withoutLogging(fn (): User => User::create([
+            'name' => 'Admin Kode',
+            'username' => 'admin.kode',
+            'password' => bcrypt('Password123!'),
+            'sekolah_id' => null,
+            'password_changed_at' => now(),
+        ]));
+        $this->admin->assignRole('admin_kcd');
+    }
+
+    public function test_halaman_menampilkan_lima_kolom_acuan(): void
+    {
+        $this->actingAs($this->admin)
+            ->get(route('master-data.kode-sekolah.index'))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->component('MasterData/KodeSekolah/Index')
+                ->has('sekolah', 2)
+                ->where('sekolah.0.nama_sekolah', 'SMAN 1 Cirebon')
+                ->where('sekolah.0.kota_kab', 'Kota Cirebon')
+                ->where('sekolah.0.kode_sub_pengguna', '20211001')
+                ->where('sekolah.0.kode_wilayah', '10.11')
+                ->where('ringkasan.total', 2)
+                ->where('ringkasan.kota', 2));
+    }
+
+    public function test_pencarian_mencocokkan_nama_sekolah_dan_kode_sub_pengguna(): void
+    {
+        $this->actingAs($this->admin)
+            ->get(route('master-data.kode-sekolah.index', ['search' => 'kuningan']))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->has('sekolah', 1)
+                ->where('sekolah.0.nama_sekolah', 'SMKN 4 Kuningan')
+                ->where('ringkasan.ditampilkan', 1)
+                ->where('ringkasan.total', 2));
+
+        $this->actingAs($this->admin)
+            ->get(route('master-data.kode-sekolah.index', ['search' => '20211001']))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->has('sekolah', 1)
+                ->where('sekolah.0.nama_sekolah', 'SMAN 1 Cirebon'));
+    }
+}

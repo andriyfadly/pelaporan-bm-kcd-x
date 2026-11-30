@@ -75,20 +75,14 @@ const tanggalSingkat = (nilai: string | null): string => {
 /** Format acuan riwayat: `25 Nov 2026 - 09:15 WIB` (zona Asia/Jakarta). */
 const waktuWib = (nilai: string | null): string => formatTanggalWaktu(nilai);
 
-const nomorTerkecil = (baris: Baris): number => Math.min(...baris.unit_registers.map((u) => Number(u.nomor_register)));
-
-const nomorTerbesar = (baris: Baris): number => Math.max(...baris.unit_registers.map((u) => Number(u.nomor_register)));
-
 const rupiah = (nilai: number): string =>
     new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(nilai);
 
 export default function Index({ baris, riwayatRingkas, riwayat, kondisiList, nomorBerikutnya, canProsesPengembalian }: Props) {
     const [target, setTarget] = useState<Baris | null>(null);
     const [mode, setMode] = useState<'semua' | 'sebagian'>('semua');
-    const [regDari, setRegDari] = useState('');
-    const [regSampai, setRegSampai] = useState('');
+    const [unitReg, setUnitReg] = useState('');
     const [kondisi, setKondisi] = useState('B');
-    const [tanggal, setTanggal] = useState(() => tanggalHariIni());
     const [keterangan, setKeterangan] = useState('');
     const [galat, setGalat] = useState<string | null>(null);
     const [prosesModal, setProsesModal] = useState(false);
@@ -122,15 +116,16 @@ export default function Index({ baris, riwayatRingkas, riwayat, kondisiList, nom
     const bukaModal = (unit: Baris) => {
         setTarget(unit);
         setMode('semua');
-        setRegDari(String(nomorTerkecil(unit)));
-        setRegSampai(String(nomorTerbesar(unit)));
+        setUnitReg('');
         setKondisi('B');
-        setTanggal(tanggalHariIni());
         setKeterangan('');
         setGalat(null);
     };
 
-    /** Unit yang ikut dikembalikan: seluruh baris atau yang nomor registernya di rentang. */
+    /**
+     * Unit yang ikut dikembalikan. Acuan hanya punya satu kolom nomor unit
+     * (`Contoh: 009 atau 9`), jadi mode "sebagian" memilih tepat satu unit.
+     */
     const unitTerpilih = (): string[] | null => {
         if (!target) {
             return null;
@@ -140,29 +135,21 @@ export default function Index({ baris, riwayatRingkas, riwayat, kondisiList, nom
             return target.unit_ids;
         }
 
-        const dari = Number(regDari);
-        const sampai = Number(regSampai);
-        const batasBawah = nomorTerkecil(target);
-        const batasAtas = nomorTerbesar(target);
+        const nomor = Number(String(unitReg).replace(/^0+/, ''));
 
-        if (!Number.isInteger(dari) || !Number.isInteger(sampai) || regDari.trim() === '' || regSampai.trim() === '') {
-            setGalat('Nomor registrasi awal dan akhir harus diisi dengan angka yang valid!');
+        if (unitReg.trim() === '' || !Number.isInteger(nomor)) {
+            setGalat('Nomor unit harus diisi dengan angka yang valid!');
             return null;
         }
 
-        if (dari > sampai) {
-            setGalat(`No. Reg awal (${dari}) tidak boleh lebih besar dari No. Reg akhir (${sampai})!`);
+        const cocok = target.unit_registers.find((u) => Number(u.nomor_register) === nomor);
+
+        if (!cocok) {
+            setGalat(`Nomor unit ${unitReg} tidak ada pada paket ${target.nomor_register}!`);
             return null;
         }
 
-        if (dari < batasBawah || sampai > batasAtas) {
-            setGalat(`Rentang (${dari}-${sampai}) berada di luar rentang paket aktif (${target.nomor_register})!`);
-            return null;
-        }
-
-        return target.unit_registers
-            .filter((u) => Number(u.nomor_register) >= dari && Number(u.nomor_register) <= sampai)
-            .map((u) => u.id);
+        return [cocok.id];
     };
 
     const proses = () => {
@@ -176,14 +163,14 @@ export default function Index({ baris, riwayatRingkas, riwayat, kondisiList, nom
         setProsesModal(true);
         router.post(
             '/pencatatan-bm/pengembalian',
-            { unit_ids: unitIds, kondisi, tanggal, keterangan: keterangan || null },
+            { unit_ids: unitIds, kondisi, unit_reg: mode === 'sebagian' ? unitReg : null, keterangan: keterangan || null },
             {
                 preserveScroll: true,
                 onSuccess: (page) => {
                     bukaPdfDokumen(page);
                     setTarget(null);
                     setKondisi('B');
-                    setTanggal(tanggalHariIni());
+                    setUnitReg('');
                     setKeterangan('');
                 },
                 onError: (errors) => setGalat(Object.values(errors)[0] ?? 'Gagal memproses pengembalian.'),
@@ -259,7 +246,7 @@ export default function Index({ baris, riwayatRingkas, riwayat, kondisiList, nom
                                             <button
                                                 type="button"
                                                 onClick={() => bukaModal(unit)}
-                                                className="mt-3 inline-flex min-h-10 w-full items-center justify-center gap-1 rounded-lg bg-blue-600 px-3 text-xs font-bold text-white"
+                                                className="mt-3 inline-flex min-h-10 w-full items-center justify-center gap-1 rounded-lg bg-rose-600 px-3 text-xs font-bold text-white"
                                             >
                                                 <Undo2 className="h-3.5 w-3.5" /> Kembalikan
                                             </button>
@@ -305,7 +292,7 @@ export default function Index({ baris, riwayatRingkas, riwayat, kondisiList, nom
                                                         <button
                                                             type="button"
                                                             onClick={() => bukaModal(unit)}
-                                                            className="inline-flex items-center gap-1 rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-bold text-white"
+                                                            className="inline-flex items-center gap-1 rounded-lg bg-rose-600 px-3 py-1.5 text-xs font-bold text-white"
                                                         >
                                                             <Undo2 className="h-3.5 w-3.5" /> Kembalikan
                                                         </button>
@@ -451,67 +438,41 @@ export default function Index({ baris, riwayatRingkas, riwayat, kondisiList, nom
 
                         <div className="mt-4 space-y-3">
                             <WajibNote />
-                            <label className="block text-xs font-semibold text-slate-600">
-                                Nomor Surat BA Pengembalian (Otomatis)
-                                <input
-                                    readOnly
-                                    value={nomorBerikutnya ?? '.......'}
-                                    placeholder="Otomatis"
-                                    className="mt-1 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 font-mono text-sm text-slate-500"
-                                />
-                            </label>
 
-                            <fieldset className="block text-xs font-semibold text-slate-600">
-                                <legend>Jumlah Unit yang Dikembalikan</legend>
-                                <div className="mt-1 space-y-1.5">
-                                    <label className="flex items-center gap-2 text-sm font-normal text-slate-700">
-                                        <input
-                                            type="radio"
-                                            name="mode"
-                                            checked={mode === 'semua'}
-                                            onChange={() => setMode('semua')}
-                                        />
-                                        Semua unit (rentang {target.nomor_register})
-                                    </label>
-                                    <label className="flex items-center gap-2 text-sm font-normal text-slate-700">
-                                        <input
-                                            type="radio"
-                                            name="mode"
-                                            checked={mode === 'sebagian'}
-                                            onChange={() => setMode('sebagian')}
-                                        />
-                                        Sebagian
-                                    </label>
-                                </div>
-                            </fieldset>
+                            <div>
+                                <label htmlFor="modal-jenis-kembali" className="block text-xs font-bold text-slate-600">
+                                    Metode Pengembalian:
+                                </label>
+                                <select
+                                    id="modal-jenis-kembali"
+                                    value={mode}
+                                    onChange={(e) => setMode(e.target.value as 'semua' | 'sebagian')}
+                                    className="mt-1 min-h-10 w-full rounded-xl border border-slate-300 px-3 text-sm"
+                                >
+                                    <option value="semua">Kembalikan Semua Unit Sekaligus</option>
+                                    <option value="sebagian">Kembalikan Sebagian Unit Saja (Spesifik)</option>
+                                </select>
+                            </div>
 
                             {mode === 'sebagian' && (
-                                <div className="grid grid-cols-2 gap-3">
-                                    <label className="block text-xs font-semibold text-slate-600">
-                                        No. Reg awal
-                                        <input
-                                            value={regDari}
-                                            onChange={(e) => setRegDari(e.target.value)}
-                                            inputMode="numeric"
-                                            placeholder="Contoh: 001"
-                                            className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
-                                        />
+                                <div>
+                                    <label htmlFor="modal-reg-spesifik" className="block text-xs font-bold text-rose-600">
+                                        Ketik No. Unit Yang Rusak/Kembali:
                                     </label>
-                                    <label className="block text-xs font-semibold text-slate-600">
-                                        No. Reg akhir
-                                        <input
-                                            value={regSampai}
-                                            onChange={(e) => setRegSampai(e.target.value)}
-                                            inputMode="numeric"
-                                            placeholder="Contoh: 005"
-                                            className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
-                                        />
-                                    </label>
+                                    <input
+                                        id="modal-reg-spesifik"
+                                        type="text"
+                                        value={unitReg}
+                                        onChange={(e) => setUnitReg(e.target.value)}
+                                        placeholder="Contoh: 009 atau 9"
+                                        className="mt-1 min-h-10 w-full rounded-xl border border-slate-300 px-3 text-sm"
+                                    />
                                 </div>
                             )}
 
-                            <FieldLabel label="Kondisi Barang Saat Dikembalikan:" required>
+                            <FieldLabel htmlFor="modal-kondisi-kembali" label="Kondisi Barang Saat Dikembalikan:" required className="block text-xs font-bold text-slate-600">
                                 <select
+                                    id="modal-kondisi-kembali"
                                     value={kondisi}
                                     onChange={(e) => setKondisi(e.target.value)}
                                     className="mt-1 min-h-10 w-full rounded-xl border border-slate-300 px-3 text-sm"
@@ -520,30 +481,21 @@ export default function Index({ baris, riwayatRingkas, riwayat, kondisiList, nom
                                         <option key={kode} value={kode}>{label}</option>
                                     ))}
                                 </select>
-                                <span className="mt-1 block text-xs text-slate-500">
-                                    Kondisi di luar pilihan di atas: {Object.values(kondisiList).join(', ')}
-                                </span>
                             </FieldLabel>
 
-                            <FieldLabel label="Tanggal Pengembalian" required>
-                                <input
-                                    type="date"
-                                    value={tanggal}
-                                    onChange={(e) => setTanggal(e.target.value)}
-                                    className="mt-1 min-h-10 w-full rounded-xl border border-slate-300 px-3 text-sm"
-                                />
-                            </FieldLabel>
-
-                            <label className="block text-xs font-semibold text-slate-600">
-                                Keterangan Tambahan:
+                            <div>
+                                <label htmlFor="modal-keterangan-kembali" className="block text-xs font-bold text-slate-600">
+                                    Keterangan Tambahan:
+                                </label>
                                 <textarea
+                                    id="modal-keterangan-kembali"
                                     value={keterangan}
                                     onChange={(e) => setKeterangan(e.target.value)}
                                     rows={2}
                                     placeholder="Tuliskan keterangan (misal: layar pecah, kabel hilang)..."
                                     className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
                                 />
-                            </label>
+                            </div>
 
                             {galat && (
                                 <p className="rounded-xl bg-red-50 px-3 py-2 text-xs font-semibold text-red-700" role="alert">

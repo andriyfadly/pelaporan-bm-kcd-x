@@ -3,7 +3,7 @@
 > Gate: `composer test-coverage` (Xdebug, line coverage ≥ 80%) wajib hijau
 > sebelum merge. Gate memeriksa dua level: total ≥ 80% (flag `--min` phpunit)
 > **dan** tiap file ≥ 80% (script `tests/coverage-per-file.php` atas Clover XML).
-> Status terakhir: 1099 passed / 7233 assertions (109 file Feature + 4 file Unit,
+> Status terakhir: 1137 passed / 7498 assertions (111 file Feature + 4 file Unit,
 > **36** di antaranya domain Distribusi BHP — termasuk hari kerja, profil
 > sekolah, penandatangan PDF, sweep rute, dan kontrak UI). Coverage gate tetap
 > wajib dijalankan sebelum merge.
@@ -100,7 +100,7 @@ mem-parse Clover XML dan keluar `exit 1` bila ada satu file di bawah ambang.
 | `BhpPenerimaanTest` | Penerimaan + detail, saldo awal (periode wajib, duplikat per barang ditolak, BOS≠BOPD, hapus sebelum/sesudah dipakai, ownership), boundary guest/bendahara/sumber dana/penyedia/barang invalid |
 | `BhpDokumenTest` | Auto-generate dokumen wajib saat approve (dengan pejabat lengkap), penomoran atomic per jenis/dana/periode, reject bila dokumen sudah ada, rollback stok saat generate gagal, gate pejabat tidak mengubah state |
 | `BhpPejabatSekolahTest` | **Gate pejabat**: approval gagal bila pejabat belum lengkap (status tetap submitted, reservasi utuh, tanpa dokumen), snapshot penandatangan di payload, reprint pakai snapshot saat pejabat berganti, approval backdate pakai pejabat berlaku pada tanggal pengajuan, satu pejabat aktif per jabatan (auto-close H-1), overlap periode ditolak, isolasi sekolah 403, `generateTambahan` menolak pengajuan non-approved. Rute `/master-data/penugasan` |
-| `ProfilSekolahTest` | Operator sekolah edit profil kontak (alamat/telepon/website/email) sekolahnya sendiri, nama/NPSN tidak bisa diubah operator, ter-isolasi antar sekolah, permission `kelola-master-data-sekolah` (bendahara 403), email invalid ditolak, admin KCD tanpa `sekolah_id` diminta pilih sekolah dulu (tidak bisa simpan tanpa pilih), admin dengan sekolah terpilih bisa edit hanya sekolah itu |
+| `ProfilSekolahTest` | Operator sekolah edit profil kontak (alamat/telepon/website/email) sekolahnya sendiri, nama/NPSN tidak bisa diubah operator, ter-isolasi antar sekolah, permission `kelola-master-data-sekolah` (bendahara 403), email invalid ditolak, admin KCD tanpa `sekolah_id` diminta pilih sekolah dulu, admin dengan sekolah terpilih bisa edit hanya sekolah itu, dan tiga pejabat berwenang disimpan sebagai pegawai + penugasan (nama kosong mengakhiri penugasan tanpa menghapus histori) serta terbaca kembali di form |
 | `BhpDokumenTambahanTest` | `generateTambahan` BAST/BAP/stok opname/buku, idempotent, tolak jenis tak dikenal, snapshot payload **ter-scope sekolah pengajuan** (payload sekolah A tidak memuat stok/pengeluaran sekolah B), guard permission |
 | `BhpDemoSmkn4KuninganSeederTest` | Dataset demo SMKN 4 Kuningan: jumlah barang/penerimaan/pengajuan/dokumen per sumber dana (82 dokumen termasuk 6 stok opname bulanan), idempotent saat dijalankan dua kali, tiga pejabat berlaku sepanjang semester, tidak menyentuh sekolah lain |
 | `BhpDemoSemesterBalanceTest` | Balance semester diturunkan langsung dari baris transaksi: rekonsiliasi bulanan = mutasi mentah, rantai saldo tidak putus, tidak ada stok negatif, buku penerimaan − buku pengeluaran = saldo akhir, approval sebagian memakai `jumlah_disetujui` |
@@ -149,6 +149,7 @@ mem-parse Clover XML dan keluar `exit 1` bila ada satu file di bawah ambang.
 | File | Cakupan |
 |---|---|
 | `MasterDataRuangPegawaiTest` | Tabel `master_data_ruang`/`master_data_pegawai` ada dan tabel lama hilang, kolom `aktif`, relasi `unitAktif`, nama ruang unik case-insensitive |
+| `MasterDataBulkTest` | Tambah massal/impor/hapus semua pegawai & ruang, `Jabatan` bebas pada tambah banyak disimpan sebagai penugasan dan muncul di kolom JABATAN |
 | `MasterDataPenugasanModelTest` | Skema jabatan/penugasan, kode jabatan unik per sekolah, satu pemegang terbuka per jabatan (partial unique), `scopeBerlakuPada` untuk tanggal lampau, `toSnapshot` + label Plt./Plh. |
 | `PenugasanPegawaiServiceTest` | `simpan` membuat/menemukan pegawai + jabatan, auto-close H-1, overlap & tanggal terbalik ditolak, `akhiri`, `mutasi` (periode lama tertutup, pegawai tetap), prioritas definitif > plt > plh, `snapshotPenandatangan` menyebut jabatan kurang, isolasi sekolah |
 | `MasterDataJabatanTest` | CRUD jabatan via HTTP, kode unik & format, jabatan terpakai dinonaktifkan bukan dihapus, isolasi sekolah 404, form pegawai tanpa field jabatan |
@@ -158,7 +159,9 @@ mem-parse Clover XML dan keluar `exit 1` bila ada satu file di bawah ambang.
 | `InventarisPendaftaranTest` | Tambah barang manual (volume → N unit), impor CSV all-or-nothing, template, register per tahun, isolasi sekolah, permission |
 | `PencatatanBmHttpFlowTest` | Alur HTTP Pencatatan BM: halaman inventaris, tambah/ubah unit, validasi ruang & kondisi, penyaluran |
 | `PencatatanBmTanggalFormTest` | Tidak ada `new Date().toISOString().slice(0,10)` di halaman Pencatatan BM (UTC menggeser tanggal sehari di WIB sebelum 07:00), dan setiap halaman berform tanggal memakai `tanggalHariIni()` dari `@/Utils/format` |
+| `PencatatanBmParityTest` | Kontrak paritas Pencatatan BM terhadap aplikasi acuan: `<thead>` halaman, label form/modal, teks tombol, urutan menu sidebar, dan susunan kartu dashboard dibandingkan dengan daftar literal dari source acuan (`docs/parity-pencatatan-bm.md`). |
 | `PencatatanBmUiKontrakTest` | Kontrak source halaman Pencatatan BM: tabel lebar punya daftar kartu mobile, paginator terender, permission prop dipakai, tanpa `confirm()`/overlay modal ad-hoc, setiap `<input>`/`<textarea>` non-`date`/`checkbox`/`radio`/`file`/`hidden` punya `placeholder` (pelanggaran dilaporkan sebagai `berkas:baris`), dan penanda field wajib hanya lewat `FieldLabel` + `<WajibNote />` (tanpa teks ` *` di label) |
+| `KodeSekolahHalamanTest` | Halaman Kode Sekolah (`kode_sekolah.php`): lima kolom, urutan nama sekolah, pencarian nama/kode sub pengguna, ringkasan total/ditampilkan/kota |
 | `MasterDataUiIntegrationTest` | Kontrak props controller ↔ halaman Inertia (controller berhenti mengirim prop yang dibaca TSX = halaman blank tanpa error PHP) |
 | `NonaktifUserTest` | User dinonaktifkan tidak dapat login / memakai sesi lama |
 | `CaseInsensitiveSearchTest` | Kompilasi `ILIKE` di PostgreSQL (SQLite test tidak peka huruf besar/kecil) dan larangan `LIKE` mentah di controller |

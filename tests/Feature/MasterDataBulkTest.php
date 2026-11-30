@@ -2,7 +2,9 @@
 
 namespace Tests\Feature;
 
+use App\Models\Master\Jabatan;
 use App\Models\Master\Pegawai;
+use App\Models\Master\PenugasanPegawai;
 use App\Models\Master\Ruang;
 use App\Models\Master\Sekolah;
 use App\Models\PencatatanBm\InventarisUnit;
@@ -59,6 +61,42 @@ class MasterDataBulkTest extends TestCase
 
         $this->assertSame(2, Pegawai::where('sekolah_id', $this->sekolah->id)->count());
         $this->assertDatabaseHas('master_data_pegawai', ['nama_lengkap' => 'Siti Aminah', 'nip' => null]);
+    }
+
+    public function test_jabatan_bebas_pada_tambah_banyak_disimpan_sebagai_penugasan(): void
+    {
+        // Acuan (`data_pegawai.php`) punya kolom Jabatan berupa teks bebas.
+        $this->actingAs($this->operator)
+            ->post(route('master-data.pegawai.massal'), [
+                'baris' => [
+                    ['nama_lengkap' => 'Budi Santoso', 'nip' => '198001012005011001', 'pangkat_golongan' => 'III/a', 'jabatan' => 'Guru IPA'],
+                    ['nama_lengkap' => 'Siti Aminah', 'nip' => null, 'pangkat_golongan' => null, 'jabatan' => ''],
+                ],
+            ])
+            ->assertRedirect()
+            ->assertSessionHas('success', '2 data pegawai berhasil disimpan');
+
+        $budi = Pegawai::where('sekolah_id', $this->sekolah->id)->where('nama_lengkap', 'Budi Santoso')->firstOrFail();
+        $jabatan = Jabatan::where('sekolah_id', $this->sekolah->id)->where('kode', 'guru_ipa')->firstOrFail();
+
+        $this->assertSame('Guru IPA', $jabatan->nama);
+        $this->assertDatabaseHas('master_data_penugasan_pegawai', [
+            'pegawai_id' => $budi->id,
+            'jabatan_id' => $jabatan->id,
+            'selesai_menjabat' => null,
+        ]);
+
+        // Jabatan kosong tidak membuat penugasan apa pun.
+        $this->assertSame(1, PenugasanPegawai::where('sekolah_id', $this->sekolah->id)->count());
+
+        // Kolom JABATAN tabel memakai penugasan aktif itu.
+        $this->actingAs($this->operator)
+            ->get(route('master-data.pegawai.index'))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('pegawai.0.nama_lengkap', 'Budi Santoso')
+                ->where('pegawai.0.jabatan', 'Guru IPA')
+                ->where('pegawai.1.jabatan', null));
     }
 
     public function test_tambah_banyak_pegawai_menolak_duplikat_di_dalam_request(): void

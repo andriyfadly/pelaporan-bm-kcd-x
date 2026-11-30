@@ -96,33 +96,48 @@ export default function Index({ units, tahunList, filter, canCetak }: Props) {
             <Head title="Labeling Aset" />
 
             <div className="space-y-5">
-                <header>
-                    <h1 className="text-xl font-bold text-slate-800">Labeling Aset</h1>
-                    <p className="text-sm text-slate-500">Pilih barang yang akan dicetak labelnya (2 label per halaman).</p>
+                <header className="flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                        <h1 className="text-xl font-bold text-slate-800">Panel Cetak Label Aset</h1>
+                        <p className="text-sm text-slate-500">Ketik untuk mencari barang secara realtime</p>
+                    </div>
+                    <span className="rounded-2xl bg-white px-3 py-2 text-sm font-bold text-slate-700 shadow-sm">
+                        {terpilih.length} Label Terpilih
+                    </span>
                 </header>
 
                 <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
-                    <div className="flex flex-wrap items-center gap-2 border-b border-slate-100 p-4">
-                        <h2 className="mr-auto font-bold text-slate-800">Daftar Barang</h2>
-                        <SearchInput
-                            value={filter.search}
-                            onChange={(value) => terapkan({ search: value })}
-                            debounceMs={350}
-                            placeholder="Cari nama, merk, kode, atau no reg..."
-                            ariaLabel="Cari barang untuk label"
-                            className="w-full sm:w-72"
-                        />
-                        <select
-                            value={filter.tahun}
-                            onChange={(e) => terapkan({ tahun: e.target.value })}
-                            aria-label="Filter tahun perolehan"
-                            className="min-h-10 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-700"
-                        >
-                            <option value="">Semua Tahun</option>
-                            {tahunList.map((t) => (
-                                <option key={t} value={t}>{t}</option>
-                            ))}
-                        </select>
+                    <div className="flex flex-wrap items-end gap-3 border-b border-slate-100 p-4">
+                        <div className="w-full sm:w-72">
+                            <label htmlFor="label-cari" className="block text-xs font-semibold text-slate-500">
+                                Cari Nama Barang / Merk
+                            </label>
+                            <SearchInput
+                                id="label-cari"
+                                value={filter.search}
+                                onChange={(value) => terapkan({ search: value })}
+                                debounceMs={350}
+                                placeholder="Ketik uraian atau merk barang..."
+                                ariaLabel="Cari barang untuk label"
+                                className="mt-1 w-full"
+                            />
+                        </div>
+                        <div>
+                            <label htmlFor="label-tahun" className="block text-xs font-semibold text-slate-500">
+                                Filter Tahun
+                            </label>
+                            <select
+                                id="label-tahun"
+                                value={filter.tahun}
+                                onChange={(e) => terapkan({ tahun: e.target.value })}
+                                className="mt-1 min-h-10 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-700"
+                            >
+                                <option value="">Semua Tahun</option>
+                                {tahunList.map((t) => (
+                                    <option key={t} value={t}>{t}</option>
+                                ))}
+                            </select>
+                        </div>
                     </div>
 
                     {terpilih.length > 0 && (
@@ -139,7 +154,7 @@ export default function Index({ units, tahunList, filter, canCetak }: Props) {
                     )}
 
                     {units.length === 0 ? (
-                        <EmptyState title="Tidak ada barang untuk dicetak." description="Ubah kata kunci atau tambahkan barang lewat Inventaris." />
+                        <EmptyState title="Data tidak ditemukan dengan kriteria tersebut." description="Ubah kata kunci atau tambahkan barang lewat Inventaris." />
                     ) : (
                         <div className="divide-y divide-slate-50">
                             <label className="flex min-h-9 cursor-pointer items-center gap-3 bg-slate-50/60 px-4 py-2">
@@ -193,7 +208,7 @@ export default function Index({ units, tahunList, filter, canCetak }: Props) {
                         title={canCetak ? undefined : 'Butuh izin cetak inventaris'}
                         className="inline-flex items-center gap-1.5 rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-bold text-white disabled:opacity-50"
                     >
-                        <Printer className="h-4 w-4" /> {mengirim ? 'Menyiapkan...' : `Cetak Label Terpilih (${terpilih.length})`}
+                        <Printer className="h-4 w-4" /> {mengirim ? 'Menyiapkan...' : 'Cetak Label Terpilih'}
                     </button>
                 </div>
             </div>

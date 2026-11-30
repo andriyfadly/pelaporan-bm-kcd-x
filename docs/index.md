@@ -25,6 +25,7 @@ Pelaporan BM. Lihat `docs/requirements/` untuk kontrak kedua domain.
 11. [User Manual](user-guide.md) — panduan operator & admin KCD (BM, BHP, dan pencatatan inventaris).
 12. [Developer Guidelines](guidelines.md) — standar kode, testing, RBAC, relative-path.
 13. [Glosarium](glossary.md) — istilah BM, SPJ, kunci, log, BHP, dan inventaris.
+14. [Paritas Pencatatan BM](parity-pencatatan-bm.md) — matriks kolom/label/aksi per halaman terhadap aplikasi acuan.
 
 ---
 

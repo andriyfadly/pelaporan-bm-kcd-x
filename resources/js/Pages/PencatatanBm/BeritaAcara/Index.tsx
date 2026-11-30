@@ -299,7 +299,7 @@ export default function Index({ daftar, kodeBast, total, search, canCetak }: Pro
                         Batal
                     </button>
                     <button type="button" onClick={batalkan} className="rounded-xl bg-rose-600 px-4 py-2 text-sm font-bold text-white">
-                        Kosongkan Nomor
+                        Batalkan Nomor Urut
                     </button>
                 </div>
             </Modal>

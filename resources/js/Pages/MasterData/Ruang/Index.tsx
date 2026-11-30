@@ -11,7 +11,6 @@ interface Ruang {
     id: string;
     nama_ruang: string;
     kode: string | null;
-    unit_aktif_count: number;
 }
 
 interface Props {
@@ -148,7 +147,7 @@ export default function Index({ ruang }: Props) {
 
                 <section className="rounded-2xl border border-slate-200 bg-white p-4">
                     <h2 className="font-bold text-slate-800">Import Excel</h2>
-                    <p className="text-xs text-slate-500">Kolom: Nama Ruangan, Kode (opsional).</p>
+                    <p className="text-xs text-slate-500">Kolom: Nama Ruangan.</p>
                     <form onSubmit={impor} className="mt-3 flex flex-wrap items-center gap-2">
                         <input
                             type="file"
@@ -191,19 +190,17 @@ export default function Index({ ruang }: Props) {
                     ) : (
                         <table className="w-full text-sm">
                             <thead>
-                                <tr className="border-b border-slate-100 text-left text-xs uppercase tracking-wide text-slate-400">
-                                    <th className="px-4 py-3">Nama Ruang</th>
-                                    <th className="px-4 py-3">Kode</th>
-                                    <th className="px-4 py-3 text-right">Unit Aktif</th>
-                                    <th className="px-4 py-3 text-right">Aksi</th>
+                                <tr className="border-b border-slate-100 text-left text-xs uppercase tracking-wide text-slate-500">
+                                    <th className="px-4 py-3">NO</th>
+                                    <th className="px-4 py-3">DAFTAR RUANG</th>
+                                    <th className="px-4 py-3 text-right">AKSI</th>
                                 </tr>
                             </thead>
                             <tbody>
-                                {daftar.map((item) => (
+                                {daftar.map((item, index) => (
                                     <tr key={item.id} className="border-b border-slate-50 last:border-0">
+                                        <td className="px-4 py-3 text-slate-500">{index + 1}</td>
                                         <td className="px-4 py-3 font-semibold text-slate-700">{item.nama_ruang}</td>
-                                        <td className="px-4 py-3 text-slate-500">{item.kode ?? '-'}</td>
-                                        <td className="px-4 py-3 text-right text-slate-600">{item.unit_aktif_count}</td>
                                         <td className="px-4 py-3">
                                             <div className="flex items-center justify-end gap-1">
                                                 <button
@@ -235,24 +232,15 @@ export default function Index({ ruang }: Props) {
             <Modal isOpen={modalOpen} onClose={() => setModalOpen(false)} title={editTarget ? 'Ubah Ruang' : 'Tambah Ruang'}>
                 <form onSubmit={simpan} className="space-y-3">
                     <label className="block text-xs font-semibold text-slate-600">
-                        Nama Ruang
+                        Nama Ruangan
                         <input
                             type="text"
                             value={form.data.nama_ruang}
                             onChange={(e) => form.setData('nama_ruang', e.target.value)}
+                            placeholder="Contoh: Ruang Guru / Kelas VII-C"
                             className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
                         />
                         {form.errors.nama_ruang && <p className="mt-1 text-xs text-rose-600">{form.errors.nama_ruang}</p>}
-                    </label>
-                    <label className="block text-xs font-semibold text-slate-600">
-                        Kode
-                        <input
-                            type="text"
-                            value={form.data.kode}
-                            onChange={(e) => form.setData('kode', e.target.value)}
-                            className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
-                        />
-                        {form.errors.kode && <p className="mt-1 text-xs text-rose-600">{form.errors.kode}</p>}
                     </label>
                     <div className="flex justify-end gap-2 pt-2">
                         <button
@@ -280,16 +268,9 @@ export default function Index({ ruang }: Props) {
                             <input
                                 value={row.nama_ruang}
                                 onChange={(e) => ubahBaris(index, { nama_ruang: e.target.value })}
-                                placeholder="Nama ruangan"
+                                placeholder="Contoh: Ruang Guru / Kelas VII-C"
                                 aria-label={`Nama ruangan baris ${index + 1}`}
                                 className="min-w-0 flex-1 rounded-xl border border-slate-300 px-3 py-2 text-sm"
-                            />
-                            <input
-                                value={row.kode}
-                                onChange={(e) => ubahBaris(index, { kode: e.target.value })}
-                                placeholder="Kode"
-                                aria-label={`Kode baris ${index + 1}`}
-                                className="w-28 rounded-xl border border-slate-300 px-3 py-2 text-sm"
                             />
                             {baris.length > 1 && (
                                 <button

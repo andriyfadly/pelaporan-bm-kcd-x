@@ -261,9 +261,20 @@ class PenyaluranController extends Controller
      * @param  Collection<int, InventarisUnit>  $units
      * @return array<int, array<string, mixed>>
      */
-    private function susunBaris($units): array
+    /**
+     * Satu baris = satu unit, mengikuti grid acuan: kolom VOL pengadaan berisi
+     * total unit satu batch pembelian, kolom VOL penyaluran berisi 1 (atau
+     * jumlah unit paket yang sudah disalurkan sekaligus). `pemisah_tahun`
+     * menandai barang yang sama dengan baris sebelumnya tetapi tahun perolehan
+     * berbeda — acuan menyisipkan pembatas hijau di antara keduanya.
+     *
+     * @param  Collection<int, InventarisUnit>  $units
+     * @return array<int, array<string, mixed>>
+     */
+    private function susunBaris(Collection $units): array
     {
         $baris = [];
+        $sebelumnya = null;
 
         foreach ($units->groupBy(fn (InventarisUnit $unit): string => implode('|', [
             $unit->kode_barang,
@@ -280,9 +291,17 @@ class PenyaluranController extends Controller
             foreach ($kelompok->sortBy('nomor_register')->values() as $unit) {
                 $sudahTersalur = $unit->ruang_id !== null || $unit->pegawai_id !== null;
 
+                $kunciBarang = [
+                    $unit->nama_barang,
+                    $unit->merk_tipe,
+                    $unit->kode_barang,
+                    (string) $unit->harga_satuan,
+                ];
+
                 $baris[] = [
                     'id' => $unit->id,
                     'unit_ids' => [$unit->id],
+                    'sisa_unit_ids' => $sudahTersalur ? [] : [$unit->id],
                     'kode_barang' => $unit->kode_barang,
                     'nama_barang' => $unit->nama_barang,
                     'merk_tipe' => $unit->merk_tipe,
@@ -299,8 +318,12 @@ class PenyaluranController extends Controller
                     'keterangan' => $unit->keterangan,
                     'sudah_disalurkan' => $sudahTersalur,
                     'sisa' => $sudahTersalur ? 0 : 1,
-                    'sisa_unit_ids' => $sudahTersalur ? [] : [$unit->id],
+                    'pemisah_tahun' => $sebelumnya !== null
+                        && $sebelumnya['barang'] === $kunciBarang
+                        && $sebelumnya['tahun'] !== $unit->tahun_perolehan,
                 ];
+
+                $sebelumnya = ['barang' => $kunciBarang, 'tahun' => $unit->tahun_perolehan];
             }
         }
 

@@ -323,6 +323,7 @@ class DokumenInventarisService
                 'website' => $pertama->sekolah?->website,
                 'kota_kab' => $pertama->sekolah?->kota_kab,
                 'kode_pos' => $pertama->sekolah?->kode_pos,
+                'logo_path' => $pertama->sekolah?->logo_path,
             ],
             // `unit` dipertahankan untuk pembaca payload lama; `units` adalah
             // sumber rincian pada template.

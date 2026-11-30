@@ -18,6 +18,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -126,13 +127,26 @@ class PengembalianController extends Controller
             abort(404);
         }
 
+        if (! empty($validated['unit_reg'])) {
+            $nomor = (int) ltrim((string) $validated['unit_reg'], '0');
+            $units = $units
+                ->filter(fn (InventarisUnit $unit): bool => (int) ltrim($unit->nomor_register, '0') === $nomor)
+                ->values();
+
+            if ($units->isEmpty()) {
+                throw ValidationException::withMessages([
+                    'unit_reg' => 'Nomor unit tidak ada pada baris penyaluran ini.',
+                ]);
+            }
+        }
+
         foreach ($units as $unit) {
             Gate::authorize('kembalikan', $unit);
         }
 
         $hasil = $this->service->kembalikanBanyak($units, [
             'kondisi' => $validated['kondisi'],
-            'tanggal' => $validated['tanggal'],
+            'tanggal' => $validated['tanggal'] ?? now()->toDateString(),
             'keterangan' => $validated['keterangan'] ?? null,
         ], (string) $request->user()->id, fn (Collection $terkunci): array => $this->dokumen->petaBastAktif(
             $sekolahId,

@@ -4,8 +4,13 @@
     (hardcoded), sedangkan identitas sekolah diambil dari snapshot payload.
 --}}
 @php
+    // Logo unggahan sekolah (data_kop.php) menang; tanpa itu pakai logo provinsi.
     $logoSrc = null;
-    if (is_file(public_path('images/logo-jabar.png'))) {
+    $logoPath = $sekolah['logo_path'] ?? null;
+
+    if (is_string($logoPath) && $logoPath !== '' && is_file(storage_path('app/public/'.$logoPath))) {
+        $logoSrc = 'data:image/png;base64,'.base64_encode((string) file_get_contents(storage_path('app/public/'.$logoPath)));
+    } elseif (is_file(public_path('images/logo-jabar.png'))) {
         $logoSrc = 'data:image/png;base64,'.base64_encode((string) file_get_contents(public_path('images/logo-jabar.png')));
     }
 

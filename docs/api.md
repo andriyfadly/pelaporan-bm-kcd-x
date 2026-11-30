@@ -348,6 +348,7 @@ bukan 403, agar UUID sekolah lain tidak membocorkan keberadaan data.
 
 | Method | Path | Controller::method | Permission |
 |---|---|---|---|
+| GET | `/master-data/kode-sekolah` | `KodeSekolahController::index` | `kelola-master-data-sekolah` (daftar lintas sekolah, hanya-baca) |
 | GET | `/pencatatan-bm` | `DashboardController::index` | `lihat-pencatatan-bm` |
 | GET | `/pencatatan-bm/kondisi/{kode}` | `DashboardController::rincian` | `lihat-pencatatan-bm` |
 | GET | `/pencatatan-bm/inventaris` | `InventarisController::index` | `lihat-pencatatan-bm` |
@@ -356,14 +357,13 @@ bukan 403, agar UUID sekolah lain tidak membocorkan keberadaan data.
 | POST | `/pencatatan-bm/inventaris` | `PendaftaranInventarisController::store` | `kelola-inventaris-bm` |
 | PUT | `/pencatatan-bm/inventaris/{unit}` | `InventarisController::update` | `kelola-inventaris-bm` |
 | DELETE | `/pencatatan-bm/inventaris/{unit}` | `InventarisController::destroy` | `kelola-inventaris-bm` |
-| POST | `/pencatatan-bm/inventaris-hapus-semua` | `InventarisController::destroySemua` | `kelola-inventaris-bm` |
 | POST | `/pencatatan-bm/inventaris-import` | `PendaftaranInventarisController::import` | `kelola-inventaris-bm` |
 | GET | `/pencatatan-bm/inventaris-template` | `PendaftaranInventarisController::template` | `kelola-inventaris-bm` |
 | GET | `/pencatatan-bm/inventaris-export` | `InventarisController::export` | `cetak-inventaris-bm` |
 | GET | `/pencatatan-bm/inventaris/{unit}` | `InventarisController::show` | `lihat-pencatatan-bm` |
 | GET | `/pencatatan-bm/inventaris/{unit}/kartu` | `InventarisController::kartu` | `lihat-pencatatan-bm` |
 | GET | `/kartu-barang/{unit}` | `InventarisController::kartuPublik` | Publik (`throttle:60,1`, tanpa login — tujuan scan QR label) |
-| PUT | `/pencatatan-bm/inventaris/{unit}/kondisi` | `InventarisController::updateKondisi` | `kelola-inventaris-bm` (1 unit atau batch `items[]` seluruh unit dalam rentang) |
+| PUT | `/pencatatan-bm/inventaris/{unit}/kondisi` | `InventarisController::updateKondisi` | `kelola-inventaris-bm` (satu unit, atau `items[]` untuk seluruh unit dalam satu baris rentang) |
 | POST | `/pencatatan-bm/inventaris/{unit}/foto` | `UnitInventarisController::storeFoto` | `kelola-inventaris-bm` |
 | GET | `/pencatatan-bm/foto/{foto}` | `UnitInventarisController::foto` | `lihat-pencatatan-bm` |
 | GET | `/pencatatan-bm/penyaluran` | `PenyaluranController::index` | `lihat-pencatatan-bm` |
@@ -420,20 +420,25 @@ Payload penting:
   unit wajib satu sekolah dan sudah disalurkan.
 - `POST dokumen/surat-pengembalian-pegawai/{pegawai}`: `nomor` (wajib) dan
   `tanggal` (wajib); respons berupa berkas PDF sekaligus menyimpan dokumen.
-- `POST inventaris-hapus-semua`: `konfirmasi` wajib bernilai `HAPUS SEMUA`.
 - `PUT inventaris/{unit}`: atribut barang (`kode_barang`, `nama_barang`,
   `merk_tipe`, `bahan`, `satuan`, `harga_satuan`, `asal_perolehan`,
-  `no_sertifikat`, `tanggal_perolehan`, `keterangan`, `kondisi`, `foto`).
-  `nomor_register` tidak berubah; perubahan kode/tahun yang membuat register
-  bentrok ditolak dengan error pada `kode_barang`.
-- `PUT inventaris/{unit}/kondisi`: `kondisi` ∈ {`B`, `RR`, `RB`, `H`} (wajib),
-  `keterangan`, `ruang_id`, `pegawai_id` (opsional). Ruang/pegawai **wajib**
+  `no_sertifikat`, `tanggal_perolehan`, `keterangan`, `kondisi`, `foto`,
+  `volume`). `nomor_register` tidak berubah: `volume` yang naik menambah unit
+  dengan nomor register berikutnya, `volume` yang turun menandai unit bernomor
+  terbesar `dihapus_manual`. Perubahan kode/tahun yang membuat register bentrok
+  ditolak dengan error pada `kode_barang`.
+- `PUT inventaris/{unit}/kondisi`: `items[]` (`.id`, `.kondisi`, `.keterangan`,
+  `.ruang_id`, `.pegawai_id`) untuk modal `EDIT KONDISI BARANG PER UNIT` satu
+  baris rentang, atau `kondisi` tunggal ∈ {`B`, `RR`, `RB`, `H`} (wajib) dengan
+  `keterangan`, `ruang_id`, `pegawai_id` opsional. Ruang/pegawai **wajib**
   milik sekolah unit (validasi `exists ... where sekolah_id`).
 - `POST mutasi/{unit}`: `tanggal` (wajib), `ruang_id`, `pegawai_id`,
   `kondisi`, `keterangan`. Minimal satu dari ruang/pegawai/kondisi harus
   berubah. Unit `dihapus_koreksi` ditolak.
-- `POST pengembalian/{unit}`: `kondisi` (wajib), `tanggal` (wajib),
-  `keterangan`. Ditolak bila unit tidak sedang ditempatkan.
+- `POST pengembalian`: `unit_ids[]` (wajib), `kondisi` (wajib), `unit_reg`
+  (opsional, satu nomor unit seperti `009` atau `9`), `keterangan`. `tanggal`
+  opsional — tanpa itu server memakai tanggal hari ini seperti acuan. Ditolak
+  bila unit tidak sedang ditempatkan atau belum punya BAST aktif.
 - `POST inventaris/{unit}/foto`: multipart `foto` — `image`,
   `mimes:jpg,jpeg,png,webp`, maks 5120 KB. Nama file dibuat server-side;
   path, MIME, ukuran, dan SHA-256 dicatat di `inventaris_foto`.

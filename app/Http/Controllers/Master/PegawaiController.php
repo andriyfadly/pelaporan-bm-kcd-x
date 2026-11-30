@@ -7,13 +7,17 @@ use App\Http\Controllers\Concerns\ImportsBaris;
 use App\Http\Controllers\Concerns\ResolvesSekolah;
 use App\Http\Controllers\Concerns\TenantScope;
 use App\Http\Controllers\Controller;
+use App\Models\Master\Jabatan;
 use App\Models\Master\Pegawai;
+use App\Models\Master\PenugasanPegawai;
 use App\Support\NormalisasiTeks;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -31,8 +35,18 @@ class PegawaiController extends Controller
         return Inertia::render('MasterData/Pegawai/Index', [
             'pegawai' => Pegawai::where('sekolah_id', $sekolahId)
                 ->withCount('unitAktif')
+                ->with(['penugasan' => fn ($q) => $q->whereNull('selesai_menjabat')->latest('mulai_menjabat')->with('jabatan:id,kode,nama')])
                 ->orderBy('nama_lengkap')
-                ->get(),
+                ->get()
+                ->map(fn (Pegawai $p): array => [
+                    'id' => $p->id,
+                    'nama_lengkap' => $p->nama_lengkap,
+                    'nip' => $p->nip,
+                    'pangkat_golongan' => $p->pangkat_golongan,
+                    'unit_aktif_count' => $p->unit_aktif_count,
+                    // Kolom JABATAN acuan: jabatan yang sedang dijabat.
+                    'jabatan' => $p->penugasan->first()?->jabatan?->nama,
+                ]),
         ]);
     }
 
@@ -40,7 +54,9 @@ class PegawaiController extends Controller
     {
         $sekolahId = $this->resolveSekolahIdWajib($request);
 
-        Pegawai::create($this->validated($request) + ['sekolah_id' => $sekolahId]);
+        $pegawai = Pegawai::create($this->validated($request) + ['sekolah_id' => $sekolahId]);
+
+        $this->catatJabatan($sekolahId, $pegawai, $request->input('jabatan'));
 
         return back()->with('success', 'Pegawai ditambahkan.');
     }
@@ -55,6 +71,7 @@ class PegawaiController extends Controller
             'baris.*.nama_lengkap' => ['required', 'string', 'max:150'],
             'baris.*.nip' => ['nullable', 'string', 'max:30'],
             'baris.*.pangkat_golongan' => ['nullable', 'string', 'max:50'],
+            'baris.*.jabatan' => ['nullable', 'string', 'max:100'],
         ]);
 
         $baris = collect($validated['baris'])
@@ -64,7 +81,27 @@ class PegawaiController extends Controller
                 'pangkat_golongan' => filled($row['pangkat_golongan'] ?? null) ? trim((string) $row['pangkat_golongan']) : null,
             ]);
 
-        $jumlah = DB::transaction(fn (): int => $this->simpanBaris($sekolahId, $baris));
+        $jumlah = DB::transaction(function () use ($sekolahId, $baris, $validated): int {
+            $jumlah = $this->simpanBaris($sekolahId, $baris);
+
+            // Kolom `Jabatan` acuan adalah teks bebas; di sini disimpan sebagai
+            // penugasan supaya riwayat jabatan tetap terlacak.
+            foreach ($validated['baris'] as $row) {
+                $nama = NormalisasiTeks::namaPegawai((string) ($row['nama_lengkap'] ?? ''));
+
+                if ($nama === '' || blank($row['jabatan'] ?? null)) {
+                    continue;
+                }
+
+                $pegawai = Pegawai::where('sekolah_id', $sekolahId)->where('nama_lengkap', $nama)->latest()->first();
+
+                if ($pegawai !== null) {
+                    $this->catatJabatan($sekolahId, $pegawai, $row['jabatan']);
+                }
+            }
+
+            return $jumlah;
+        });
 
         return back()->with('success', "{$jumlah} data pegawai berhasil disimpan");
     }
@@ -88,6 +125,7 @@ class PegawaiController extends Controller
                 'nama_lengkap' => NormalisasiTeks::namaPegawai((string) ($row[0] ?? '')),
                 'nip' => NormalisasiTeks::nip((string) ($row[1] ?? '')),
                 'pangkat_golongan' => trim((string) ($row[2] ?? '')) ?: null,
+                'jabatan' => trim((string) ($row[3] ?? '')) ?: null,
             ])
             ->filter(fn (array $row): bool => $row['nama_lengkap'] !== '')
             ->values();
@@ -106,7 +144,9 @@ class PegawaiController extends Controller
                     continue;
                 }
 
-                Pegawai::create($row + ['sekolah_id' => $sekolahId]);
+                $pegawai = Pegawai::create(Arr::except($row, 'jabatan') + ['sekolah_id' => $sekolahId]);
+
+                $this->catatJabatan($sekolahId, $pegawai, $row['jabatan'] ?? null);
             }
         });
 
@@ -125,8 +165,8 @@ class PegawaiController extends Controller
     {
         return Excel::download(
             new TemplateExport(
-                ['Nama Lengkap', 'NIP', 'Pangkat/Golongan'],
-                collect([['Budi Santoso', '198001012005011001', 'III/a']]),
+                ['Nama Lengkap', 'NIP', 'Pangkat/Golongan', 'Jabatan'],
+                collect([['Budi Santoso', '198001012005011001', 'III/a', 'Guru IPA']]),
             ),
             'template-import-pegawai.xlsx',
         );
@@ -148,7 +188,9 @@ class PegawaiController extends Controller
         $this->pastikanSekolahSendiri($request, $pegawai->sekolah_id);
         Gate::authorize('kelolaPegawai', $pegawai);
 
-        $pegawai->update($this->validated($request));
+        $pegawai->update(Arr::except($this->validated($request), 'jabatan'));
+
+        $this->catatJabatan($pegawai->sekolah_id, $pegawai, $request->input('jabatan'));
 
         return back()->with('success', 'Pegawai diperbarui.');
     }
@@ -162,6 +204,59 @@ class PegawaiController extends Controller
         $pegawai->delete();
 
         return back()->with('success', 'Pegawai dihapus.');
+    }
+
+    /**
+     * Kolom `Jabatan` acuan (teks bebas) disimpan sebagai penugasan aktif.
+     * Jabatan yang namanya belum ada dibuat baru dengan kode slug.
+     */
+    private function catatJabatan(string $sekolahId, Pegawai $pegawai, ?string $namaJabatan): void
+    {
+        $nama = trim((string) $namaJabatan);
+
+        if ($nama === '') {
+            return;
+        }
+
+        $jabatan = Jabatan::firstOrCreate(
+            ['sekolah_id' => $sekolahId, 'nama' => $nama],
+            ['kode' => $this->kodeJabatan($sekolahId, $nama), 'kategori' => 'struktural'],
+        );
+
+        $aktif = PenugasanPegawai::query()
+            ->where('sekolah_id', $sekolahId)
+            ->where('jabatan_id', $jabatan->id)
+            ->whereNull('selesai_menjabat')
+            ->get();
+
+        if ($aktif->count() === 1 && $aktif->first()->pegawai_id === $pegawai->id) {
+            return;
+        }
+
+        $aktif->each(fn (PenugasanPegawai $p) => $p->update(['selesai_menjabat' => now()->toDateString()]));
+
+        PenugasanPegawai::create([
+            'sekolah_id' => $sekolahId,
+            'pegawai_id' => $pegawai->id,
+            'jabatan_id' => $jabatan->id,
+            'jenis_penugasan' => 'definitif',
+            'mulai_menjabat' => now()->toDateString(),
+        ]);
+    }
+
+    /** Kode jabatan unik per sekolah dari nama bebas. */
+    private function kodeJabatan(string $sekolahId, string $nama): string
+    {
+        $dasar = Str::slug($nama, '_') ?: 'jabatan';
+        $kode = $dasar;
+        $urut = 2;
+
+        while (Jabatan::withTrashed()->where('sekolah_id', $sekolahId)->where('kode', $kode)->exists()) {
+            $kode = "{$dasar}_{$urut}";
+            $urut++;
+        }
+
+        return $kode;
     }
 
     /**
@@ -208,6 +303,7 @@ class PegawaiController extends Controller
             'nama_lengkap' => ['required', 'string', 'max:150'],
             'nip' => ['nullable', 'string', 'max:30'],
             'pangkat_golongan' => ['nullable', 'string', 'max:50'],
+            'jabatan' => ['nullable', 'string', 'max:100'],
         ]);
 
         $validated['nama_lengkap'] = NormalisasiTeks::namaPegawai($validated['nama_lengkap']);

@@ -1,5 +1,5 @@
 import { Head, router } from '@inertiajs/react';
-import { useEffect, useMemo, useState } from 'react';
+import { Fragment, useEffect, useMemo, useState } from 'react';
 import AppLayout from '@/Layouts/AppLayout';
 import Modal from '@/Components/Modal';
 import ConfirmDialog from '@/Components/ConfirmDialog';
@@ -8,7 +8,7 @@ import SearchInput from '@/Components/SearchInput';
 import FieldLabel, { WajibNote } from '@/Components/FieldLabel';
 import { bukaPdfDokumen } from '@/Utils/dokumen';
 import { tanggalHariIni } from '@/Utils/format';
-import { Download, FileText, Pencil, RotateCcw, Save } from 'lucide-react';
+import { Download, FileText, Pencil, Plus, RotateCcw, Save } from 'lucide-react';
 
 interface Baris {
     id: string;
@@ -30,6 +30,7 @@ interface Baris {
     sudah_disalurkan: boolean;
     sisa: number;
     sisa_unit_ids: string[];
+    pemisah_tahun: boolean;
 }
 
 interface Opsi {
@@ -57,7 +58,7 @@ const rupiah = (nilai: number) =>
 
 export default function Index({ baris, ruangList, pegawaiList, bulanList, tahunList, filter, asalList, nomorBastBerikutnya, canMutasi, canCetak }: Props) {
     const [draft, setDraft] = useState<Record<string, { ruang_id: string; pegawai_id: string; keterangan: string }>>({});
-    const [vol, setVol] = useState<Record<string, number>>({});
+
     const [modalRekap, setModalRekap] = useState(false);
     const [rekap, setRekap] = useState({
         filter: 'semua',
@@ -72,7 +73,9 @@ export default function Index({ baris, ruangList, pegawaiList, bulanList, tahunL
     });
     const [perHalaman, setPerHalaman] = useState(25);
     const [halaman, setHalaman] = useState(1);
-    const [tanggal, setTanggal] = useState(() => tanggalHariIni());
+    const tanggal = tanggalHariIni();
+    const [terpilih, setTerpilih] = useState<string[]>([]);
+    const [menuAksi, setMenuAksi] = useState<string | null>(null);
     const [proses, setProses] = useState(false);
     const [peringatan, setPeringatan] = useState<string | null>(null);
     const [modal, setModal] = useState<{ jenis: 'bast' | 'fakta' | 'edit'; id: string } | null>(null);
@@ -87,7 +90,7 @@ export default function Index({ baris, ruangList, pegawaiList, bulanList, tahunL
         keterangan: draft[b.id]?.keterangan ?? b.keterangan ?? '',
     });
 
-    const nilaiVol = (b: Baris) => vol[b.id] ?? b.sisa;
+    const nilaiVol = (b: Baris) => b.sisa;
 
     const barisAktif = (id: string) => baris.find((b) => b.id === id) ?? null;
 
@@ -107,11 +110,20 @@ export default function Index({ baris, ruangList, pegawaiList, bulanList, tahunL
     useEffect(() => {
         const ids = new Set(baris.map((b) => b.id));
         setDraft((lama) => Object.fromEntries(Object.entries(lama).filter(([id]) => ids.has(id))));
-        setVol((lama) => Object.fromEntries(Object.entries(lama).filter(([id]) => ids.has(id))));
     }, [baris]);
 
     const setBaris = (b: Baris, patch: Partial<{ ruang_id: string; pegawai_id: string; keterangan: string }>) => {
         setDraft((lama) => ({ ...lama, [b.id]: { ...nilaiBaris(b), ...patch } }));
+    };
+
+    const toggleTerpilih = (id: string) => {
+        setTerpilih((lama) => (lama.includes(id) ? lama.filter((x) => x !== id) : [...lama, id]));
+    };
+
+    const semuaTerpilih = tampil.length > 0 && tampil.every(({ b }) => terpilih.includes(b.id));
+
+    const toggleSemuaTerpilih = () => {
+        setTerpilih(semuaTerpilih ? [] : tampil.map(({ b }) => b.id));
     };
 
     const cari = (patch: Record<string, string>) => {
@@ -145,7 +157,6 @@ export default function Index({ baris, ruangList, pegawaiList, bulanList, tahunL
                 preserveScroll: true,
                 onSuccess: () => {
                     setDraft({});
-                    setVol({});
                     setPeringatan(null);
                 },
                 onError: (errors) => setPeringatan(Object.values(errors)[0] ?? 'Gagal menyimpan penyaluran.'),
@@ -376,25 +387,11 @@ export default function Index({ baris, ruangList, pegawaiList, bulanList, tahunL
                                         </dl>
 
                                         <div className="grid grid-cols-1 gap-2">
-                                            <label className="block text-xs font-semibold text-slate-600">
-                                                Penerima
-                                                <select
-                                                    value={nilai.pegawai_id}
-                                                    disabled={b.sudah_disalurkan}
-                                                    onChange={(e) => setBaris(b, { pegawai_id: e.target.value })}
-                                                    aria-label={`Penerima baris ${index + 1}`}
-                                                    className="mt-1 min-h-10 w-full rounded-lg border border-slate-300 px-2 py-1 text-xs"
-                                                >
-                                                    <option value="">-- Pilih Penerima --</option>
-                                                    {pegawaiList.map((p) => (
-                                                        <option key={p.id} value={p.id}>{p.nama_lengkap}</option>
-                                                    ))}
-                                                </select>
-                                            </label>
                                             <FieldLabel label="Ruang" required>
+                                                Ruang
                                                 <select
                                                     value={nilai.ruang_id}
-                                                    disabled={b.sudah_disalurkan}
+                                                    disabled={b.sudah_disalurkan || !canMutasi}
                                                     onChange={(e) => setBaris(b, { ruang_id: e.target.value })}
                                                     aria-label={`Ruang baris ${index + 1}`}
                                                     className="mt-1 min-h-10 w-full rounded-lg border border-slate-300 px-2 py-1 text-xs"
@@ -405,19 +402,31 @@ export default function Index({ baris, ruangList, pegawaiList, bulanList, tahunL
                                                     ))}
                                                 </select>
                                             </FieldLabel>
+                                            <label className="block text-xs font-semibold text-slate-600">
+                                                Nama Penerima
+                                                <select
+                                                    value={nilai.pegawai_id}
+                                                    disabled={b.sudah_disalurkan || !canMutasi}
+                                                    onChange={(e) => setBaris(b, { pegawai_id: e.target.value })}
+                                                    aria-label={`Penerima baris ${index + 1}`}
+                                                    className="mt-1 min-h-10 w-full rounded-lg border border-slate-300 px-2 py-1 text-xs uppercase"
+                                                >
+                                                    <option value="">-- Pilih Penerima --</option>
+                                                    {pegawaiList.map((p) => (
+                                                        <option key={p.id} value={p.id}>{(p.nama_lengkap ?? '').toUpperCase()}</option>
+                                                    ))}
+                                                </select>
+                                            </label>
                                             <div className="grid grid-cols-2 gap-2">
                                                 <label className="block text-xs font-semibold text-slate-600">
-                                                    Jumlah Disalurkan
+                                                    Vol Penyaluran
                                                     <input
                                                         type="number"
-                                                        min={1}
-                                                        max={b.sisa}
+                                                        readOnly
                                                         value={nilaiVol(b)}
-                                                        disabled={b.sisa === 0}
-                                                        onChange={(e) => setVol((lama) => ({ ...lama, [b.id]: Number(e.target.value) }))}
                                                         aria-label={`Jumlah disalurkan baris ${index + 1}`}
-                                                        placeholder="Jumlah unit"
-                                                        className="mt-1 min-h-10 w-full rounded-lg border border-slate-300 px-2 py-1 text-xs"
+                                                        placeholder="1"
+                                                        className="mt-1 min-h-10 w-full rounded-lg border border-slate-300 bg-slate-50 px-2 py-1 text-center text-xs"
                                                     />
                                                 </label>
                                                 <label className="block text-xs font-semibold text-slate-600">
@@ -427,7 +436,7 @@ export default function Index({ baris, ruangList, pegawaiList, bulanList, tahunL
                                                         disabled={b.sudah_disalurkan}
                                                         onChange={(e) => setBaris(b, { keterangan: e.target.value })}
                                                         aria-label={`Keterangan baris ${index + 1}`}
-                                                        placeholder="Catatan (opsional)"
+                                                        placeholder="Keterangan"
                                                         className="mt-1 min-h-10 w-full rounded-lg border border-slate-300 px-2 py-1 text-xs"
                                                     />
                                                 </label>
@@ -464,132 +473,158 @@ export default function Index({ baris, ruangList, pegawaiList, bulanList, tahunL
                         </ul>
 
                         <div className="hidden md:block max-h-[70vh] overflow-auto">
-                        <table className="w-full text-left text-xs">
-                            <thead className="sticky top-0 z-10 bg-slate-50 text-xs uppercase text-slate-500 shadow-[inset_0_-1px_0_0_#e2e8f0]">
+                        <table className="w-full min-w-[1280px] border border-slate-200 text-left text-xs">
+                            <thead className="sticky top-0 z-10 bg-slate-50 text-center align-middle text-xs uppercase text-slate-600">
                                 <tr>
-                                    <th className="px-3 py-2">No</th>
-                                    <th className="px-3 py-2">Nama Barang</th>
-                                    <th className="px-3 py-2">Merk/Type</th>
-                                    <th className="px-3 py-2">Kode Barang</th>
-                                    <th className="px-3 py-2" colSpan={6}>Pengadaan</th>
-                                    <th className="px-3 py-2" colSpan={3}>Penyaluran</th>
-                                    <th className="px-3 py-2">No.Reg</th>
-                                    <th className="px-3 py-2">Ket</th>
-                                    <th className="px-3 py-2">Aksi</th>
-                                </tr>
-                                <tr className="bg-slate-50 text-xs uppercase text-slate-500">
-                                    <th colSpan={4}></th>
-                                    <th className="px-2 py-1">Tgl</th>
-                                    <th className="px-2 py-1">Bln</th>
-                                    <th className="px-2 py-1">Thn</th>
-                                    <th className="px-2 py-1">Vol</th>
-                                    <th className="px-2 py-1">Satuan</th>
-                                    <th className="px-2 py-1">Harga Satuan</th>
-                                    <th className="px-2 py-1">Nama Penerima</th>
-                                    <th className="px-2 py-1">
-                                        Ruang <span className="text-rose-500" aria-hidden="true">*</span>
+                                    <th className="border border-slate-200 px-2 py-2" rowSpan={2}>NO</th>
+                                    <th className="border border-slate-200 px-2 py-2" rowSpan={2}>NAMA BARANG</th>
+                                    <th className="border border-slate-200 px-2 py-2" rowSpan={2}>MERK/TIPE</th>
+                                    <th className="border border-slate-200 px-2 py-2" rowSpan={2}>KODE BARANG</th>
+                                    <th className="border border-slate-200 bg-emerald-800 px-2 py-2 text-white" colSpan={6}>PENGADAAN</th>
+                                    <th className="border border-slate-200 bg-emerald-800 px-2 py-2 text-white" colSpan={3}>PENYALURAN</th>
+                                    <th className="border border-slate-200 px-2 py-2" rowSpan={2}>
+                                        <input
+                                            type="checkbox"
+                                            checked={semuaTerpilih}
+                                            onChange={toggleSemuaTerpilih}
+                                            aria-label="Pilih semua baris"
+                                        />
                                     </th>
-                                    <th className="px-2 py-1">Vol</th>
-                                    <th colSpan={3}></th>
+                                    <th className="border border-slate-200 px-2 py-2" rowSpan={2}>NO.REG</th>
+                                    <th className="border border-slate-200 px-2 py-2" rowSpan={2}>KET</th>
+                                    <th className="border border-slate-200 px-2 py-2" rowSpan={2}>AKSI</th>
+                                </tr>
+                                <tr>
+                                    <th className="border border-slate-200 px-2 py-1">TGL</th>
+                                    <th className="border border-slate-200 px-2 py-1">BLN</th>
+                                    <th className="border border-slate-200 px-2 py-1">THN</th>
+                                    <th className="border border-slate-200 px-2 py-1">VOL</th>
+                                    <th className="border border-slate-200 px-2 py-1">SAT</th>
+                                    <th className="border border-slate-200 px-2 py-1">HARGA SATUAN</th>
+                                    <th className="border border-slate-200 px-2 py-1">RUANG</th>
+                                    <th className="border border-slate-200 px-2 py-1">NAMA PENERIMA</th>
+                                    <th className="border border-slate-200 px-2 py-1">VOL</th>
                                 </tr>
                             </thead>
                             <tbody>
                                 {tampil.map(({ b, index }) => {
                                     const nilai = nilaiBaris(b);
+
                                     return (
-                                        <tr key={b.id} className={b.sudah_disalurkan ? 'text-slate-500' : 'text-slate-700'}>
-                                            <td className="px-3 py-2">{index + 1}</td>
-                                            <td className="px-3 py-2">{b.nama_barang ?? '-'}</td>
-                                            <td className="px-3 py-2">{b.merk_tipe ?? '-'}</td>
-                                            <td className="px-3 py-2 font-mono">{b.kode_barang}</td>
-                                            <td className="px-2 py-2">{b.tanggal_perolehan ?? '-'}</td>
-                                            <td className="px-2 py-2">{b.bulan_perolehan ?? '-'}</td>
-                                            <td className="px-2 py-2">{b.tahun_perolehan}</td>
-                                            <td className="px-2 py-2">{b.volume_pengadaan}</td>
-                                            <td className="px-2 py-2">{b.satuan ?? '-'}</td>
-                                            <td className="px-2 py-2 whitespace-nowrap">{rupiah(b.harga_satuan)}</td>
-                                            <td className="px-2 py-2">
-                                                <select
-                                                    value={nilai.pegawai_id}
-                                                    disabled={b.sudah_disalurkan}
-                                                    onChange={(e) => setBaris(b, { pegawai_id: e.target.value })}
-                                                    aria-label={`Penerima baris ${index + 1}`}
-                                                    className="min-h-9 w-40 rounded-lg border border-slate-300 px-2 py-1 text-xs"
-                                                >
-                                                    <option value="">-- Pilih Penerima --</option>
-                                                    {pegawaiList.map((p) => (
-                                                        <option key={p.id} value={p.id}>{p.nama_lengkap}</option>
-                                                    ))}
-                                                </select>
-                                            </td>
-                                            <td className="px-2 py-2">
-                                                <select
-                                                    value={nilai.ruang_id}
-                                                    disabled={b.sudah_disalurkan}
-                                                    onChange={(e) => setBaris(b, { ruang_id: e.target.value })}
-                                                    aria-label={`Ruang baris ${index + 1}`}
-                                                    className="min-h-9 w-32 rounded-lg border border-slate-300 px-2 py-1 text-xs"
-                                                >
-                                                    <option value="">-- Pilih Lokasi --</option>
-                                                    {ruangList.map((r) => (
-                                                        <option key={r.id} value={r.id}>{r.nama_ruang}</option>
-                                                    ))}
-                                                </select>
-                                            </td>
-                                            <td className="px-2 py-2">
-                                                <input
-                                                    type="number"
-                                                    min={1}
-                                                    max={b.sisa}
-                                                    value={nilaiVol(b)}
-                                                    disabled={b.sisa === 0}
-                                                    onChange={(e) => setVol((lama) => ({ ...lama, [b.id]: Number(e.target.value) }))}
-                                                    aria-label={`Jumlah disalurkan baris ${index + 1}`}
-                                                    placeholder="Jumlah unit"
-                                                    className="min-h-9 w-16 rounded-lg border border-slate-300 px-2 py-1 text-xs"
-                                                />
-                                                <span className="mt-0.5 block text-xs text-slate-500">
-                                                    Sisa {b.sisa} dari {b.volume}
-                                                </span>
-                                            </td>
-                                            <td className="px-2 py-2 font-mono">{b.nomor_register}</td>
-                                            <td className="px-2 py-2">
-                                                <input
-                                                    value={nilai.keterangan}
-                                                    disabled={b.sudah_disalurkan}
-                                                    onChange={(e) => setBaris(b, { keterangan: e.target.value })}
-                                                    aria-label={`Keterangan baris ${index + 1}`}
-                                                    placeholder="Catatan (opsional)"
-                                                    className="min-h-9 w-32 rounded-lg border border-slate-300 px-2 py-1 text-xs"
-                                                />
-                                            </td>
-                                            <td className="px-2 py-2">
-                                                {(canCetak || canMutasi) && (
-                                                <div className="flex items-center gap-1">
-                                                    {canCetak && (
-                                                        <>
-                                                    <button type="button" title="BAST" aria-label={`BAST baris ${index + 1}`} onClick={() => bukaAksi('bast', b)} className="inline-flex min-h-9 min-w-9 items-center justify-center rounded-lg p-1.5 hover:bg-slate-100">
-                                                        <FileText className="h-4 w-4" />
-                                                    </button>
-                                                    <button type="button" title="FAKTA" aria-label={`Fakta Integritas baris ${index + 1}`} onClick={() => bukaAksi('fakta', b)} className="inline-flex min-h-9 min-w-9 items-center justify-center rounded-lg p-1.5 hover:bg-slate-100">
-                                                        <Download className="h-4 w-4" />
-                                                    </button>
-                                                        </>
-                                                    )}
-                                                    {canMutasi && (
-                                                        <>
-                                                    <button type="button" title="Edit" aria-label={`Edit penerima baris ${index + 1}`} onClick={() => bukaAksi('edit', b)} className="inline-flex min-h-9 min-w-9 items-center justify-center rounded-lg p-1.5 hover:bg-slate-100">
-                                                        <Pencil className="h-4 w-4" />
-                                                    </button>
-                                                    <button type="button" title="Restart" aria-label={`Restart penyaluran baris ${index + 1}`} onClick={() => mintaReset(b)} className="inline-flex min-h-9 min-w-9 items-center justify-center rounded-lg p-1.5 text-rose-600 hover:bg-rose-50">
-                                                        <RotateCcw className="h-4 w-4" />
-                                                    </button>
-                                                        </>
-                                                    )}
-                                                </div>
-                                                )}
-                                            </td>
-                                        </tr>
+                                        <Fragment key={b.id}>
+                                            {b.pemisah_tahun && (
+                                                <tr aria-hidden="true" className="h-1 bg-emerald-600">
+                                                    <td colSpan={18} className="p-0" />
+                                                </tr>
+                                            )}
+                                            <tr className={b.sudah_disalurkan ? 'text-slate-500' : 'text-slate-700'}>
+                                                <td className="border border-slate-100 px-2 py-2 text-center">{index + 1}</td>
+                                                <td className="border border-slate-100 px-2 py-2">{b.nama_barang ?? '-'}</td>
+                                                <td className="border border-slate-100 px-2 py-2">{b.merk_tipe ?? '-'}</td>
+                                                <td className="border border-slate-100 px-2 py-2 font-mono">{b.kode_barang}</td>
+                                                <td className="border border-slate-100 px-2 py-2">{b.tanggal_perolehan ?? '-'}</td>
+                                                <td className="border border-slate-100 px-2 py-2 text-center">{b.bulan_perolehan ?? '-'}</td>
+                                                <td className="border border-slate-100 px-2 py-2 text-center">{b.tahun_perolehan}</td>
+                                                <td className="border border-slate-100 px-2 py-2 text-center">{b.volume_pengadaan}</td>
+                                                <td className="border border-slate-100 px-2 py-2">{b.satuan ?? '-'}</td>
+                                                <td className="border border-slate-100 px-2 py-2 whitespace-nowrap text-right">{rupiah(b.harga_satuan)}</td>
+                                                <td className="border border-slate-100 px-2 py-2">
+                                                    <select
+                                                        value={nilai.ruang_id}
+                                                        disabled={b.sudah_disalurkan || !canMutasi}
+                                                        onChange={(e) => setBaris(b, { ruang_id: e.target.value })}
+                                                        aria-label={`Ruang baris ${index + 1}`}
+                                                        className="min-h-9 w-36 rounded-lg border border-slate-300 px-2 py-1 text-xs"
+                                                    >
+                                                        <option value="">-- Pilih Lokasi --</option>
+                                                        {ruangList.map((r) => (
+                                                            <option key={r.id} value={r.id}>{r.nama_ruang}</option>
+                                                        ))}
+                                                    </select>
+                                                </td>
+                                                <td className="border border-slate-100 px-2 py-2">
+                                                    <select
+                                                        value={nilai.pegawai_id}
+                                                        disabled={b.sudah_disalurkan || !canMutasi}
+                                                        onChange={(e) => setBaris(b, { pegawai_id: e.target.value })}
+                                                        aria-label={`Penerima baris ${index + 1}`}
+                                                        className="min-h-9 w-40 rounded-lg border border-slate-300 px-2 py-1 text-xs uppercase"
+                                                    >
+                                                        <option value="">-- Pilih Penerima --</option>
+                                                        {pegawaiList.map((p) => (
+                                                            <option key={p.id} value={p.id}>{(p.nama_lengkap ?? '').toUpperCase()}</option>
+                                                        ))}
+                                                    </select>
+                                                </td>
+                                                <td className="border border-slate-100 px-2 py-2 text-center">
+                                                    <input
+                                                        type="number"
+                                                        readOnly
+                                                        value={nilaiVol(b)}
+                                                        aria-label={`Jumlah disalurkan baris ${index + 1}`}
+                                                        placeholder="1"
+                                                        className="w-14 rounded-lg border border-slate-300 bg-slate-50 px-2 py-1 text-center text-xs"
+                                                    />
+                                                </td>
+                                                <td className="border border-slate-100 px-2 py-2 text-center">
+                                                    <input
+                                                        type="checkbox"
+                                                        checked={terpilih.includes(b.id)}
+                                                        onChange={() => toggleTerpilih(b.id)}
+                                                        aria-label={`Pilih baris ${index + 1}`}
+                                                        className="rounded border-slate-300"
+                                                    />
+                                                </td>
+                                                <td className="border border-slate-100 px-2 py-2 font-mono">{b.nomor_register}</td>
+                                                <td className="border border-slate-100 px-2 py-2">
+                                                    <input
+                                                        value={nilai.keterangan}
+                                                        disabled={b.sudah_disalurkan || !canMutasi}
+                                                        onChange={(e) => setBaris(b, { keterangan: e.target.value })}
+                                                        aria-label={`Keterangan baris ${index + 1}`}
+                                                        placeholder="Keterangan"
+                                                        className="min-h-9 w-32 rounded-lg border border-slate-300 px-2 py-1 text-xs"
+                                                    />
+                                                </td>
+                                                <td className="border border-slate-100 px-2 py-2">
+                                                    <div className="relative">
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => setMenuAksi(menuAksi === b.id ? null : b.id)}
+                                                            aria-label={`Aksi baris ${index + 1}`}
+                                                            aria-expanded={menuAksi === b.id}
+                                                            className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-slate-300 px-2 text-xs font-bold text-slate-700"
+                                                        >
+                                                            <Plus className="h-3.5 w-3.5" /> AKSI
+                                                        </button>
+                                                        {menuAksi === b.id && (
+                                                            <div className="absolute right-0 z-20 mt-1 w-32 rounded-lg border border-slate-200 bg-white p-1 shadow-lg">
+                                                                {canCetak && (
+                                                                    <>
+                                                                        <button type="button" onClick={() => { setMenuAksi(null); bukaAksi('bast', b); }} className="flex min-h-9 w-full items-center gap-1.5 rounded px-2 text-left text-xs font-semibold text-slate-700 hover:bg-slate-100">
+                                                                            <FileText className="h-3.5 w-3.5" /> BAST
+                                                                        </button>
+                                                                        <button type="button" onClick={() => { setMenuAksi(null); bukaAksi('fakta', b); }} className="flex min-h-9 w-full items-center gap-1.5 rounded px-2 text-left text-xs font-semibold text-slate-700 hover:bg-slate-100">
+                                                                            <Download className="h-3.5 w-3.5" /> FAKTA
+                                                                        </button>
+                                                                    </>
+                                                                )}
+                                                                {canMutasi && (
+                                                                    <>
+                                                                        <button type="button" onClick={() => { setMenuAksi(null); bukaAksi('edit', b); }} className="flex min-h-9 w-full items-center gap-1.5 rounded px-2 text-left text-xs font-semibold text-slate-700 hover:bg-slate-100">
+                                                                            <Pencil className="h-3.5 w-3.5" /> Edit
+                                                                        </button>
+                                                                        <button type="button" onClick={() => { setMenuAksi(null); mintaReset(b); }} className="flex min-h-9 w-full items-center gap-1.5 rounded px-2 text-left text-xs font-semibold text-rose-600 hover:bg-rose-50">
+                                                                            <RotateCcw className="h-3.5 w-3.5" /> Restart
+                                                                        </button>
+                                                                    </>
+                                                                )}
+                                                            </div>
+                                                        )}
+                                                    </div>
+                                                </td>
+                                            </tr>
+                                        </Fragment>
                                     );
                                 })}
                             </tbody>
@@ -646,14 +681,6 @@ export default function Index({ baris, ruangList, pegawaiList, bulanList, tahunL
                     <div className="w-full">
                         <WajibNote />
                     </div>
-                    <FieldLabel label="Tanggal Penyaluran" required className="text-xs font-semibold text-slate-600">
-                        <input
-                            type="date"
-                            value={tanggal}
-                            onChange={(e) => setTanggal(e.target.value)}
-                            className="mt-1 block rounded-xl border border-slate-300 px-3 py-2 text-sm"
-                        />
-                    </FieldLabel>
                     <button
                         type="button"
                         onClick={simpan}
@@ -884,15 +911,6 @@ export default function Index({ baris, ruangList, pegawaiList, bulanList, tahunL
                                 value={nomorBastBerikutnya ?? '.......'}
                                 placeholder="Otomatis"
                                 className="mt-1 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 font-mono text-sm text-slate-500"
-                            />
-                        </label>
-                        <label className="block text-xs font-semibold text-slate-600">
-                            Tanggal
-                            <input
-                                type="date"
-                                value={tanggal}
-                                onChange={(e) => setTanggal(e.target.value)}
-                                className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
                             />
                         </label>
                         {galatModal && (

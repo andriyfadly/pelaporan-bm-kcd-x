@@ -107,20 +107,12 @@ class DokumenInventarisController extends Controller
     {
         $sekolahId = $this->resolveSekolahIdWajib($request);
         $tahun = (int) ($request->input('tahun') ?: 0);
-        $semester = (int) ($request->input('semester') ?: 0);
-
-        if (! in_array($semester, [0, 1, 2], true)) {
-            $semester = 0;
-        }
-
         $tanggalCetak = (string) ($request->input('tanggal') ?: now()->toDateString());
 
         return $this->dokumen->bukuInventaris(
             $this->sekolah($sekolahId),
             $this->unitScope($sekolahId)
                 ->when($tahun > 0, fn (Builder $q) => $q->where('tahun_perolehan', $tahun))
-                ->when($semester === 1, fn (Builder $q) => $q->whereBetween('bulan_perolehan', [1, 6]))
-                ->when($semester === 2, fn (Builder $q) => $q->whereBetween('bulan_perolehan', [7, 12]))
                 // Acuan (buku_inventaris_pdf.php) membuang barang bertanggal
                 // setelah tanggal cetak; barang tanpa tanggal tetap tercetak.
                 ->where(fn (Builder $q) => $q
@@ -411,12 +403,9 @@ class DokumenInventarisController extends Controller
         $sekolahId = $this->resolveSekolahId($request);
 
         return Inertia::render('PencatatanBm/Dokumen/Index', [
-            'dokumen' => Dokumen::query()
-                ->when($sekolahId, fn (Builder $q) => $q->where('sekolah_id', $sekolahId))
-                ->latest('created_at')
-                ->limit(100)
-                ->get(['id', 'jenis', 'nomor', 'tanggal', 'created_at']),
-            // Cetak langsung tidak menyimpan dokumen; butuh daftar ruang untuk KIR
+            // Acuan (kartu_inventaris_ruangan.php) hanya punya form cetak KIR,
+            // tanpa daftar dokumen tersimpan.
+            // Butuh daftar ruang untuk KIR
             // dan daftar penanggung jawab yang benar-benar memegang aset di ruangan
             // itu (acuan: kartu_inventaris_ruangan.php memfilter penyaluran per lokasi).
             'pjPerRuang' => InventarisUnit::query()

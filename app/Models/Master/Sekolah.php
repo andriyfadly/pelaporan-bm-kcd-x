@@ -60,6 +60,7 @@ class Sekolah extends Model
         'telepon',
         'website',
         'email',
+        'logo_path',
         'kode_sub_pengguna',
         'kode_wilayah',
         'id_sekolah_lama',

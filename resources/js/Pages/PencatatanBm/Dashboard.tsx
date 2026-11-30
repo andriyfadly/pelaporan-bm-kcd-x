@@ -29,6 +29,34 @@ const KARTU: { kode: 'total' | keyof Ringkasan['kondisi']; label: string; ikon: 
     { kode: 'H', label: 'Barang Hilang', ikon: PackageX, kelas: 'text-slate-600 bg-slate-100' },
 ];
 
+interface KartuProps {
+    kartu: (typeof KARTU)[number];
+    angka: Ringkasan;
+    onBuka: (kode: string) => void;
+}
+
+function Kartu({ kartu, angka, onBuka }: KartuProps) {
+    const Ikon = kartu.ikon;
+    const bisaDiklik = kartu.kode !== 'total' && kartu.kode !== 'H';
+
+    return (
+        <button
+            type="button"
+            disabled={!bisaDiklik}
+            onClick={() => bisaDiklik && onBuka(String(kartu.kode))}
+            className={`rounded-2xl border border-slate-200 bg-white p-4 text-left ${bisaDiklik ? 'hover:border-blue-300' : 'cursor-default'}`}
+        >
+            <div className={`inline-flex rounded-xl p-2 ${kartu.kelas}`}>
+                <Ikon className="h-5 w-5" />
+            </div>
+            <p className="mt-3 text-xs font-semibold uppercase tracking-wide text-slate-500">{kartu.label}</p>
+            <p className="mt-1 text-2xl font-bold text-slate-800">
+                {kartu.kode === 'total' ? angka.totalUnit : (angka.kondisi[kartu.kode] ?? 0)}
+            </p>
+        </button>
+    );
+}
+
 export default function Dashboard({ ringkasan }: Props) {
     const [angka, setAngka] = useState<Ringkasan>(ringkasan);
     const [kode, setKode] = useState<string | null>(null);
@@ -100,29 +128,17 @@ export default function Dashboard({ ringkasan }: Props) {
                     <p className="text-sm text-slate-500">Ringkasan kondisi barang milik daerah sekolah.</p>
                 </header>
 
-                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5">
-                    {KARTU.map((kartu) => {
-                        const Ikon = kartu.ikon;
-                        const bisaDiklik = kartu.kode !== 'total' && kartu.kode !== 'H';
+                {/* Acuan menata empat kartu di baris pertama, "Barang Hilang" di baris kedua. */}
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                    {KARTU.slice(0, 4).map((kartu) => (
+                        <Kartu key={kartu.kode} kartu={kartu} angka={angka} onBuka={buka} />
+                    ))}
+                </div>
 
-                        return (
-                            <button
-                                key={kartu.kode}
-                                type="button"
-                                disabled={!bisaDiklik}
-                                onClick={() => bisaDiklik && buka(String(kartu.kode))}
-                                className={`rounded-2xl border border-slate-200 bg-white p-4 text-left ${bisaDiklik ? 'hover:border-blue-300' : 'cursor-default'}`}
-                            >
-                                <div className={`inline-flex rounded-xl p-2 ${kartu.kelas}`}>
-                                    <Ikon className="h-5 w-5" />
-                                </div>
-                                <p className="mt-3 text-xs font-semibold uppercase tracking-wide text-slate-500">{kartu.label}</p>
-                                <p className="mt-1 text-2xl font-bold text-slate-800">
-                                    {kartu.kode === 'total' ? angka.totalUnit : (angka.kondisi[kartu.kode] ?? 0)}
-                                </p>
-                            </button>
-                        );
-                    })}
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                    {KARTU.slice(4).map((kartu) => (
+                        <Kartu key={kartu.kode} kartu={kartu} angka={angka} onBuka={buka} />
+                    ))}
                 </div>
             </div>
 

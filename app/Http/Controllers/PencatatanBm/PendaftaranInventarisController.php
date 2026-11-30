@@ -7,6 +7,7 @@ use App\Http\Controllers\Concerns\ResolvesSekolah;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\PencatatanBm\PendaftaranInventarisRequest;
 use App\Models\Master\KodeBarang;
+use App\Models\PencatatanBm\Foto;
 use App\Services\PencatatanBm\PendaftaranInventarisService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -32,9 +33,28 @@ class PendaftaranInventarisController extends Controller
         $sekolahId = $this->resolveSekolahIdWajib($request);
 
         $unit = $this->pendaftaran->daftarkan($sekolahId, [
-            ...$request->validated(),
+            ...$request->safe()->except('foto'),
             'kondisi' => $request->validated('kondisi') ?? 'B',
         ]);
+
+        // Acuan menyimpan satu foto per baris barang; unit lain dalam baris yang
+        // sama memakai foto unit pertama sebagai pratinjau.
+        if ($request->hasFile('foto')) {
+            $berkas = $request->file('foto');
+            $path = $berkas->store("inventaris/foto/{$sekolahId}", 'public');
+
+            $foto = Foto::create([
+                'sekolah_id' => $sekolahId,
+                'inventaris_unit_id' => $unit[0]->id,
+                'path' => (string) $path,
+                'mime' => (string) $berkas->getMimeType(),
+                'size' => (int) $berkas->getSize(),
+                'checksum' => hash_file('sha256', $berkas->getRealPath()) ?: '',
+                'uploaded_by' => $request->user()->id,
+            ]);
+
+            $unit[0]->update(['foto_path' => $foto->path]);
+        }
 
         return back()->with('success', sprintf(
             '%d unit inventaris terdaftar dengan register %s.',

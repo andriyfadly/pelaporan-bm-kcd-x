@@ -8,7 +8,7 @@ import Modal from '@/Components/Modal';
 import ConfirmDialog from '@/Components/ConfirmDialog';
 import FieldLabel, { WajibNote } from '@/Components/FieldLabel';
 import { formatRupiah, tanggalHariIni } from '@/Utils/format';
-import { Copy, Download, Eye, Pencil, Plus, Trash2, Upload } from 'lucide-react';
+import { Download, Pencil, Plus, ShieldCheck, Trash2, Upload } from 'lucide-react';
 
 interface UnitDetailItem {
     id: string;
@@ -56,12 +56,49 @@ interface Props {
     canCetak: boolean;
 }
 
-const BADGE_KONDISI: Record<string, string> = {
-    B: 'bg-emerald-50 text-emerald-700 border-emerald-100',
-    RR: 'bg-amber-50 text-amber-700 border-amber-100',
-    RB: 'bg-rose-50 text-rose-700 border-rose-100',
-    H: 'bg-slate-100 text-slate-600 border-slate-200',
-};
+/**
+ * Ringkasan kondisi per baris seperti acuan: tiga badge Baik/RR/RB. Baris yang
+ * belum punya rincian kondisi dihitung seluruhnya "Baik".
+ */
+function hitungKondisi(unit: UnitItem): { B: number; RR: number; RB: number } {
+    const hasil = { B: 0, RR: 0, RB: 0 };
+
+    unit.unit_detail.forEach((d) => {
+        if (d.kondisi === 'RR') {
+            hasil.RR++;
+        } else if (d.kondisi === 'RB') {
+            hasil.RB++;
+        } else if (d.kondisi === 'B') {
+            hasil.B++;
+        }
+    });
+
+    if (hasil.B + hasil.RR + hasil.RB === 0) {
+        hasil.B = unit.volume;
+    }
+
+    return hasil;
+}
+
+const BADGE_KONDISI: readonly [keyof ReturnType<typeof hitungKondisi>, string, string][] = [
+    ['B', 'Baik', 'bg-emerald-100 text-emerald-800'],
+    ['RR', 'RR', 'bg-amber-100 text-amber-800'],
+    ['RB', 'RB', 'bg-rose-100 text-rose-800'],
+];
+
+function KondisiBadge({ unit }: { unit: UnitItem }) {
+    const jumlah = hitungKondisi(unit);
+
+    return (
+        <span className="inline-flex flex-wrap gap-1">
+            {BADGE_KONDISI.map(([kode, label, kelas]) => (
+                <span key={kode} className={`rounded-full px-2 py-0.5 text-xs font-bold ${kelas}`}>
+                    {label}: {jumlah[kode]}
+                </span>
+            ))}
+        </span>
+    );
+}
 
 interface KodeBarangSaran {
     kode_barang: string;
@@ -221,35 +258,27 @@ const KOSONG = {
 };
 
 export default function Index({ units, filter, tahunList, asalList, kondisiList, canKelola, canCetak }: Props) {
-    const { errors: galatHalaman } = usePage<{ errors: Record<string, string> }>().props;
+    const halaman = usePage<{
+        errors: Record<string, string>;
+        auth: { user: { sekolah: { nama_sekolah: string } | null } };
+    }>().props;
+    const galatHalaman = halaman.errors;
+    const namaSekolah = halaman.auth.user.sekolah?.nama_sekolah;
     const galatImpor = Object.entries(galatHalaman ?? {}).filter(([kunci]) => kunci.startsWith('baris.'));
 
     const [modalInput, setModalInput] = useState(false);
     const [modalEdit, setModalEdit] = useState<UnitItem | null>(null);
     const [hapus, setHapus] = useState<UnitItem | null>(null);
-    const [hapusSemua, setHapusSemua] = useState(false);
     const [berkasImpor, setBerkasImpor] = useState<File | null>(null);
     const [registerPratinjau, setRegisterPratinjau] = useState('');
-    const [terpilih, setTerpilih] = useState<string[]>([]);
-    const [modalKondisi, setModalKondisi] = useState(false);
-    const [kondisiMassal, setKondisiMassal] = useState<Record<string, string>>({});
-    const [kondisiSemua, setKondisiSemua] = useState('');
-    const [galatKondisi, setGalatKondisi] = useState('');
+    const [fotoPratinjau, setFotoPratinjau] = useState<string | null>(null);
+
+    const [kondisiUnit, setKondisiUnit] = useState<UnitItem | null>(null);
+    const [kondisiPerUnit, setKondisiPerUnit] = useState<Record<string, string>>({});
+    const [kondisiSemuaUnit, setKondisiSemuaUnit] = useState('');
+    const [galatKondisiUnit, setGalatKondisiUnit] = useState('');
     const [fotoProses, setFotoProses] = useState<string | null>(null);
     const [galatFoto, setGalatFoto] = useState<Record<string, string>>({});
-
-    const [copySource, setCopySource] = useState<UnitItem | null>(null);
-    const [copyTargets, setCopyTargets] = useState<string[]>([]);
-    const [copyFields, setCopyFields] = useState<Record<string, boolean>>({
-        merk_tipe: true,
-        bahan: true,
-        satuan: true,
-        asal_perolehan: true,
-        no_sertifikat: true,
-        keterangan: false,
-        kondisi: false,
-    });
-    const [copyProcessing, setCopyProcessing] = useState(false);
 
     const unggahFoto = (unitId: string, berkas: File | null, input: HTMLInputElement | null) => {
         if (!berkas) {
@@ -274,7 +303,7 @@ export default function Index({ units, filter, tahunList, asalList, kondisiList,
         });
     };
 
-    const form = useForm({ ...KOSONG });
+    const form = useForm({ ...KOSONG, foto: null as File | null });
     const edit = useForm({
         kode_barang: '',
         nama_barang: '',
@@ -286,8 +315,8 @@ export default function Index({ units, filter, tahunList, asalList, kondisiList,
         nilai_perolehan_unit: 0,
         asal_perolehan: '',
         no_sertifikat: '',
-        kondisi: 'B',
         keterangan: '',
+        volume: 1,
         unit_ids: [] as string[],
     });
 
@@ -314,10 +343,21 @@ export default function Index({ units, filter, tahunList, asalList, kondisiList,
             .catch(() => setRegisterPratinjau(''));
     };
 
+    const pilihFotoInput = (berkas: File | null) => {
+        form.setData('foto', berkas);
+
+        if (fotoPratinjau) {
+            URL.revokeObjectURL(fotoPratinjau);
+        }
+
+        setFotoPratinjau(berkas ? URL.createObjectURL(berkas) : null);
+    };
+
     const simpanInput = (e: React.FormEvent) => {
         e.preventDefault();
         form.post('/pencatatan-bm/inventaris', {
             preserveScroll: true,
+            forceFormData: true,
             onSuccess: () => tutupInput(),
         });
     };
@@ -334,25 +374,6 @@ export default function Index({ units, filter, tahunList, asalList, kondisiList,
         });
     };
 
-    const bukaCopyModal = (unit: UnitItem) => {
-        setCopySource(unit);
-        // Daftar target: semua unit data kecuali source
-        const targets = units.data
-            .filter((u) => u.id !== unit.id)
-            .map((u) => u.id);
-        setCopyTargets(targets);
-        // Reset fields selection
-        setCopyFields({
-            merk_tipe: true,
-            bahan: true,
-            satuan: true,
-            asal_perolehan: true,
-            no_sertifikat: true,
-            keterangan: false,
-            kondisi: false,
-        });
-    };
-
     const konfirmasiHapus = () => {
         if (!hapus) {
             return;
@@ -363,80 +384,6 @@ export default function Index({ units, filter, tahunList, asalList, kondisiList,
             preserveScroll: true,
             onSuccess: () => setHapus(null),
         });
-    };
-
-    const konfirmasiHapusSemua = () => {
-        router.post(
-            '/pencatatan-bm/inventaris-hapus-semua',
-            { konfirmasi: 'HAPUS SEMUA' },
-            { preserveScroll: true, onSuccess: () => setHapusSemua(false) },
-        );
-    };
-
-    const simpanCopy = async () => {
-        if (!copySource || copyTargets.length === 0) {
-            return;
-        }
-
-        setCopyProcessing(true);
-
-        for (const targetId of copyTargets) {
-            const targetUnit = units.data.find((u) => u.id === targetId);
-
-            if (!targetUnit) {
-                continue;
-            }
-
-            // Merge: start from target's current values, override with selected fields from source
-            const payload: Record<string, any> = {
-                kode_barang: targetUnit.kode_barang,
-                nama_barang: targetUnit.nama_barang ?? '',
-                merk_tipe: targetUnit.merk_tipe ?? '',
-                bahan: targetUnit.bahan ?? '',
-                satuan: targetUnit.satuan ?? '',
-                tanggal_perolehan: targetUnit.tanggal_perolehan ?? '',
-                harga_satuan: Number(targetUnit.harga_satuan) || 0,
-                asal_perolehan: targetUnit.asal_perolehan ?? '',
-                no_sertifikat: targetUnit.no_sertifikat ?? '',
-                keterangan: targetUnit.keterangan ?? '',
-                kondisi: targetUnit.kondisi,
-                unit_ids: targetUnit.unit_ids,
-            };
-
-            // Override with selected fields from copySource
-            if (copyFields.merk_tipe && copySource.merk_tipe !== undefined) {
-                payload.merk_tipe = copySource.merk_tipe ?? '';
-            }
-            if (copyFields.bahan && copySource.bahan !== undefined) {
-                payload.bahan = copySource.bahan ?? '';
-            }
-            if (copyFields.satuan && copySource.satuan !== undefined) {
-                payload.satuan = copySource.satuan ?? '';
-            }
-            if (copyFields.asal_perolehan && copySource.asal_perolehan !== undefined) {
-                payload.asal_perolehan = copySource.asal_perolehan ?? '';
-            }
-            if (copyFields.no_sertifikat && copySource.no_sertifikat !== undefined) {
-                payload.no_sertifikat = copySource.no_sertifikat ?? '';
-            }
-            if (copyFields.keterangan) {
-                payload.keterangan = copySource.keterangan ?? '';
-            }
-            if (copyFields.kondisi) {
-                payload.kondisi = copySource.kondisi;
-            }
-
-            await router.put(`/pencatatan-bm/inventaris/${targetId}`, payload, {
-                preserveScroll: true,
-                onSuccess: () => {},
-                onError: () => {},
-            });
-        }
-
-        setCopyProcessing(false);
-        setCopySource(null);
-        setCopyTargets([]);
-        router.reload({ only: ['units'] });
     };
 
     const impor = (e: React.FormEvent) => {
@@ -457,6 +404,12 @@ export default function Index({ units, filter, tahunList, asalList, kondisiList,
         form.reset();
         form.clearErrors();
         setRegisterPratinjau('');
+
+        if (fotoPratinjau) {
+            URL.revokeObjectURL(fotoPratinjau);
+        }
+
+        setFotoPratinjau(null);
     };
 
     const bukaEdit = (unit: UnitItem) => {
@@ -471,9 +424,8 @@ export default function Index({ units, filter, tahunList, asalList, kondisiList,
             nilai_perolehan_unit: Number(unit.nilai_perolehan_unit),
             asal_perolehan: unit.asal_perolehan ?? '',
             no_sertifikat: unit.no_sertifikat ?? '',
-            // Sentinel '-' bukan pilihan form; tampilkan sebagai "belum ditentukan".
-            kondisi: unit.kondisi === '-' ? '' : unit.kondisi,
             keterangan: unit.keterangan ?? '',
+            volume: unit.volume,
             unit_ids: unit.unit_ids,
         });
         setModalEdit(unit);
@@ -485,72 +437,60 @@ export default function Index({ units, filter, tahunList, asalList, kondisiList,
         edit.clearErrors();
     };
 
-    const togglePilih = (unit: UnitItem) => {
-        const ids = unit.unit_ids;
-        const semuaAda = ids.every((id) => terpilih.includes(id));
-        setTerpilih((sebelum) =>
-            semuaAda
-                ? sebelum.filter((x) => !ids.includes(x))
-                : Array.from(new Set([...sebelum, ...ids])),
-        );
-    };
-
-    const semuaUnitIdsHalaman = units.data.flatMap((u) => u.unit_ids);
-    const semuaTerpilih = semuaUnitIdsHalaman.length > 0 && semuaUnitIdsHalaman.every((id) => terpilih.includes(id));
-
-    const togglePilihSemua = () => {
-        setTerpilih(semuaTerpilih ? [] : semuaUnitIdsHalaman);
-    };
-
-    const unitTerpilihDetail = units.data.flatMap((u) =>
-        u.unit_detail
-            .filter((d) => terpilih.includes(d.id))
-            .map((d) => ({ ...d, nama_barang: u.nama_barang })),
-    );
-
-    const bukaModalKondisi = () => {
+    const bukaKondisiUnit = (unit: UnitItem) => {
         const awal: Record<string, string> = {};
-        unitTerpilihDetail.forEach((d) => {
+
+        unit.unit_detail.forEach((d) => {
             awal[d.id] = d.kondisi === '-' ? '' : d.kondisi;
         });
-        setKondisiMassal(awal);
-        setKondisiSemua('');
-        setGalatKondisi('');
-        setModalKondisi(true);
+
+        setKondisiUnit(unit);
+        setKondisiPerUnit(awal);
+        setKondisiSemuaUnit('');
+        setGalatKondisiUnit('');
     };
 
-    const pilihKondisiSemua = (kode: string) => {
-        setKondisiSemua(kode);
+    const pilihKondisiSemuaUnit = (kode: string) => {
+        setKondisiSemuaUnit(kode);
+
         if (kode === '') {
             return;
         }
+
         const baru: Record<string, string> = {};
-        Object.keys(kondisiMassal).forEach((id) => {
+        Object.keys(kondisiPerUnit).forEach((id) => {
             baru[id] = kode;
         });
-        setKondisiMassal(baru);
+        setKondisiPerUnit(baru);
     };
 
-    const simpanKondisiMassal = (e: React.FormEvent) => {
+    const simpanKondisiUnit = (e: React.FormEvent) => {
         e.preventDefault();
 
-        const belumDipilih = terpilih.some((id) => !(kondisiMassal[id] ?? ''));
-        if (belumDipilih) {
-            setGalatKondisi('Pilih kondisi untuk semua unit terlebih dahulu.');
+        if (!kondisiUnit) {
             return;
         }
 
-        setGalatKondisi('');
+        const belumDipilih = kondisiUnit.unit_detail.some((d) => !(kondisiPerUnit[d.id] ?? ''));
+
+        if (belumDipilih) {
+            setGalatKondisiUnit('Pilih kondisi untuk semua unit terlebih dahulu.');
+
+            return;
+        }
+
+        setGalatKondisiUnit('');
         router.put(
-            '/pencatatan-bm/inventaris/kondisi-massal',
-            { unit_ids: terpilih, kondisi: kondisiMassal },
+            `/pencatatan-bm/inventaris/${kondisiUnit.id}/kondisi`,
+            {
+                items: kondisiUnit.unit_detail.map((d) => ({
+                    id: d.id,
+                    kondisi: kondisiPerUnit[d.id],
+                })),
+            },
             {
                 preserveScroll: true,
-                onSuccess: () => {
-                    setModalKondisi(false);
-                    setTerpilih([]);
-                    setGalatKondisi('');
-                },
+                onSuccess: () => setKondisiUnit(null),
             },
         );
     };
@@ -560,71 +500,67 @@ export default function Index({ units, filter, tahunList, asalList, kondisiList,
             <Head title="Inventaris BM" />
 
             <div className="space-y-5">
-                <header>
-                    <p className="text-xs font-bold uppercase tracking-wider text-slate-500">Sistem Inventaris</p>
-                    <h1 className="text-xl font-bold text-slate-800">Daftar Barang Belanja Modal</h1>
+                <header className="rounded-2xl bg-gradient-to-br from-blue-900 to-blue-600 px-5 py-4 text-white">
+                    <p className="text-xs font-semibold uppercase tracking-[2px] text-white/75">Sistem Inventaris</p>
+                    <h2 className="text-xl font-bold">{namaSekolah ?? '-'}</h2>
                 </header>
 
                 {canKelola && (
                     <section className="rounded-2xl border border-slate-200 bg-white p-4">
-                        <h2 className="font-bold text-slate-800">Input &amp; Opsi Data</h2>
-                        <p className="text-xs text-slate-500">Tambah data barang inventaris atau hapus seluruh data.</p>
-                        <div className="mt-3 flex flex-wrap gap-2">
-                            <button
-                                type="button"
-                                onClick={() => setModalInput(true)}
-                                className="inline-flex items-center gap-1.5 rounded-xl bg-blue-600 px-3 py-2 text-xs font-bold text-white"
-                            >
-                                <Plus className="h-3.5 w-3.5" /> Input Manual
-                            </button>
-                            <button
-                                type="button"
-                                onClick={() => setHapusSemua(true)}
-                                className="inline-flex items-center gap-1.5 rounded-xl border border-rose-200 px-3 py-2 text-xs font-bold text-rose-600"
-                            >
-                                <Trash2 className="h-3.5 w-3.5" /> Hapus Semua Data
-                            </button>
+                        <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+                            <div>
+                                <h2 className="font-bold text-slate-800">Import</h2>
+                                <p className="mt-1 text-xs text-slate-500">Format file: .xlsx</p>
+                                <a href="/pencatatan-bm/inventaris-template" className="mt-2 inline-flex min-h-9 items-center rounded-lg border border-emerald-200 bg-emerald-50 px-3 text-xs font-bold text-emerald-700">
+                                    <Download className="mr-1.5 h-3.5 w-3.5" /> Download Template
+                                </a>
+                            </div>
+                            <div className="md:col-span-2 md:border-l md:border-slate-200 md:pl-4">
+                                <form onSubmit={impor}>
+                                    <label htmlFor="berkas-impor" className="block text-xs font-semibold text-slate-600">
+                                        Pilih File Excel
+                                    </label>
+                                    <div className="mt-2 flex flex-wrap items-center gap-2">
+                                        <input
+                                            id="berkas-impor"
+                                            type="file"
+                                            accept=".xlsx"
+                                            onChange={(e) => setBerkasImpor(e.target.files?.[0] ?? null)}
+                                            className="min-h-10 flex-1 text-xs text-slate-600 file:mr-2 file:cursor-pointer file:rounded-lg file:border file:border-slate-200 file:bg-white file:px-3 file:py-1.5 file:text-xs file:font-bold file:text-slate-700"
+                                        />
+                                        <button
+                                            type="submit"
+                                            disabled={!berkasImpor}
+                                            className="inline-flex min-h-10 items-center gap-1.5 rounded-lg bg-slate-800 px-3 text-xs font-bold text-white disabled:opacity-50"
+                                        >
+                                            <Upload className="h-3.5 w-3.5" /> Import Data
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={() => setModalInput(true)}
+                                            className="inline-flex min-h-10 items-center gap-1.5 rounded-lg bg-blue-600 px-3 text-xs font-bold text-white"
+                                        >
+                                            <Plus className="h-3.5 w-3.5" /> Input Manual Barang
+                                        </button>
+                                    </div>
+                                </form>
+
+                                {galatImpor.length > 0 && (
+                                    <ul className="mt-3 space-y-1 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">
+                                        {galatImpor.map(([kunci, pesan]) => (
+                                            <li key={kunci}>{pesan}</li>
+                                        ))}
+                                    </ul>
+                                )}
+                            </div>
                         </div>
                     </section>
                 )}
 
-                {canKelola && (
-                    <section className="rounded-2xl border border-slate-200 bg-white p-4">
-                        <h2 className="font-bold text-slate-800">Import Excel</h2>
-                        <p className="text-xs text-slate-500">Format file: .xlsx</p>
-                        <form onSubmit={impor} className="mt-3 flex flex-wrap items-center gap-2">
-                            <input
-                                type="file"
-                                accept=".xlsx,.xls,.csv"
-                                onChange={(e) => setBerkasImpor(e.target.files?.[0] ?? null)}
-                                aria-label="Pilih file Excel"
-                                className="min-h-10 flex-1 text-xs text-slate-600 file:mr-2 file:cursor-pointer file:rounded-lg file:border file:border-slate-200 file:bg-white file:px-3 file:py-1.5 file:text-xs file:font-bold file:text-slate-700"
-                            />
-                            <button
-                                type="submit"
-                                disabled={!berkasImpor}
-                                className="inline-flex items-center gap-1.5 rounded-xl bg-slate-800 px-3 py-2 text-xs font-bold text-white disabled:opacity-50"
-                            >
-                                <Upload className="h-3.5 w-3.5" /> Import Data
-                            </button>
-                            <a href="/pencatatan-bm/inventaris-template" className="inline-flex min-h-9 items-center text-xs font-bold text-blue-600 hover:underline">
-                                Download Template
-                            </a>
-                        </form>
-
-                        {galatImpor.length > 0 && (
-                            <ul className="mt-3 space-y-1 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">
-                                {galatImpor.map(([kunci, pesan]) => (
-                                    <li key={kunci}>{pesan}</li>
-                                ))}
-                            </ul>
-                        )}
-                    </section>
-                )}
-
                 <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
-                    <div className="flex flex-wrap items-center gap-2 border-b border-slate-100 p-4">
-                        <h2 className="mr-auto font-bold text-slate-800">Daftar Barang</h2>
+                    {/* Acuan: judul dan filter dalam satu bilah gradasi biru. */}
+                    <div className="flex flex-wrap items-center gap-2 bg-gradient-to-br from-blue-900 to-blue-600 p-4">
+                        <h2 className="mr-auto text-base font-bold text-white">Daftar Barang</h2>
                         <SearchInput
                             value={filter.search}
                             onChange={(value) => terapkan({ search: value })}
@@ -637,7 +573,7 @@ export default function Index({ units, filter, tahunList, asalList, kondisiList,
                             value={filter.tahun}
                             onChange={(e) => terapkan({ tahun: e.target.value })}
                             aria-label="Filter tahun"
-                            className="min-h-10 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-700"
+                            className="min-h-10 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-800"
                         >
                             <option value="">Semua Tahun</option>
                             {tahunList.map((t) => (
@@ -648,7 +584,7 @@ export default function Index({ units, filter, tahunList, asalList, kondisiList,
                             value={filter.asal}
                             onChange={(e) => terapkan({ asal: e.target.value })}
                             aria-label="Filter sumber perolehan"
-                            className="min-h-10 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-700"
+                            className="min-h-10 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-800"
                         >
                             <option value="">Semua Sumber Perolehan</option>
                             {asalList.map((a) => (
@@ -656,26 +592,6 @@ export default function Index({ units, filter, tahunList, asalList, kondisiList,
                             ))}
                         </select>
                     </div>
-
-                    {canKelola && terpilih.length > 0 && (
-                        <div className="flex flex-wrap items-center gap-2 border-b border-blue-100 bg-blue-50 px-4 py-2.5">
-                            <span className="mr-auto text-xs font-bold text-blue-800">{terpilih.length} unit dipilih</span>
-                            <button
-                                type="button"
-                                onClick={bukaModalKondisi}
-                                className="rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-bold text-white"
-                            >
-                                Ubah Kondisi
-                            </button>
-                            <button
-                                type="button"
-                                onClick={() => setTerpilih([])}
-                                className="rounded-lg border border-blue-200 px-3 py-1.5 text-xs font-bold text-blue-700"
-                            >
-                                Batal
-                            </button>
-                        </div>
-                    )}
 
                     {units.data.length === 0 ? (
                         <EmptyState title="Data barang tidak ditemukan..." description="Ubah filter atau tambahkan barang baru." />
@@ -715,32 +631,21 @@ export default function Index({ units, filter, tahunList, asalList, kondisiList,
                                         <dd className="text-right text-slate-700">{formatRupiah(unit.harga_satuan)}</dd>
                                         <dt className="text-slate-500">Kondisi</dt>
                                         <dd className="text-right">
-                                            <span className={`rounded-full border px-2 py-0.5 text-xs font-bold ${BADGE_KONDISI[unit.kondisi] ?? ''}`}>
-                                                {kondisiList[unit.kondisi] ?? unit.kondisi}
-                                            </span>
+                                            <KondisiBadge unit={unit} />
                                         </dd>
                                     </dl>
 
-                                    {canKelola && (
-                                        <label className="flex min-h-9 items-center gap-2 text-xs font-bold text-slate-600">
-                                            <input
-                                                type="checkbox"
-                                                checked={unit.unit_ids.every((id) => terpilih.includes(id))}
-                                                onChange={() => togglePilih(unit)}
-                                                aria-label={`Pilih unit ${unit.nomor_register}`}
-                                            />
-                                            Pilih baris #{index + 1} ({unit.volume} unit)
-                                        </label>
-                                    )}
-
                                     <div className="flex flex-wrap items-center gap-1">
-                                        <Link
-                                            href={`/pencatatan-bm/inventaris/${unit.id}`}
-                                            aria-label={`Detail unit ${unit.nomor_register}`}
-                                            className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-slate-200 px-2 text-xs font-bold text-slate-700"
-                                        >
-                                            <Eye className="h-4 w-4" /> Detail
-                                        </Link>
+                                        {canKelola && (
+                                            <button
+                                                type="button"
+                                                onClick={() => bukaKondisiUnit(unit)}
+                                                aria-label={`Edit kondisi unit ${unit.nomor_register}`}
+                                                className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-slate-200 px-2 text-xs font-bold text-slate-700"
+                                            >
+                                                <ShieldCheck className="h-4 w-4" /> Kondisi
+                                            </button>
+                                        )}
                                         {canKelola && (
                                             <>
                                                 <button
@@ -750,14 +655,6 @@ export default function Index({ units, filter, tahunList, asalList, kondisiList,
                                                     className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-slate-200 px-2 text-xs font-bold text-slate-700"
                                                 >
                                                     <Pencil className="h-4 w-4" /> Edit
-                                                </button>
-                                                <button
-                                                    type="button"
-                                                    onClick={() => bukaCopyModal(unit)}
-                                                    aria-label={`Salin unit ${unit.nomor_register}`}
-                                                    className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-slate-200 px-2 text-xs font-bold text-slate-700"
-                                                >
-                                                    <Copy className="h-4 w-4" /> Salin
                                                 </button>
                                                 <button
                                                     type="button"
@@ -794,16 +691,6 @@ export default function Index({ units, filter, tahunList, asalList, kondisiList,
                             <table className="w-full min-w-[1080px] text-sm">
                                 <thead>
                                     <tr className="border-b border-slate-100 text-left text-xs uppercase tracking-wide text-slate-500">
-                                        {canKelola && (
-                                            <th className="w-10 px-4 py-3">
-                                                <input
-                                                    type="checkbox"
-                                                    checked={semuaTerpilih}
-                                                    onChange={togglePilihSemua}
-                                                    aria-label="Pilih semua baris"
-                                                />
-                                            </th>
-                                        )}
                                         <th className="px-4 py-3">No</th>
                                         <th className="px-4 py-3">No. Reg</th>
                                         <th className="px-4 py-3">Foto Barang</th>
@@ -819,16 +706,6 @@ export default function Index({ units, filter, tahunList, asalList, kondisiList,
                                 <tbody>
                                     {units.data.map((unit, index) => (
                                         <tr key={unit.id} className="border-b border-slate-50 last:border-0 hover:bg-slate-50/60">
-                                            {canKelola && (
-                                                <td className="px-4 py-3">
-                                                    <input
-                                                        type="checkbox"
-                                                        checked={unit.unit_ids.every((id) => terpilih.includes(id))}
-                                                        onChange={() => togglePilih(unit)}
-                                                        aria-label={`Pilih unit ${unit.nomor_register}`}
-                                                    />
-                                                </td>
-                                            )}
                                             <td className="px-4 py-3 text-slate-500">{index + 1}</td>
                                             <td className="whitespace-nowrap px-4 py-3 font-mono text-xs font-bold text-slate-700">{unit.nomor_register}</td>
                                             <td className="px-4 py-3">
@@ -871,20 +748,21 @@ export default function Index({ units, filter, tahunList, asalList, kondisiList,
                                             <td className="whitespace-nowrap px-4 py-3 text-slate-600">{unit.volume} {unit.satuan ?? 'Unit'}</td>
                                             <td className="whitespace-nowrap px-4 py-3 text-right text-slate-600">{formatRupiah(unit.harga_satuan)}</td>
                                             <td className="px-4 py-3">
-                                                <span className={`rounded-full border px-2 py-0.5 text-xs font-bold ${BADGE_KONDISI[unit.kondisi] ?? ''}`}>
-                                                    {kondisiList[unit.kondisi] ?? unit.kondisi}
-                                                </span>
+                                                <KondisiBadge unit={unit} />
                                             </td>
                                             <td className="px-4 py-3">
                                                 <div className="flex items-center justify-end gap-1">
-                                                    <Link
-                                                        href={`/pencatatan-bm/inventaris/${unit.id}`}
-                                                        title="Detail Kondisi Unit"
-                                                        aria-label="Detail Kondisi Unit"
-                                                        className="inline-flex min-h-9 min-w-9 items-center justify-center rounded-lg p-1.5 text-slate-500 hover:bg-slate-100"
-                                                    >
-                                                        <Eye className="h-4 w-4" />
-                                                    </Link>
+                                                    {canKelola && (
+                                                        <button
+                                                            type="button"
+                                                            title="Edit Detail Kondisi Unit"
+                                                            aria-label="Edit Detail Kondisi Unit"
+                                                            onClick={() => bukaKondisiUnit(unit)}
+                                                            className="inline-flex min-h-9 min-w-9 items-center justify-center rounded-lg p-1.5 text-emerald-600 hover:bg-emerald-50"
+                                                        >
+                                                            <ShieldCheck className="h-4 w-4" />
+                                                        </button>
+                                                    )}
                                                     {canKelola && (
                                                         <>
                                                             <button
@@ -895,15 +773,6 @@ export default function Index({ units, filter, tahunList, asalList, kondisiList,
                                                                 className="inline-flex min-h-9 min-w-9 items-center justify-center rounded-lg p-1.5 text-slate-500 hover:bg-slate-100"
                                                             >
                                                                 <Pencil className="h-4 w-4" />
-                                                            </button>
-                                                            <button
-                                                                type="button"
-                                                                title="Salin ke unit lain"
-                                                                aria-label="Salin ke unit lain"
-                                                                onClick={() => bukaCopyModal(unit)}
-                                                                className="inline-flex min-h-9 min-w-9 items-center justify-center rounded-lg p-1.5 text-slate-500 hover:bg-slate-100"
-                                                            >
-                                                                <Copy className="h-4 w-4" />
                                                             </button>
                                                             <button
                                                                 type="button"
@@ -946,9 +815,34 @@ export default function Index({ units, filter, tahunList, asalList, kondisiList,
             </div>
 
             <Modal isOpen={modalInput} onClose={tutupInput} title="INPUT DATA INVENTARIS MANUAL">
-                <form onSubmit={simpanInput} className="space-y-3">
+                <form
+                    onSubmit={simpanInput}
+                    encType="multipart/form-data"
+                    className="space-y-3"
+                >
                     <WajibNote />
+
                     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                        <div className="sm:col-span-2">
+                            <p className="block text-xs font-semibold text-slate-600">Preview Foto</p>
+                            <div className="mt-1 flex items-center justify-center rounded-xl border border-dashed border-slate-300 bg-slate-50 p-2">
+                                {fotoPratinjau ? (
+                                    <img src={fotoPratinjau} alt="Pratinjau foto barang" className="h-40 w-full rounded-lg object-contain" />
+                                ) : (
+                                    <p className="py-12 text-xs text-slate-500">Belum ada foto dipilih</p>
+                                )}
+                            </div>
+                            <FieldLabel htmlFor="input-foto" label="Upload Foto Barang">
+                                <input
+                                    id="input-foto"
+                                    type="file"
+                                    accept="image/*"
+                                    onChange={(e) => pilihFotoInput(e.target.files?.[0] ?? null)}
+                                    className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
+                                />
+                            </FieldLabel>
+                        </div>
+
                         <label htmlFor="input-register-pratinjau" className="block text-xs font-semibold text-slate-600">
                             No. Register (Otomatis)
                             <input
@@ -957,6 +851,18 @@ export default function Index({ units, filter, tahunList, asalList, kondisiList,
                                 placeholder="Otomatis"
                                 value={registerPratinjau || '.......'}
                                 className="mt-1 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 font-mono text-sm text-slate-500"
+                            />
+                        </label>
+
+                        <label htmlFor="input-no-sertifikat" className="block text-xs font-semibold text-slate-600">
+                            No. Identitas
+                            <input
+                                id="input-no-sertifikat"
+                                type="text"
+                                placeholder="Nomor identitas barang"
+                                value={form.data.no_sertifikat}
+                                onChange={(e) => form.setData('no_sertifikat', e.target.value)}
+                                className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
                             />
                         </label>
 
@@ -987,10 +893,11 @@ export default function Index({ units, filter, tahunList, asalList, kondisiList,
                             <input
                                 id="input-nama-barang"
                                 type="text"
+                                readOnly
                                 value={form.data.nama_barang}
                                 onChange={(e) => form.setData('nama_barang', e.target.value)}
                                 placeholder="Terisi otomatis setelah Kode Aset dipilih"
-                                className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
+                                className="mt-1 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-600"
                             />
                         </label>
 
@@ -1071,6 +978,30 @@ export default function Index({ units, filter, tahunList, asalList, kondisiList,
                             />
                         </label>
 
+                        <label htmlFor="input-keterangan" className="block text-xs font-semibold text-slate-600 sm:col-span-2">
+                            Keterangan
+                            <textarea
+                                id="input-keterangan"
+                                value={form.data.keterangan}
+                                placeholder="Catatan tambahan, mis. kondisi saat diterima"
+                                onChange={(e) => form.setData('keterangan', e.target.value)}
+                                rows={2}
+                                className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
+                            />
+                        </label>
+
+                        <label htmlFor="input-asal-perolehan" className="block text-xs font-semibold text-slate-600">
+                            Asal Usul Perolehan
+                            <input
+                                id="input-asal-perolehan"
+                                type="text"
+                                value={form.data.asal_perolehan}
+                                onChange={(e) => form.setData('asal_perolehan', e.target.value)}
+                                placeholder="BOS / APBN / Hibah"
+                                className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
+                            />
+                        </label>
+
                         <FieldLabel htmlFor="input-tanggal-perolehan" label="Tanggal Perolehan" required>
                             <input
                                 id="input-tanggal-perolehan"
@@ -1086,109 +1017,83 @@ export default function Index({ units, filter, tahunList, asalList, kondisiList,
                                 <p className="mt-1 text-xs text-rose-600">{form.errors.tanggal_perolehan}</p>
                             )}
                         </FieldLabel>
-
-                        <label htmlFor="input-asal-perolehan" className="block text-xs font-semibold text-slate-600">
-                            Asal Usul Perolehan
-                            <input
-                                id="input-asal-perolehan"
-                                type="text"
-                                value={form.data.asal_perolehan}
-                                onChange={(e) => form.setData('asal_perolehan', e.target.value)}
-                                placeholder="BOS / APBN / Hibah"
-                                className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
-                            />
-                        </label>
-
-                        <label htmlFor="input-no-sertifikat" className="block text-xs font-semibold text-slate-600">
-                            No Identitas
-                            <input
-                                id="input-no-sertifikat"
-                                type="text"
-                                placeholder="Nomor sertifikat / identitas barang"
-                                value={form.data.no_sertifikat}
-                                onChange={(e) => form.setData('no_sertifikat', e.target.value)}
-                                className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
-                            />
-                        </label>
-
-                        <label htmlFor="input-keterangan" className="block text-xs font-semibold text-slate-600 sm:col-span-2">
-                            Keterangan
-                            <textarea
-                                id="input-keterangan"
-                                value={form.data.keterangan}
-                                placeholder="Catatan tambahan, mis. kondisi saat diterima"
-                                onChange={(e) => form.setData('keterangan', e.target.value)}
-                                rows={2}
-                                className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
-                            />
-                        </label>
                     </div>
 
                     <div className="flex justify-end gap-2 pt-2">
                         <button type="button" onClick={tutupInput} className="rounded-xl px-4 py-2 text-xs font-bold text-slate-600 hover:bg-slate-100">
-                            Batal
+                            Tutup
                         </button>
-                        <button type="submit" disabled={form.processing} className="rounded-xl bg-blue-600 px-4 py-2 text-xs font-bold text-white disabled:opacity-60">
-                            Simpan
+                        <button type="submit" disabled={form.processing} className="rounded-xl bg-emerald-600 px-4 py-2 text-xs font-bold text-white disabled:opacity-60">
+                            Simpan Barang
                         </button>
                     </div>
                 </form>
             </Modal>
 
-            <Modal isOpen={modalKondisi} onClose={() => setModalKondisi(false)} title="UBAH KONDISI UNIT">
-                <form onSubmit={simpanKondisiMassal} className="space-y-3">
-                    <label htmlFor="input-kondisi-semua" className="block text-xs font-semibold text-slate-600">
-                        Ubah Semua Sekaligus
+            <Modal
+                isOpen={kondisiUnit !== null}
+                onClose={() => setKondisiUnit(null)}
+                title="EDIT KONDISI BARANG PER UNIT"
+            >
+                <form onSubmit={simpanKondisiUnit} className="space-y-3">
+                    <div>
+                        <p className="font-bold text-slate-800">
+                            {kondisiUnit?.nama_barang ?? '-'} - {kondisiUnit?.merk_tipe ?? '-'}
+                        </p>
+                        <p className="text-sm text-slate-500">Silakan tentukan kondisi fisik untuk setiap unit item:</p>
+                    </div>
+
+                    <div className="flex items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2">
+                        <span className="text-xs font-bold text-slate-600">Ubah Semua Sekaligus:</span>
                         <select
                             id="input-kondisi-semua"
-                            value={kondisiSemua}
-                            onChange={(e) => pilihKondisiSemua(e.target.value)}
-                            className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+                            value={kondisiSemuaUnit}
+                            onChange={(e) => pilihKondisiSemuaUnit(e.target.value)}
+                            className="w-40 rounded-lg border border-slate-300 px-2 py-1.5 text-xs font-bold"
                         >
                             <option value="">-- Pilih Kondisi --</option>
                             {Object.entries(kondisiList).map(([kode, label]) => (
-                                <option key={kode} value={kode}>{label}</option>
+                                <option key={kode} value={kode}>{`${kode} (${label})`}</option>
                             ))}
                         </select>
-                    </label>
+                    </div>
 
                     <div className="max-h-72 space-y-2 overflow-y-auto pr-1">
-                        {unitTerpilihDetail.map((unit) => (
+                        {kondisiUnit?.unit_detail.map((unit) => (
                             <div key={unit.id} className="flex items-center gap-3 rounded-xl border border-slate-100 px-3 py-2">
-                                <div className="min-w-0 flex-1">
-                                    <p className="truncate text-xs font-semibold text-slate-700">{unit.nama_barang ?? '-'}</p>
-                                    <p className="text-xs text-slate-500">Reg {unit.nomor_register}</p>
-                                </div>
+                                <p className="min-w-0 flex-1 truncate text-sm font-bold text-slate-700">
+                                    Nomor Unit: {unit.nomor_register.padStart(3, '0')}
+                                </p>
                                 <select
-                                    value={kondisiMassal[unit.id] ?? (unit.kondisi === '-' ? '' : unit.kondisi)}
-                                    onChange={(e) => setKondisiMassal((s2) => ({ ...s2, [unit.id]: e.target.value }))}
+                                    value={kondisiPerUnit[unit.id] ?? ''}
+                                    onChange={(e) => setKondisiPerUnit((s2) => ({ ...s2, [unit.id]: e.target.value }))}
                                     aria-label={`Kondisi unit ${unit.nomor_register}`}
-                                    className="rounded-lg border border-slate-300 px-2 py-1.5 text-xs"
+                                    className="w-40 rounded-lg border border-slate-300 px-2 py-1.5 text-xs font-bold"
                                 >
-                                    {(kondisiMassal[unit.id] ?? (unit.kondisi === '-' ? '' : unit.kondisi)) === '' && (
+                                    {(kondisiPerUnit[unit.id] ?? '') === '' && (
                                         <option value="" disabled>Belum ditentukan</option>
                                     )}
-                                    {Object.entries(kondisiList).map(([kode]) => (
-                                        <option key={kode} value={kode}>{kode}</option>
+                                    {Object.entries(kondisiList).map(([kode, label]) => (
+                                        <option key={kode} value={kode}>{`${kode} (${label})`}</option>
                                     ))}
                                 </select>
                             </div>
                         ))}
                     </div>
 
-                    {galatKondisi && <p className="text-xs text-rose-600">{galatKondisi}</p>}
+                    {galatKondisiUnit && <p className="text-xs text-rose-600">{galatKondisiUnit}</p>}
 
                     <div className="flex justify-end gap-2 pt-1">
                         <button
                             type="button"
-                            onClick={() => setModalKondisi(false)}
+                            onClick={() => setKondisiUnit(null)}
                             className="rounded-xl border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-600"
                         >
-                            Batal
+                            Tutup
                         </button>
                         <button
                             type="submit"
-                            className="rounded-xl bg-blue-600 px-4 py-2 text-sm font-bold text-white"
+                            className="rounded-xl bg-emerald-600 px-4 py-2 text-sm font-bold text-white"
                         >
                             Simpan Kondisi
                         </button>
@@ -1199,6 +1104,7 @@ export default function Index({ units, filter, tahunList, asalList, kondisiList,
             <Modal isOpen={modalEdit !== null} onClose={tutupEdit} title="EDIT DATA INVENTARIS">
                 <form onSubmit={simpanEdit} className="space-y-3">
                     <WajibNote />
+
                     <label htmlFor="edit-register" className="block text-xs font-semibold text-slate-600">
                         No. Register Saat Ini
                         <input
@@ -1210,35 +1116,50 @@ export default function Index({ units, filter, tahunList, asalList, kondisiList,
                         />
                     </label>
 
-                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                        <KodeBarangAutocomplete
-                            id="edit-kode-barang"
-                            label="Kode Barang / Cari Nama Barang"
-                            required
-                            value={edit.data.kode_barang}
-                            placeholder="Contoh: 1.02.01 atau ketik nama barang..."
-                            error={edit.errors.kode_barang}
-                            onChange={(val) => edit.setData('kode_barang', val)}
-                            onSelect={(item) => {
-                                edit.setData((prev) => ({
-                                    ...prev,
-                                    kode_barang: item.kode_barang,
-                                    nama_barang: item.uraian,
-                                    satuan: prev.satuan.trim() === '' && item.satuan ? item.satuan : prev.satuan,
-                                }));
-                            }}
+                    <label htmlFor="edit-no-sertifikat" className="block text-xs font-semibold text-slate-600">
+                        No. Identitas
+                        <input
+                            id="edit-no-sertifikat"
+                            type="text"
+                            readOnly
+                            placeholder="Otomatis"
+                            value={edit.data.no_sertifikat}
+                            className="mt-1 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-500"
                         />
-                        <FieldLabel htmlFor="edit-nama-barang" label="Nama Barang" required>
-                            <input
-                                id="edit-nama-barang"
-                                type="text"
-                                placeholder="Nama jenis barang"
-                                value={edit.data.nama_barang}
-                                onChange={(e) => edit.setData('nama_barang', e.target.value)}
-                                className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
-                            />
-                            {edit.errors.nama_barang && <p className="mt-1 text-xs text-rose-600">{edit.errors.nama_barang}</p>}
-                        </FieldLabel>
+                    </label>
+
+                    <KodeBarangAutocomplete
+                        id="edit-kode-barang"
+                        label="Kode Barang / Cari Nama Barang"
+                        required
+                        value={edit.data.kode_barang}
+                        placeholder="Ketik kode baru atau nama barang baru untuk merubah..."
+                        error={edit.errors.kode_barang}
+                        onChange={(val) => edit.setData('kode_barang', val)}
+                        onSelect={(item) => {
+                            edit.setData((prev) => ({
+                                ...prev,
+                                kode_barang: item.kode_barang,
+                                nama_barang: item.uraian,
+                                satuan: prev.satuan.trim() === '' && item.satuan ? item.satuan : prev.satuan,
+                            }));
+                        }}
+                    />
+
+                    <label htmlFor="edit-nama-barang" className="block text-xs font-semibold text-slate-600">
+                        Nama Jenis Barang (otomatis dari kode barang)
+                        <input
+                            id="edit-nama-barang"
+                            type="text"
+                            readOnly
+                            placeholder="Otomatis berubah mengikuti kode barang diatas"
+                            value={edit.data.nama_barang}
+                            className="mt-1 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-600"
+                        />
+                        {edit.errors.nama_barang && <p className="mt-1 text-xs text-rose-600">{edit.errors.nama_barang}</p>}
+                    </label>
+
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                         <label htmlFor="edit-merk-tipe" className="block text-xs font-semibold text-slate-600">
                             Merek / Type
                             <input
@@ -1250,6 +1171,7 @@ export default function Index({ units, filter, tahunList, asalList, kondisiList,
                                 className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
                             />
                         </label>
+
                         <label htmlFor="edit-bahan" className="block text-xs font-semibold text-slate-600">
                             Bahan / Material
                             <input
@@ -1261,15 +1183,21 @@ export default function Index({ units, filter, tahunList, asalList, kondisiList,
                                 className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
                             />
                         </label>
-                        <FieldLabel htmlFor="edit-tanggal-perolehan" label="Tanggal Perolehan" required>
+
+                        <FieldLabel htmlFor="edit-volume" label="Volume" required>
                             <input
-                                id="edit-tanggal-perolehan"
-                                type="date"
-                                value={edit.data.tanggal_perolehan}
-                                onChange={(e) => edit.setData('tanggal_perolehan', e.target.value)}
+                                id="edit-volume"
+                                type="number"
+                                min={1}
+                                max={500}
+                                placeholder="1–500"
+                                value={edit.data.volume}
+                                onChange={(e) => edit.setData('volume', Number(e.target.value))}
                                 className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
                             />
+                            {edit.errors.volume && <p className="mt-1 text-xs text-rose-600">{edit.errors.volume}</p>}
                         </FieldLabel>
+
                         <label htmlFor="edit-satuan" className="block text-xs font-semibold text-slate-600">
                             Satuan
                             <input
@@ -1281,6 +1209,7 @@ export default function Index({ units, filter, tahunList, asalList, kondisiList,
                                 className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
                             />
                         </label>
+
                         <label htmlFor="edit-harga-satuan" className="block text-xs font-semibold text-slate-600">
                             Harga Satuan (Rp)
                             <input
@@ -1293,22 +1222,19 @@ export default function Index({ units, filter, tahunList, asalList, kondisiList,
                                 className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
                             />
                         </label>
-                        <label htmlFor="edit-kondisi" className="block text-xs font-semibold text-slate-600">
-                            Keadaan Barang
-                            <select
-                                id="edit-kondisi"
-                                value={edit.data.kondisi}
-                                onChange={(e) => edit.setData('kondisi', e.target.value)}
+
+                        <label htmlFor="edit-keterangan" className="block text-xs font-semibold text-slate-600 sm:col-span-2">
+                            Keterangan
+                            <textarea
+                                id="edit-keterangan"
+                                value={edit.data.keterangan}
+                                placeholder="Catatan tambahan, mis. kondisi saat diterima"
+                                onChange={(e) => edit.setData('keterangan', e.target.value)}
+                                rows={2}
                                 className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
-                            >
-                                {edit.data.kondisi === '' && (
-                                    <option value="" disabled>Belum ditentukan</option>
-                                )}
-                                {Object.entries(kondisiList).map(([kode, label]) => (
-                                    <option key={kode} value={kode}>{`${kode} (${label})`}</option>
-                                ))}
-                            </select>
+                            />
                         </label>
+
                         <label htmlFor="edit-asal-perolehan" className="block text-xs font-semibold text-slate-600">
                             Asal Usul Perolehan
                             <input
@@ -1320,22 +1246,17 @@ export default function Index({ units, filter, tahunList, asalList, kondisiList,
                                 className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
                             />
                         </label>
-                        <label htmlFor="edit-no-sertifikat" className="block text-xs font-semibold text-slate-600">
-                            No Identitas
+
+                        <FieldLabel htmlFor="edit-tanggal-perolehan" label="Tanggal Perolehan" required>
                             <input
-                                id="edit-no-sertifikat"
-                                type="text"
-                                placeholder="Nomor sertifikat / identitas barang"
-                                value={edit.data.no_sertifikat}
-                                onChange={(e) => edit.setData('no_sertifikat', e.target.value)}
+                                id="edit-tanggal-perolehan"
+                                type="date"
+                                value={edit.data.tanggal_perolehan}
+                                onChange={(e) => edit.setData('tanggal_perolehan', e.target.value)}
                                 className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
                             />
-                        </label>
+                        </FieldLabel>
                     </div>
-
-                    <p className="rounded-xl bg-slate-50 px-3 py-2 text-xs italic text-slate-500">
-                        Volume tidak bisa diubah per unit. Tambah atau hapus unit untuk mengubah jumlah.
-                    </p>
 
                     <div className="flex justify-end gap-2 pt-2">
                         <button type="button" onClick={tutupEdit} className="rounded-xl px-4 py-2 text-xs font-bold text-slate-600 hover:bg-slate-100">
@@ -1348,112 +1269,6 @@ export default function Index({ units, filter, tahunList, asalList, kondisiList,
                 </form>
             </Modal>
 
-            <Modal
-                isOpen={copySource !== null}
-                onClose={() => { if (!copyProcessing) { setCopySource(null); setCopyTargets([]); } }}
-                title="Salin Data ke Unit Lain"
-            >
-                <div className="space-y-4">
-                    <div className="rounded-xl bg-slate-50 px-3 py-2 text-sm text-slate-700">
-                        <p className="font-semibold">Sumber: {copySource?.nama_barang ?? '-'}</p>
-                        <p className="text-xs text-slate-500">Reg {copySource?.nomor_register}</p>
-                    </div>
-
-                    <div>
-                        <p className="mb-2 text-xs font-semibold text-slate-600">Pilih field yang disalin</p>
-                        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                            {([
-                                ['merk_tipe', 'Merek / Type'],
-                                ['bahan', 'Bahan / Material'],
-                                ['satuan', 'Satuan'],
-                                ['asal_perolehan', 'Asal Perolehan'],
-                                ['no_sertifikat', 'No Identitas'],
-                                ['keterangan', 'Keterangan'],
-                                ['kondisi', 'Keadaan/Kondisi'],
-                            ] as const).map(([key, label]) => (
-                                <label key={key} className="flex items-center gap-2 text-xs text-slate-700">
-                                    <input
-                                        type="checkbox"
-                                        checked={copyFields[key]}
-                                        onChange={(e) => setCopyFields((prev) => ({ ...prev, [key]: e.target.checked }))}
-                                        className="rounded border-slate-300"
-                                    />
-                                    {label}
-                                </label>
-                            ))}
-                        </div>
-                    </div>
-
-                    <div>
-                        <div className="mb-2 flex items-center justify-between">
-                            <p className="text-xs font-semibold text-slate-600">Pilih unit tujuan (halaman ini)</p>
-                            <div className="flex gap-2">
-                                <button
-                                    type="button"
-                                    onClick={() => setCopyTargets(units.data.filter((u) => u.id !== copySource?.id).map((u) => u.id))}
-                                    className="text-xs font-bold text-blue-600 hover:underline"
-                                >
-                                    Pilih semua
-                                </button>
-                                <button
-                                    type="button"
-                                    onClick={() => setCopyTargets([])}
-                                    className="text-xs font-bold text-slate-600 hover:underline"
-                                >
-                                    Kosongkan
-                                </button>
-                            </div>
-                        </div>
-                        <div className="max-h-56 space-y-2 overflow-y-auto pr-1">
-                            {units.data
-                                .filter((u) => u.id !== copySource?.id)
-                                .map((unit) => (
-                                    <label key={unit.id} className="flex items-center gap-3 rounded-xl border border-slate-100 px-3 py-2">
-                                        <input
-                                            type="checkbox"
-                                            checked={copyTargets.includes(unit.id)}
-                                            onChange={(e) => {
-                                                setCopyTargets((prev) =>
-                                                    e.target.checked
-                                                        ? [...prev, unit.id]
-                                                        : prev.filter((id) => id !== unit.id),
-                                                );
-                                            }}
-                                            className="rounded border-slate-300"
-                                        />
-                                        <div className="min-w-0 flex-1">
-                                            <p className="truncate text-xs font-semibold text-slate-700">{unit.nama_barang ?? '-'}</p>
-                                            <p className="text-xs text-slate-500">Reg {unit.nomor_register}</p>
-                                        </div>
-                                    </label>
-                                ))}
-                            {units.data.filter((u) => u.id !== copySource?.id).length === 0 && (
-                                <p className="text-xs text-slate-500">Tidak ada unit lain di halaman ini.</p>
-                            )}
-                        </div>
-                    </div>
-
-                    <div className="flex justify-end gap-2 pt-2">
-                        <button
-                            type="button"
-                            onClick={() => { if (!copyProcessing) { setCopySource(null); setCopyTargets([]); } }}
-                            className="rounded-xl px-4 py-2 text-xs font-bold text-slate-600 hover:bg-slate-100"
-                            disabled={copyProcessing}
-                        >
-                            Batal
-                        </button>
-                        <button
-                            type="button"
-                            onClick={simpanCopy}
-                            disabled={copyProcessing || copyTargets.length === 0 || Object.values(copyFields).every((v) => !v)}
-                            className="rounded-xl bg-blue-600 px-4 py-2 text-xs font-bold text-white disabled:opacity-60"
-                        >
-                            {copyProcessing ? 'Menyalin...' : `Salin ke ${copyTargets.length} unit`}
-                        </button>
-                    </div>
-                </div>
-            </Modal>
-
             <ConfirmDialog
                 isOpen={hapus !== null}
                 title="Hapus Data?"
@@ -1461,15 +1276,6 @@ export default function Index({ units, filter, tahunList, asalList, kondisiList,
                 confirmText="Ya, Hapus"
                 onConfirm={konfirmasiHapus}
                 onClose={() => setHapus(null)}
-            />
-
-            <ConfirmDialog
-                isOpen={hapusSemua}
-                title="Hapus SEMUA Data?"
-                message="Seluruh data barang dan detail kondisi sekolah ini akan dihapus PERMANEN dan tidak dapat dikembalikan."
-                confirmText="Ya, Hapus Semua"
-                onConfirm={konfirmasiHapusSemua}
-                onClose={() => setHapusSemua(false)}
             />
         </AppLayout>
     );

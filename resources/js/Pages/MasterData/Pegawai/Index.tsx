@@ -12,7 +12,7 @@ interface Pegawai {
     nama_lengkap: string;
     nip: string | null;
     pangkat_golongan: string | null;
-    unit_aktif_count: number;
+    jabatan: string | null;
 }
 
 interface Props {
@@ -23,17 +23,19 @@ const FORM_KOSONG = {
     nama_lengkap: '',
     nip: '',
     pangkat_golongan: '',
+    jabatan: '',
 };
 
 interface BarisMassal {
     nama_lengkap: string;
     nip: string;
     pangkat_golongan: string;
+    jabatan: string;
 }
 
 type BarisPayload = { [kunci: string]: string };
 
-const BARIS_KOSONG: BarisMassal = { nama_lengkap: '', nip: '', pangkat_golongan: '' };
+const BARIS_KOSONG: BarisMassal = { nama_lengkap: '', nip: '', pangkat_golongan: '', jabatan: '' };
 
 export default function Index({ pegawai }: Props) {
     const [modalOpen, setModalOpen] = useState(false);
@@ -60,6 +62,7 @@ export default function Index({ pegawai }: Props) {
                       nama_lengkap: item.nama_lengkap,
                       nip: item.nip ?? '',
                       pangkat_golongan: item.pangkat_golongan ?? '',
+                      jabatan: item.jabatan ?? '',
                   }
                 : { ...FORM_KOSONG },
         );
@@ -213,22 +216,25 @@ export default function Index({ pegawai }: Props) {
                     ) : (
                         <table className="w-full text-sm">
                             <thead>
-                                <tr className="border-b border-slate-100 text-left text-xs uppercase tracking-wide text-slate-400">
-                                    <th className="px-4 py-3">Nama</th>
+                                <tr className="border-b border-slate-100 text-left text-xs uppercase tracking-wide text-slate-500">
+                                    <th className="px-4 py-3">NO</th>
+                                    <th className="px-4 py-3">DAFTAR PEGAWAI</th>
                                     <th className="px-4 py-3">NIP</th>
-                                    <th className="px-4 py-3 text-right">Unit Aktif</th>
-                                    <th className="px-4 py-3 text-right">Aksi</th>
+                                    <th className="px-4 py-3">GOL./PANGKAT</th>
+                                    <th className="px-4 py-3">JABATAN</th>
+                                    <th className="px-4 py-3 text-right">AKSI</th>
                                 </tr>
                             </thead>
                             <tbody>
-                                {daftar.map((item) => (
+                                {daftar.map((item, index) => (
                                     <tr key={item.id} className="border-b border-slate-50 last:border-0">
+                                        <td className="px-4 py-3 text-slate-500">{index + 1}</td>
                                         <td className="px-4 py-3">
                                             <p className="font-semibold text-slate-700">{item.nama_lengkap}</p>
-                                            <p className="text-xs text-slate-400">{item.pangkat_golongan ?? '-'}</p>
                                         </td>
                                         <td className="px-4 py-3 font-mono text-xs text-slate-500">{item.nip ?? '-'}</td>
-                                        <td className="px-4 py-3 text-right text-slate-600">{item.unit_aktif_count}</td>
+                                        <td className="px-4 py-3 text-xs text-slate-600">{item.pangkat_golongan ?? '-'}</td>
+                                        <td className="px-4 py-3 text-xs text-slate-700">{item.jabatan ?? '-'}</td>
                                         <td className="px-4 py-3">
                                             <div className="flex items-center justify-end gap-1">
                                                 <button
@@ -271,6 +277,12 @@ export default function Index({ pegawai }: Props) {
                         value={form.data.pangkat_golongan}
                         onChange={(value) => form.setData('pangkat_golongan', value)}
                     />
+                    <Input
+                        label="Jabatan"
+                        value={form.data.jabatan}
+                        onChange={(value) => form.setData('jabatan', value)}
+                        placeholder="Contoh: Guru IPA"
+                    />
                     <div className="flex justify-end gap-2 pt-2">
                         <button
                             type="button"
@@ -293,7 +305,7 @@ export default function Index({ pegawai }: Props) {
             <Modal isOpen={modalMassal} onClose={() => setModalMassal(false)} title="Tambah Banyak Pegawai" maxWidth="lg">
                 <div className="space-y-2">
                     {baris.map((row, index) => (
-                        <div key={index} className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                        <div key={index} className="grid grid-cols-1 gap-2 sm:grid-cols-4">
                             <input
                                 value={row.nama_lengkap}
                                 onChange={(e) => ubahBaris(index, { nama_lengkap: e.target.value })}
@@ -389,18 +401,20 @@ interface InputProps {
     value: string;
     onChange: (value: string) => void;
     error?: string;
+    placeholder?: string;
 }
 
-function Input({ label, value, onChange, error }: InputProps) {
+function Input({ label, value, onChange, error, placeholder }: InputProps) {
     return (
         <label className="block text-xs font-semibold text-slate-600">
             {label}
             <input
                 value={value}
                 onChange={(e) => onChange(e.target.value)}
+                placeholder={placeholder}
                 className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
             />
-            {error && <span className="mt-1 block text-[11px] font-semibold text-rose-600">{error}</span>}
+            {error && <span className="mt-1 block text-xs font-semibold text-rose-600">{error}</span>}
         </label>
     );
 }

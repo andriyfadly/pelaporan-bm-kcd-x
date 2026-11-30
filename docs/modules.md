@@ -120,9 +120,12 @@ bukan inventaris aktif.
   Klik kartu kondisi membuka modal rincian (nama, merek, no reg, lokasi dan
   penerima terakhir) yang dimuat lazy lewat `/pencatatan-bm/kondisi/{kode}`.
 - **Data Barang Inventaris** (`/pencatatan-bm/inventaris`): konsol input barang —
-  input manual, impor Excel/CSV 11 kolom, unduh template, edit, hapus, ubah
-  kondisi massal, hapus semua data, filter tahun/sumber perolehan, dan pencarian
-  ber-debounce. Setiap kolom isian memberi petunjuk format di dalam kotaknya
+  input manual (termasuk unggah foto pratinjau), impor Excel/CSV 11 kolom, unduh
+  template, edit (termasuk ubah `Volume`, yang menambah/menghapus unit),
+  ubah kondisi per baris lewat modal `EDIT KONDISI BARANG PER UNIT`, filter
+  tahun/sumber perolehan, dan pencarian ber-debounce. Kolom dan label modal
+  mengikuti `import_barang.php`; matriks paritasnya di
+  `docs/parity-pencatatan-bm.md`. Setiap kolom isian memberi petunjuk format di dalam kotaknya
   (`Contoh: Lenovo ThinkPad`, `1–500`, `Otomatis` untuk nilai dari server) dan
   kolom yang wajib ditandai bintang merah lewat `FieldLabel required`;
   daftar lengkap dan pengecualiannya ada di `docs/design.md` §5. Unit dengan
@@ -137,10 +140,12 @@ bukan inventaris aktif.
   dan riwayat mutasi.
 - **Buku Penyaluran** (`/pencatatan-bm/penyaluran`): grid **terpisah 1 baris = 1
   unit** (mengikuti `buku_salur.php` acuan) sambil menampilkan `volume_pengadaan`
-  batch-nya, dengan judul kolom 2 tingkat yang di-freeze (`sticky top-0`). Simpan
-  massal menyalurkan baris yang diisi; tersedia restart penyaluran, edit
-  penerima, serta cetak BAST dan Pakta Integritas (unduh langsung tanpa popup
-  blocker). Tombol Rekap Penyaluran PDF membuka `/pencatatan-bm/rekap-penyaluran`.
+  batch-nya, dengan judul kolom 2 tingkat yang di-freeze (`sticky top-0`), kolom
+  centang, dan **pembatas hijau** di antara barang yang sama dengan tahun
+  perolehan berbeda (flag `pemisah_tahun` dari controller). Satu tombol `AKSI`
+  per baris membuka menu BAST / FAKTA / Edit / Restart. Simpan massal
+  menyalurkan baris yang diisi; cetak dokumen diunduh langsung tanpa popup
+  blocker. Tombol Rekap Penyaluran PDF membuka `/pencatatan-bm/rekap-penyaluran`.
 - **Mutasi** (`/pencatatan-bm/mutasi`): perpindahan **setelah** barang berada di
   lokasi. Tujuan wajib (minimal ruang atau pegawai); mengosongkan lokasi bukan
   mutasi, melainkan pengembalian. Tanggal riwayat diformat lengkap bahasa
