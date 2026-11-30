@@ -383,8 +383,9 @@ class InventarisDocumentTest extends TestCase
         $url = app(QrLabelService::class)->unitUrl($this->unit);
 
         // QR dicetak di kertas dan harus tetap terbaca setelah setahun, jadi
-        // tidak memakai URL bertanda tangan.
-        $this->assertSame(route('pencatatan-bm.inventaris.show', ['unit' => $this->unit->id]), $url);
+        // tidak memakai URL bertanda tangan. Halaman tujuan adalah kartu barang
+        // publik (tanpa login), bukan halaman detail internal.
+        $this->assertSame(route('pencatatan-bm.kartu-publik', ['unit' => $this->unit->id]), $url);
         $this->assertStringNotContainsString('expires=', $url);
         $this->assertStringNotContainsString('signature=', $url);
         $this->assertStringNotContainsString('sekolah_id=', $url);

@@ -254,10 +254,16 @@ selalu dihitung (`StokService`).
 ## 7. Perintah Terkait
 
 ```bash
-php artisan migrate --seed        # instalasi baru (sekalian impor BHP legacy)
+php artisan migrate --seed        # instalasi baru (sekalian katalog kode barang + impor BHP legacy)
+php artisan db:seed --class=KodeBarangSeeder  # isi katalog kode barang saja (idempoten)
 php artisan app:migrasi-data-lama # impor dump legacy BM (idempoten, tanpa log)
 php artisan migrate:fresh --seed  # reset total (DEV SAJA)
 ```
+
+Katalog kode barang (12.938 baris) dibundel di `database/data/kode_barang.sql.gz`
+dan dijalankan `KodeBarangSeeder` dari `DatabaseSeeder`. Tanpa katalog ini
+autocomplete **Kode Barang** di form inventaris tidak menemukan apa pun, karena
+pencarian hanya membaca `master_data_kode_barang`.
 
 Import BHP dapat diarahkan ke file sumber lain:
 

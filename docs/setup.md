@@ -44,6 +44,9 @@ cp /path/to/bm-kcd-x.sql storage/
 # 6. Jalankan migrasi & seeder
 php artisan migrate --seed
 # Seeder otomatis menghasilkan:
+# - Katalog kode barang standar (12.938 baris) dari database/data/kode_barang.sql.gz
+#   — dipakai autocomplete "Kode Barang" di form inventaris. Tanpa katalog ini
+#   pencarian kode seperti "1.3" tidak menemukan apa pun.
 # - Akun Developer:  username `developer`  (password: `#SidiptaBeuKCD10`, role: `super_admin`)
 # - Akun Admin KCD:  username `admin_kcd`  (password: `#SidiptaBeuKCD10`, role: `admin_kcd`)
 # - Akun Operator:   username `{npsn}-admin`  (password: `#SidiptaKCD10`, role: `operator_sekolah`, wajib ubah password perdana)
@@ -62,9 +65,13 @@ php artisan migrate --seed
 # atau via tinker:
 #   (new Database\Seeders\DistribusiBhpImportSeeder)->setSourcePath('/path/db')->run();
 
-# 5b. (Opsional) Impor data legacy BM: dump transaksional + katalog kode barang
-# Letakkan file storage/bm-kcd-x.sql dan storage/db_inventaris.sql, lalu:
+# 5b. (Opsional) Impor data legacy BM (transaksional)
+# Letakkan file storage/bm-kcd-x.sql lalu:
 php artisan app:migrasi-data-lama
+# Katalog kode barang TIDAK lagi butuh storage/db_inventaris.sql: sudah
+# dibundel di database/data/kode_barang.sql.gz dan dijalankan DatabaseSeeder.
+# Perintah di atas tetap membaca db_inventaris.sql bila file itu ada (upsert,
+# aman diulang).
 
 # 6. Jalankan build aset atau dev server
 npm run build

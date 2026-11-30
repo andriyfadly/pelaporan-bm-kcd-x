@@ -247,6 +247,12 @@ sudah ada. `KodeSekolahSeeder` hanya mengisi data itu bila `storage/bm-kcd-x.sql
 tersedia — pada clone bersih file itu tidak ada, dan seeder **diam tanpa
 melakukan apa pun**. Buat sekolahnya lebih dulu:
 
+> `DatabaseSeeder` kini juga menjalankan `KodeBarangSeeder` (katalog 12.938 kode
+> dari `database/data/kode_barang.sql.gz`). Database staging lama yang sudah
+> ter-seed sebelum seeder ini ada **wajib** menjalankan
+> `php artisan db:seed --force --class=KodeBarangSeeder`, kalau tidak
+> autocomplete Kode Barang di form inventaris selalu kosong.
+
 ```bash
 php artisan tinker --execute 'App\Models\Master\Sekolah::create([
     "nama_sekolah" => "SMK NEGERI 4 KUNINGAN",

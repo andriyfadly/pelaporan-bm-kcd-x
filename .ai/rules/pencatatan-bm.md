@@ -35,6 +35,7 @@ paths:
 ## Pencarian Server-Side
 - Semua input pencarian yang memanggil `router.get()` WAJIB memakai `<SearchInput debounceMs={350} ... />` (local state + debounce) — jangan binding langsung ke prop `filter.search` tanpa debounce karena response XHR lama akan menimpa ketikan user.
 - Pencarian referensi kode/nama barang pada modal Input Manual & Edit Inventaris WAJIB melalui `GET /pencatatan-bm/inventaris/cari-kode-barang` (`InventarisController::cariKodeBarang`, hanya kode leaf `master_data_kode_barang` tanpa induk/`%..%`/`%.`), menggunakan debounce + `AbortController`, dan mengisi otomatis `kode_barang`, `nama_barang`, `satuan` (bila kosong), serta pratinjau nomor register.
+- Endpoint itu **hanya** membaca `master_data_kode_barang`; tidak ada fallback ke tabel `kode_barang` legacy. Katalog diisi `KodeBarangSeeder` dari `database/data/kode_barang.sql.gz` (12.938 baris, idempoten). Environment tanpa katalog = autocomplete selalu kosong, jadi setelah deploy/perbaikan seeder jalankan `php artisan db:seed --class=KodeBarangSeeder` di environment tersebut.
 
 ## QR Label Publik
 - `QrLabelService::unitUrl()` WAJIB mengarah ke route publik `pencatatan-bm.kartu-publik` (`/kartu-barang/{unit}`, di luar middleware `auth`, tanpa signature/expiry agar label fisik permanen tetap valid). View `pencatatan-bm.kartu-publik` hanya boleh menampilkan identitas aset non-sensitif (tanpa NIP pegawai dan tanpa tombol mutasi).

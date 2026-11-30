@@ -20,6 +20,7 @@ class DatabaseSeeder extends Seeder
             JabatanWajibSeeder::class,
             UserSeeder::class,
             KodeRekeningBhpSeeder::class,
+            KodeBarangSeeder::class,
         ]);
     }
 }

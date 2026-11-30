@@ -622,43 +622,64 @@ class InventarisController extends Controller
 
         foreach ($units->groupBy(fn (InventarisUnit $unit): string => $this->kunciKelompok($unit)) as $kelompok) {
             foreach (RentangRegister::potongRun($kelompok->sortBy('nomor_register')->values()) as $run) {
-                $pertama = $run->first();
-                $fotoUnit = $run->first(fn (InventarisUnit $u): bool => $u->fotoTerbaru !== null);
-
-                $baris[] = [
-                    'id' => $pertama->id,
-                    'sekolah_id' => $pertama->sekolah_id,
-                    'unit_ids' => $run->pluck('id')->all(),
-                    'unit_detail' => $run->map(fn (InventarisUnit $u): array => [
-                        'id' => $u->id,
-                        'nomor_register' => $u->nomor_register,
-                        'kondisi' => $u->kondisi,
-                    ])->values()->all(),
-                    'nomor_register' => RentangRegister::dari($run->pluck('nomor_register')->all()),
-                    'volume' => $run->count(),
-                    'kode_barang' => $pertama->kode_barang,
-                    'nama_barang' => $pertama->nama_barang,
-                    'merk_tipe' => $pertama->merk_tipe,
-                    'bahan' => $pertama->bahan,
-                    'foto_path' => $fotoUnit?->foto_path ?? $pertama->foto_path,
-                    'satuan' => $pertama->satuan,
-                    'tanggal_perolehan' => $pertama->tanggal_perolehan?->format('Y-m-d'),
-                    'tahun_perolehan' => $pertama->tahun_perolehan,
-                    'asal_perolehan' => $pertama->asal_perolehan,
-                    'harga_satuan' => (string) $pertama->harga_satuan,
-                    'nilai_perolehan_unit' => (string) $pertama->nilai_perolehan_unit,
-                    'no_sertifikat' => $pertama->no_sertifikat,
-                    'keterangan' => $pertama->keterangan,
-                    'kondisi' => $pertama->kondisi,
-                    'status' => $pertama->status,
-                    'ruang' => $pertama->ruang ? ['id' => $pertama->ruang->id, 'nama_ruang' => $pertama->ruang->nama_ruang] : null,
-                    'pegawai' => $pertama->pegawai ? ['id' => $pertama->pegawai->id, 'nama_lengkap' => $pertama->pegawai->nama_lengkap] : null,
-                    'foto_terbaru' => $fotoUnit?->fotoTerbaru ? ['id' => $fotoUnit->fotoTerbaru->id] : null,
-                ];
+                $baris[] = $this->barisRentang($run);
             }
         }
 
         return collect($baris);
+    }
+
+    /**
+     * Satu baris rentang: foto diambil dari unit pertama yang punya foto
+     * terbaru, fallback ke foto unit pertama.
+     *
+     * @param  Collection<int, InventarisUnit>  $run
+     * @return array<string, mixed>
+     */
+    private function barisRentang(Collection $run): array
+    {
+        $pertama = $run->first();
+        $fotoPath = $pertama->foto_path;
+        $fotoTerbaruId = null;
+
+        foreach ($run as $unit) {
+            if ($unit->fotoTerbaru !== null) {
+                $fotoPath = $unit->foto_path;
+                $fotoTerbaruId = $unit->fotoTerbaru->id;
+                break;
+            }
+        }
+
+        return [
+            'id' => $pertama->id,
+            'sekolah_id' => $pertama->sekolah_id,
+            'unit_ids' => $run->pluck('id')->all(),
+            'unit_detail' => $run->map(fn (InventarisUnit $u): array => [
+                'id' => $u->id,
+                'nomor_register' => $u->nomor_register,
+                'kondisi' => $u->kondisi,
+            ])->values()->all(),
+            'nomor_register' => RentangRegister::dari($run->pluck('nomor_register')->all()),
+            'volume' => $run->count(),
+            'kode_barang' => $pertama->kode_barang,
+            'nama_barang' => $pertama->nama_barang,
+            'merk_tipe' => $pertama->merk_tipe,
+            'bahan' => $pertama->bahan,
+            'foto_path' => $fotoPath,
+            'satuan' => $pertama->satuan,
+            'tanggal_perolehan' => $pertama->tanggal_perolehan?->format('Y-m-d'),
+            'tahun_perolehan' => $pertama->tahun_perolehan,
+            'asal_perolehan' => $pertama->asal_perolehan,
+            'harga_satuan' => (string) $pertama->harga_satuan,
+            'nilai_perolehan_unit' => (string) $pertama->nilai_perolehan_unit,
+            'no_sertifikat' => $pertama->no_sertifikat,
+            'keterangan' => $pertama->keterangan,
+            'kondisi' => $pertama->kondisi,
+            'status' => $pertama->status,
+            'ruang' => $pertama->ruang ? ['id' => $pertama->ruang->id, 'nama_ruang' => $pertama->ruang->nama_ruang] : null,
+            'pegawai' => $pertama->pegawai ? ['id' => $pertama->pegawai->id, 'nama_lengkap' => $pertama->pegawai->nama_lengkap] : null,
+            'foto_terbaru' => $fotoTerbaruId === null ? null : ['id' => $fotoTerbaruId],
+        ];
     }
 
     /** @return array<int, string> */
