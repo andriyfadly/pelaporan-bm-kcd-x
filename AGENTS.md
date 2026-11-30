@@ -400,6 +400,16 @@ Ambang: teks normal ≥ 4.5:1, teks besar ≥ 3:1.
 Setiap `<label>` wajib punya `htmlFor` yang cocok dengan `id` input. Tanpa itu
 klik label tidak memfokuskan input dan screen reader tidak mengumumkan nama field.
 
+### Placeholder input
+
+Setiap `<input>`/`<textarea>` non-date wajib punya `placeholder` berisi petunjuk
+format atau batas nilai (`Contoh: Lenovo ThinkPad`, `1–500`, `BOS / APBN /
+Hibah`); input `readOnly` yang nilainya dari server memakai `Otomatis`.
+Placeholder bukan pengganti `<label>` dan bukan nilai default. Dikecualikan:
+`select`, `date`, `checkbox`, `radio`, `file`, `hidden` — browser tidak
+merendernya. Detail: `docs/design.md` §5. Dijaga
+`tests/Feature/PencatatanBmUiKontrakTest.php`.
+
 ### Komponen bersama
 
 Cek daftar ini sebelum membuat komponen baru:
