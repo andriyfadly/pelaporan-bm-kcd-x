@@ -71,14 +71,14 @@ export default function Index({
 
             <div className="mx-auto max-w-xl py-2">
                 <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-                    <div className="flex items-center gap-4 bg-gradient-to-r from-[#0b2e5e] via-[#094a6e] to-[#0b7a8c] px-6 py-5 text-white">
+                    <div className="flex items-center gap-4 bg-blue-600 px-6 py-5 text-white">
                         <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border border-white/20 bg-white/15">
                             <Printer className="h-6 w-6" />
                         </div>
                         <div className="h-10 w-px bg-white/40" aria-hidden="true" />
                         <div>
                             <h1 className="text-lg font-extrabold tracking-tight">Buku Inventaris</h1>
-                            <p className="text-xs font-medium text-sky-100">Cetak laporan aset sekolah</p>
+                            <p className="text-xs font-medium text-blue-100">Cetak laporan aset sekolah</p>
                         </div>
                     </div>
 
@@ -200,7 +200,7 @@ export default function Index({
                             siapCetak ? (
                                 <a
                                     href={buildPdfUrl()}
-                                    className="flex min-h-11 w-full items-center justify-center gap-3 rounded-xl bg-gradient-to-r from-[#0b2e5e] to-[#0b7a8c] px-5 py-3 text-sm font-extrabold tracking-wide text-white shadow-sm transition hover:brightness-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2"
+                                    className="flex min-h-11 w-full items-center justify-center gap-3 rounded-xl bg-blue-600 px-5 py-3 text-sm font-extrabold tracking-wide text-white shadow-sm transition hover:bg-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2"
                                 >
                                     <FileDown className="h-5 w-5" />
                                     <span>GENERATE LAPORAN PDF</span>

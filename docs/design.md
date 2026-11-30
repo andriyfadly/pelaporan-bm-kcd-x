@@ -34,6 +34,7 @@
 
 Menu aktif: `bg-[#eff6ff] text-[#2563eb] border-l-4 border-[#2563eb] rounded-l-none`.
 Submenu aktif: teks bold + `bg-blue-50/50`.
+Header kartu dan tombol utama memakai warna primer biru solid (`bg-blue-600`, hover `bg-blue-700`), bukan gradient.
 
 ## 3. Tipografi
 
