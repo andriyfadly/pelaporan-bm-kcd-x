@@ -28,6 +28,7 @@ type SidebarSection =
     | 'masterDataAset'
     | 'pencatatan'
     | 'laporan'
+    | 'realisasiBm'
     | 'bhp'
     | 'bhpBos'
     | 'bhpBopd';
@@ -366,12 +367,17 @@ export default function AppLayout({ title = 'Dashboard', children }: Props) {
     const isPencatatanActive = currentPath.startsWith('/pencatatan-bm');
     const isLaporanActive = currentPath.startsWith('/pelaporan-bm/cetak');
     const isBhpActive = currentPath.startsWith('/distribusi-bhp');
+    const isRealisasiBmActive =
+        currentPath.startsWith('/pelaporan-bm/spj') ||
+        currentPath.startsWith('/pelaporan-bm/input-realisasi') ||
+        currentPath.startsWith('/pelaporan-bm/realisasi');
 
     const [openBhp, setOpenBhp] = usePersistedSection('bhp', isBhpActive);
     const [openMaster, setOpenMaster] = usePersistedSection('master', isMasterActive);
     const [openMasterDataAset, setOpenMasterDataAset] = usePersistedSection('masterDataAset', isMasterDataActive);
     const [openPencatatan, setOpenPencatatan] = usePersistedSection('pencatatan', isPencatatanActive);
     const [openLaporan, setOpenLaporan] = usePersistedSection('laporan', isLaporanActive);
+    const [openRealisasiBm, setOpenRealisasiBm] = usePersistedSection('realisasiBm', isRealisasiBmActive);
 
     const sidebarNavRef = useRef<HTMLDivElement>(null);
 
@@ -687,7 +693,13 @@ export default function AppLayout({ title = 'Dashboard', children }: Props) {
                                 <div
                                     data-sidebar-section={openPencatatan ? 'expanded' : undefined}
                                     data-sidebar-active={isPencatatanActive ? 'true' : undefined}
+                                    className="pt-4"
                                 >
+                                    {!collapsed && (
+                                        <div className="text-xs font-bold text-slate-500 uppercase tracking-wider px-3 pb-2">
+                                            Pencatatan BM
+                                        </div>
+                                    )}
                                     <button
                                         type="button"
                                         onClick={() => setOpenPencatatan(!openPencatatan)}
@@ -731,12 +743,15 @@ export default function AppLayout({ title = 'Dashboard', children }: Props) {
                                                 Data Barang Inventaris
                                             </Link>
                                             {canCetakInventaris && (
-                                            <a
-                                                href="/pencatatan-bm/dokumen/buku-inventaris"
-                                                className="block px-3 py-2 text-[13.5px] rounded-lg transition text-slate-500 hover:text-[#2563eb] hover:bg-slate-50 font-medium"
+                                            <Link
+                                                href="/pencatatan-bm/buku-inventaris"
+                                                className={`block px-3 py-2 text-[13.5px] rounded-lg transition ${currentPath === '/pencatatan-bm/buku-inventaris'
+                                                        ? 'text-[#2563eb] font-bold bg-blue-50/50'
+                                                        : 'text-slate-500 hover:text-[#2563eb] hover:bg-slate-50 font-medium'
+                                                    }`}
                                             >
                                                 Buku Inventaris
-                                            </a>
+                                            </Link>
                                             )}
                                             <Link
                                                 href="/pencatatan-bm/penyaluran"
@@ -856,41 +871,70 @@ export default function AppLayout({ title = 'Dashboard', children }: Props) {
                                 {!collapsed && <span>Dashboard</span>}
                             </Link>
 
-                            <Link
-                                href="/pelaporan-bm/spj/pilih-bulan"
-                                className={`flex items-center gap-3 px-3.5 py-3 rounded-xl text-sm font-semibold transition ${currentPath.startsWith('/pelaporan-bm/spj')
-                                        ? 'bg-[#eff6ff] text-[#2563eb] border-l-4 border-[#2563eb] rounded-l-none'
-                                        : 'text-slate-500 hover:bg-blue-50/50 hover:text-[#2563eb]'
-                                    }`}
-                                title={collapsed ? 'Data Barang' : undefined}
+                            <div
+                                data-sidebar-section={openRealisasiBm ? 'expanded' : undefined}
+                                data-sidebar-active={isRealisasiBmActive ? 'true' : undefined}
+                                className="pt-4"
                             >
-                                <FileSpreadsheet className="w-5 h-5 shrink-0" />
-                                {!collapsed && <span>Data Barang</span>}
-                            </Link>
+                                {!collapsed && (
+                                    <div className="text-xs font-bold text-slate-500 uppercase tracking-wider px-3 pb-2">
+                                        Realisasi BM
+                                    </div>
+                                )}
+                                <button
+                                    type="button"
+                                    onClick={() => setOpenRealisasiBm(!openRealisasiBm)}
+                                    aria-expanded={openRealisasiBm}
+                                    aria-controls="nav-realisasi-bm"
+                                    className={`w-full flex items-center justify-between px-3.5 py-3 rounded-xl text-sm font-semibold transition cursor-pointer ${isRealisasiBmActive
+                                            ? 'text-[#2563eb] bg-blue-50/30'
+                                            : 'text-slate-500 hover:bg-blue-50/50 hover:text-[#2563eb]'
+                                        }`}
+                                    title={collapsed ? 'Realisasi BM' : undefined}
+                                >
+                                    <div className="flex items-center gap-3">
+                                        <ClipboardList className="w-5 h-5 shrink-0" />
+                                        {!collapsed && <span>Realisasi BM</span>}
+                                    </div>
+                                    {!collapsed && (
+                                        <ChevronDown
+                                            className={`w-4 h-4 transition-transform duration-200 ${openRealisasiBm ? 'rotate-180' : ''}`}
+                                        />
+                                    )}
+                                </button>
 
-                            <Link
-                                href="/pelaporan-bm/input-realisasi/pilih-bulan"
-                                className={`flex items-center gap-3 px-3.5 py-3 rounded-xl text-sm font-semibold transition ${currentPath.startsWith('/pelaporan-bm/input-realisasi')
-                                        ? 'bg-[#eff6ff] text-[#2563eb] border-l-4 border-[#2563eb] rounded-l-none'
-                                        : 'text-slate-500 hover:bg-blue-50/50 hover:text-[#2563eb]'
-                                    }`}
-                                title={collapsed ? 'Input Realisasi' : undefined}
-                            >
-                                <ClipboardList className="w-5 h-5 shrink-0" />
-                                {!collapsed && <span>Input Realisasi</span>}
-                            </Link>
-
-                            <Link
-                                href="/pelaporan-bm/realisasi"
-                                className={`flex items-center gap-3 px-3.5 py-3 rounded-xl text-sm font-semibold transition ${currentPath.startsWith('/pelaporan-bm/realisasi')
-                                        ? 'bg-[#eff6ff] text-[#2563eb] border-l-4 border-[#2563eb] rounded-l-none'
-                                        : 'text-slate-500 hover:bg-blue-50/50 hover:text-[#2563eb]'
-                                    }`}
-                                title={collapsed ? 'Data Realisasi' : undefined}
-                            >
-                                <FileSpreadsheet className="w-5 h-5 shrink-0" />
-                                {!collapsed && <span>Data Realisasi</span>}
-                            </Link>
+                                {(!collapsed && openRealisasiBm) && (
+                                    <div id="nav-realisasi-bm" className="pl-5 ml-6 border-l border-slate-200 my-1 space-y-1">
+                                        <Link
+                                            href="/pelaporan-bm/spj/pilih-bulan"
+                                            className={`block px-3 py-2 text-[13.5px] rounded-lg transition ${currentPath.startsWith('/pelaporan-bm/spj')
+                                                    ? 'text-[#2563eb] font-bold bg-blue-50/50'
+                                                    : 'text-slate-500 hover:text-[#2563eb] hover:bg-slate-50 font-medium'
+                                                }`}
+                                        >
+                                            Data Barang
+                                        </Link>
+                                        <Link
+                                            href="/pelaporan-bm/input-realisasi/pilih-bulan"
+                                            className={`block px-3 py-2 text-[13.5px] rounded-lg transition ${currentPath.startsWith('/pelaporan-bm/input-realisasi')
+                                                    ? 'text-[#2563eb] font-bold bg-blue-50/50'
+                                                    : 'text-slate-500 hover:text-[#2563eb] hover:bg-slate-50 font-medium'
+                                                }`}
+                                        >
+                                            Input Realisasi
+                                        </Link>
+                                        <Link
+                                            href="/pelaporan-bm/realisasi"
+                                            className={`block px-3 py-2 text-[13.5px] rounded-lg transition ${currentPath.startsWith('/pelaporan-bm/realisasi')
+                                                    ? 'text-[#2563eb] font-bold bg-blue-50/50'
+                                                    : 'text-slate-500 hover:text-[#2563eb] hover:bg-slate-50 font-medium'
+                                                }`}
+                                        >
+                                            Data Realisasi
+                                        </Link>
+                                    </div>
+                                )}
+                            </div>
 
                             {canBhp && <BhpHtmlMenu currentPath={currentPath} collapsed={collapsed} openBhp={openBhp} setOpenBhp={setOpenBhp} permissions={permissions} />}
 
@@ -898,7 +942,13 @@ export default function AppLayout({ title = 'Dashboard', children }: Props) {
                                 <div
                                     data-sidebar-section={openPencatatan ? 'expanded' : undefined}
                                     data-sidebar-active={isPencatatanActive ? 'true' : undefined}
+                                    className="pt-4"
                                 >
+                                    {!collapsed && (
+                                        <div className="text-xs font-bold text-slate-500 uppercase tracking-wider px-3 pb-2">
+                                            Pencatatan BM
+                                        </div>
+                                    )}
                                     <button
                                         type="button"
                                         onClick={() => setOpenPencatatan(!openPencatatan)}
@@ -942,12 +992,15 @@ export default function AppLayout({ title = 'Dashboard', children }: Props) {
                                                 Data Barang Inventaris
                                             </Link>
                                             {canCetakInventaris && (
-                                            <a
-                                                href="/pencatatan-bm/dokumen/buku-inventaris"
-                                                className="block px-3 py-2 text-[13.5px] rounded-lg transition text-slate-500 hover:text-[#2563eb] hover:bg-slate-50 font-medium"
+                                            <Link
+                                                href="/pencatatan-bm/buku-inventaris"
+                                                className={`block px-3 py-2 text-[13.5px] rounded-lg transition ${currentPath === '/pencatatan-bm/buku-inventaris'
+                                                        ? 'text-[#2563eb] font-bold bg-blue-50/50'
+                                                        : 'text-slate-500 hover:text-[#2563eb] hover:bg-slate-50 font-medium'
+                                                    }`}
                                             >
                                                 Buku Inventaris
-                                            </a>
+                                            </Link>
                                             )}
                                             <Link
                                                 href="/pencatatan-bm/penyaluran"

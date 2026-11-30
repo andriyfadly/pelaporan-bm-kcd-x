@@ -330,6 +330,47 @@ class InventarisDokumenCetakTest extends TestCase
             ->assertHeader('content-type', 'application/pdf');
     }
 
+    public function test_halaman_buku_inventaris_memuat_tahun_terurut_dan_penanda_tangan_terisolasi_tenant(): void
+    {
+        $sekolahLain = activity()->withoutLogging(fn () => Sekolah::create([
+            'nama_sekolah' => 'sma lain',
+            'kota_kab' => 'Kota Cirebon',
+            'kode_pos' => '45123',
+        ]));
+
+        app(PendaftaranInventarisService::class)->daftarkan($sekolahLain->id, [
+            'kode_barang' => '1.3.2.10.01.02.009',
+            'nama_barang' => 'Proyektor',
+            'volume' => 1,
+            'tanggal_perolehan' => '2019-05-01',
+        ]);
+
+        $this->actingAs($this->operator)
+            ->get(route('pencatatan-bm.buku-inventaris.index'))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->component('PencatatanBm/BukuInventaris/Index')
+                ->where('tahunList', [2026, 2025])
+                ->where('selectedSekolahId', $this->sekolah->id)
+                ->where('canCetak', true)
+            );
+    }
+
+    public function test_halaman_buku_inventaris_menolak_pengguna_tanpa_hak_cetak(): void
+    {
+        $userTanpaCetak = activity()->withoutLogging(fn () => User::create([
+            'name' => 'Tanpa Cetak',
+            'username' => 'tanpa_cetak_bi',
+            'password' => bcrypt('Password123!'),
+            'sekolah_id' => $this->sekolah->id,
+            'password_changed_at' => now(),
+        ]));
+
+        $this->actingAs($userTanpaCetak)
+            ->get(route('pencatatan-bm.buku-inventaris.index'))
+            ->assertForbidden();
+    }
+
     /** Buka stream PDF DomPDF (FlateDecode) jadi teks mentah untuk assertion. */
     private function teksPdf(string $pdf): string
     {

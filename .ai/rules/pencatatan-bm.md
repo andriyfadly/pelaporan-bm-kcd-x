@@ -21,7 +21,8 @@ paths:
 - Input berkas (`<input type="file">`) WAJIB diberi border, background, dan utilitas `file:*` agar tidak tampil polos tanpa tombol pada Tailwind v4 preflight.
 
 ## Unduhan PDF & Link Non-Inertia
-- Menu/tautan menuju endpoint `->download()` (seperti **Buku Inventaris** di sidebar) WAJIB memakai tag `<a>` native, **bukan** Inertia `<Link>`, agar browser langsung mengunduh berkas tanpa XHR Inertia.
+- Menu sidebar **Buku Inventaris** mengarah ke halaman filter `/pencatatan-bm/buku-inventaris` (paritas `cetak_buku_inventaris.php`: Tanggal Laporan, Tahun Perolehan distinct DESC, Semester, preview Kepala Sekolah), bukan langsung mengunduh PDF.
+- Tautan langsung menuju endpoint `->download()` (seperti tombol **Generate Laporan PDF** di `/pencatatan-bm/buku-inventaris`) WAJIB memakai tag `<a>` native, **bukan** Inertia `<Link>`, agar browser langsung mengunduh berkas tanpa XHR Inertia.
 - Unduhan PDF setelah POST Inertia (`bukaPdfDokumen` di `resources/js/Utils/dokumen.ts`) WAJIB memicu klik elemen `<a>` dinamis, **bukan** `window.open(..., '_blank')` yang diblokir popup blocker browser pada callback async.
 
 ## Pencarian Server-Side
@@ -31,5 +32,6 @@ paths:
 - `QrLabelService::unitUrl()` WAJIB mengarah ke route publik `pencatatan-bm.kartu-publik` (`/kartu-barang/{unit}`, di luar middleware `auth`, tanpa signature/expiry agar label fisik permanen tetap valid). View `pencatatan-bm.kartu-publik` hanya boleh menampilkan identitas aset non-sensitif (tanpa NIP pegawai dan tanpa tombol mutasi).
 
 ## Sidebar State & Scroll Persistence
+- Tiap domain utama di sidebar memiliki sidebar title masing-masing (**Realisasi BM** pada tampilan sekolah yang membungkus Data Barang/Input Realisasi/Data Realisasi, **Distribusi BHP**, dan **Pencatatan BM**).
 - Pada initial load (tanpa state tersimpan di `localStorage` dan di luar `/distribusi-bhp`), section **Distribusi BHP** tidak boleh di-expand default.
-- Status expand/collapse tiap section sidebar dipersist di `localStorage` (`sidebar:expanded`), tiap wrapper section diberi `data-sidebar-section="expanded"` dan `data-sidebar-active="true"`, serta pada perpindahan halaman (`usePage().url`), refresh, atau pembukaan drawer mobile, sidebar otomatis menggulir ke section aktif yang expand (`useLayoutEffect` + `requestAnimationFrame`).
+- Status expand/collapse tiap section sidebar (`master`, `masterDataAset`, `pencatatan`, `laporan`, `realisasiBm`, `bhp`, `bhpBos`, `bhpBopd`) dipersist di `localStorage` (`sidebar:expanded`), tiap wrapper section diberi `data-sidebar-section="expanded"` dan `data-sidebar-active="true"`, serta pada perpindahan halaman (`usePage().url`), refresh, atau pembukaan drawer mobile, sidebar otomatis menggulir ke section aktif yang expand (`useLayoutEffect` + `requestAnimationFrame`).

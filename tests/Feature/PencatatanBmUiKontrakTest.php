@@ -73,6 +73,7 @@ class PencatatanBmUiKontrakTest extends TestCase
             'pengembalian proses' => ['Pengembalian/Index.tsx', 'canProsesPengembalian'],
             'mutasi' => ['Mutasi/Index.tsx', 'canMutasi'],
             'dokumen' => ['Dokumen/Index.tsx', 'canCetak'],
+            'buku inventaris' => ['BukuInventaris/Index.tsx', 'canCetak'],
             'label' => ['Label/Index.tsx', 'canCetak'],
             'berita acara' => ['BeritaAcara/Index.tsx', 'canCetak'],
             'pengguna' => ['Pengguna/Index.tsx', 'canCetak'],

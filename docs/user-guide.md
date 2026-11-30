@@ -338,6 +338,10 @@ Ada dua jalur, keduanya bermuara ke daftar **Inventaris**:
 - **Berita Acara** (`/pencatatan-bm/berita-acara`) untuk mengoreksi atau
   membatalkan nomor BAST. Nomor yang masih aktif tidak boleh duplikat; nomor
   yang sudah dibatalkan boleh dipakai lagi.
+- **Buku Inventaris** (`/pencatatan-bm/buku-inventaris`) membuka form filter
+  cetak Buku Inventaris: pilih **Tanggal Laporan**, **Tahun Perolehan** (atau
+  Semua Tahun), dan **Semester**, periksa preview penanda tangan **Kepala
+  Sekolah**, lalu klik **Generate Laporan PDF**.
 - **Dokumen** (`/pencatatan-bm/dokumen`) mendaftar dokumen tersimpan dan
   menyediakan cetak langsung: KIR per ruang, Buku Inventaris per tahun, dan
   Sensus Aset per tahun.

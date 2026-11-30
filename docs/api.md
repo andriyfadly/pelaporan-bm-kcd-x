@@ -380,6 +380,7 @@ bukan 403, agar UUID sekolah lain tidak membocorkan keberadaan data.
 | PUT | `/pencatatan-bm/berita-acara/{dokumen}` | `BeritaAcaraController::update` | `cetak-inventaris-bm` |
 | DELETE | `/pencatatan-bm/berita-acara/{dokumen}` | `BeritaAcaraController::destroy` | `cetak-inventaris-bm` |
 | GET | `/pencatatan-bm/penomoran/{jenis}` | `PenomoranController::pratinjau` | `cetak-inventaris-bm` |
+| GET | `/pencatatan-bm/buku-inventaris` | `DokumenInventarisController::halamanBukuInventaris` | `cetak-inventaris-bm` |
 | GET | `/pencatatan-bm/dokumen` | `DokumenInventarisController::index` | `cetak-inventaris-bm` |
 | GET | `/pencatatan-bm/dokumen/kir?ruang={id}` | `DokumenInventarisController::kir` | `cetak-inventaris-bm` |
 | GET | `/pencatatan-bm/dokumen/buku-inventaris?tahun=` | `DokumenInventarisController::bukuInventaris` | `cetak-inventaris-bm` |

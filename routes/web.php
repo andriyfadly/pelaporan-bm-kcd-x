@@ -385,6 +385,9 @@ Route::middleware(['auth'])->group(function () {
             ->name('penomoran.pratinjau');
 
         Route::middleware('permission:cetak-inventaris-bm')->group(function () {
+            Route::get('/buku-inventaris', [PencatatanDokumenController::class, 'halamanBukuInventaris'])
+                ->name('buku-inventaris.index');
+
             Route::prefix('dokumen')->name('dokumen.')->group(function () {
                 Route::get('/', [PencatatanDokumenController::class, 'index'])->name('index');
                 Route::get('/kir', [PencatatanDokumenController::class, 'kir'])->name('kir');

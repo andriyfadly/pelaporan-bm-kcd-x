@@ -65,6 +65,44 @@ class DokumenInventarisController extends Controller
         ]);
     }
 
+    public function halamanBukuInventaris(Request $request): InertiaResponse
+    {
+        $sekolahId = $this->resolveSekolahId($request);
+        $isAdmin = ! $this->isSekolahUser($request->user());
+
+        $tahunList = $sekolahId !== null
+            ? InventarisUnit::query()
+                ->where('sekolah_id', $sekolahId)
+                ->where('status', InventarisUnit::STATUS_AKTIF)
+                ->whereNotNull('tahun_perolehan')
+                ->where('tahun_perolehan', '>', 0)
+                ->distinct()
+                ->orderByDesc('tahun_perolehan')
+                ->pluck('tahun_perolehan')
+                ->map(fn ($tahun): int => (int) $tahun)
+                ->values()
+                ->all()
+            : [];
+
+        $pejabat = $sekolahId !== null ? $this->dokumen->pejabat($sekolahId) : [];
+        $labelPenandatangan = $sekolahId !== null ? $this->dokumen->labelPenandatangan($sekolahId) : [];
+        $kepala = $pejabat['kepala_sekolah'] ?? null;
+
+        return Inertia::render('PencatatanBm/BukuInventaris/Index', [
+            'tahunList' => $tahunList,
+            'kepalaSekolah' => $kepala ? [
+                'nama' => (string) ($kepala['nama'] ?? ''),
+                'nip' => $kepala['nip'] ? (string) $kepala['nip'] : null,
+            ] : null,
+            'labelKepalaSekolah' => (string) ($labelPenandatangan['kepala_sekolah'] ?? 'Kepala Sekolah'),
+            'sekolahList' => $isAdmin
+                ? Sekolah::query()->orderBy('nama_sekolah')->get(['id', 'nama_sekolah'])
+                : [],
+            'selectedSekolahId' => $sekolahId,
+            'canCetak' => $request->user()->can('cetak-inventaris-bm'),
+        ]);
+    }
+
     public function bukuInventaris(Request $request): Response
     {
         $sekolahId = $this->resolveSekolahIdWajib($request);

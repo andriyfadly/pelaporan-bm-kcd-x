@@ -151,10 +151,13 @@ bukan inventaris aktif.
   nomor bisa diisi/dikoreksi atau dibatalkan (dengan alasan) tanpa menghapus
   dokumen, dan seluruh rekap bisa diekspor ke Excel.
 - **Kartu Inventaris Ruangan / Buku Inventaris / Labeling**: cetak langsung dari
-  menu Penyaluran — KIR per ruang (13 kolom, opsi empat penanda tangan), Buku
-  Inventaris 18 kolom (klik di sidebar langsung unduh PDF tanpa render Inertia;
-  tanpa filter tahun = semua tahun), dan label aset 2-up yang QR-nya mengarah ke
-  halaman Kartu Barang publik (`/kartu-barang/{unit}`, dapat dipindai tanpa login).
+  menu Pencatatan BM — KIR per ruang (13 kolom, opsi empat penanda tangan),
+  **Buku Inventaris** 18 kolom melalui halaman filter `/pencatatan-bm/buku-inventaris`
+  (Tanggal Laporan, Tahun Perolehan unik terurut terbaru→terlama, Semester,
+  preview Penanda Tangan Kepala Sekolah, dan tombol **Generate Laporan PDF** via
+  tautan `<a>` native ke `/pencatatan-bm/dokumen/buku-inventaris`), dan label
+  aset 2-up yang QR-nya mengarah ke halaman Kartu Barang publik
+  (`/kartu-barang/{unit}`, dapat dipindai tanpa login).
 - **Data Pengguna Barang** (`/pencatatan-bm/pengguna`): aset per pegawai pemegang
   beserta tanggal BAST terakhir, tombol cetak Sensus PDF, dan permohonan
   pengembalian per pegawai.

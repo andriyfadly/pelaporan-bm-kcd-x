@@ -201,11 +201,14 @@ magick "$SRC" -define icon:auto-resize=16,32,48,64 public/favicon.ico
 
 - Toggle drawer/hamburger: `aria-expanded={mobileOpen}` +
   `aria-controls="app-sidebar"`; `<aside id="app-sidebar">`.
-- Dropdown sidebar (Master Data, Laporan, Distribusi BHP, Pencatatan BM):
-  `aria-expanded` + `aria-controls` pada tombol, `id` pada panel, serta
-  `data-sidebar-section="expanded"` dan `data-sidebar-active="true"` pada
-  wrapper agar sidebar otomatis menggulir ke section aktif yang expand saat
-  pindah halaman, refresh, atau membuka drawer mobile.
+- Dropdown sidebar (**Master Data**, **Laporan**, **Realisasi BM**,
+  **Distribusi BHP**, **Pencatatan BM**): `aria-expanded` + `aria-controls` pada
+  tombol, `id` pada panel, sidebar title pada tiap domain (**Realisasi BM**,
+  **Distribusi BHP**, **Pencatatan BM**), serta `data-sidebar-section="expanded"`
+  dan `data-sidebar-active="true"` pada wrapper agar sidebar otomatis menggulir
+  ke section aktif yang expand saat pindah halaman, refresh, atau membuka drawer
+  mobile. Pada tampilan sekolah, menu **Data Barang**, **Input Realisasi**, dan
+  **Data Realisasi** dikelompokkan dalam collapse **Realisasi BM**.
 - Input berkas (`<input type="file">`): wajib beri border, background, dan
   utilitas `file:*` agar tombol pilih berkas terlihat jelas di Tailwind v4.
 - Tampilan tanggal: jangan tampilkan ISO mentah; pakai helper
