@@ -951,6 +951,7 @@ export default function Index({ units, filter, tahunList, asalList, kondisiList,
                             <input
                                 id="input-register-pratinjau"
                                 readOnly
+                                placeholder="Otomatis"
                                 value={registerPratinjau || '.......'}
                                 className="mt-1 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 font-mono text-sm text-slate-500"
                             />
@@ -994,6 +995,7 @@ export default function Index({ units, filter, tahunList, asalList, kondisiList,
                             <input
                                 id="input-merk-tipe"
                                 type="text"
+                                placeholder="Contoh: Lenovo ThinkPad"
                                 value={form.data.merk_tipe}
                                 onChange={(e) => form.setData('merk_tipe', e.target.value)}
                                 className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
@@ -1005,6 +1007,7 @@ export default function Index({ units, filter, tahunList, asalList, kondisiList,
                             <input
                                 id="input-bahan"
                                 type="text"
+                                placeholder="Contoh: Besi"
                                 value={form.data.bahan}
                                 onChange={(e) => form.setData('bahan', e.target.value)}
                                 className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
@@ -1018,6 +1021,7 @@ export default function Index({ units, filter, tahunList, asalList, kondisiList,
                                 type="number"
                                 min={1}
                                 max={500}
+                                placeholder="1–500"
                                 value={form.data.volume}
                                 onChange={(e) => form.setData('volume', Number(e.target.value))}
                                 className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
@@ -1057,6 +1061,7 @@ export default function Index({ units, filter, tahunList, asalList, kondisiList,
                                 id="input-harga-satuan"
                                 type="number"
                                 min={0}
+                                placeholder="Contoh: 9000000"
                                 value={form.data.harga_satuan}
                                 onChange={(e) => form.setData('harga_satuan', Number(e.target.value))}
                                 className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
@@ -1097,6 +1102,7 @@ export default function Index({ units, filter, tahunList, asalList, kondisiList,
                             <input
                                 id="input-no-sertifikat"
                                 type="text"
+                                placeholder="Nomor sertifikat / identitas barang"
                                 value={form.data.no_sertifikat}
                                 onChange={(e) => form.setData('no_sertifikat', e.target.value)}
                                 className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
@@ -1108,6 +1114,7 @@ export default function Index({ units, filter, tahunList, asalList, kondisiList,
                             <textarea
                                 id="input-keterangan"
                                 value={form.data.keterangan}
+                                placeholder="Catatan tambahan, mis. kondisi saat diterima"
                                 onChange={(e) => form.setData('keterangan', e.target.value)}
                                 rows={2}
                                 className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
@@ -1194,6 +1201,7 @@ export default function Index({ units, filter, tahunList, asalList, kondisiList,
                         <input
                             id="edit-register"
                             readOnly
+                            placeholder="Otomatis"
                             value={modalEdit?.nomor_register ?? ''}
                             className="mt-1 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 font-mono text-sm text-slate-500"
                         />
@@ -1221,6 +1229,7 @@ export default function Index({ units, filter, tahunList, asalList, kondisiList,
                             <input
                                 id="edit-nama-barang"
                                 type="text"
+                                placeholder="Nama jenis barang"
                                 value={edit.data.nama_barang}
                                 onChange={(e) => edit.setData('nama_barang', e.target.value)}
                                 className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
@@ -1232,6 +1241,7 @@ export default function Index({ units, filter, tahunList, asalList, kondisiList,
                             <input
                                 id="edit-merk-tipe"
                                 type="text"
+                                placeholder="Contoh: Lenovo ThinkPad"
                                 value={edit.data.merk_tipe}
                                 onChange={(e) => edit.setData('merk_tipe', e.target.value)}
                                 className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
@@ -1242,6 +1252,7 @@ export default function Index({ units, filter, tahunList, asalList, kondisiList,
                             <input
                                 id="edit-bahan"
                                 type="text"
+                                placeholder="Contoh: Besi"
                                 value={edit.data.bahan}
                                 onChange={(e) => edit.setData('bahan', e.target.value)}
                                 className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
@@ -1262,6 +1273,7 @@ export default function Index({ units, filter, tahunList, asalList, kondisiList,
                             <input
                                 id="edit-satuan"
                                 type="text"
+                                placeholder="Unit"
                                 value={edit.data.satuan}
                                 onChange={(e) => edit.setData('satuan', e.target.value)}
                                 className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
@@ -1273,6 +1285,7 @@ export default function Index({ units, filter, tahunList, asalList, kondisiList,
                                 id="edit-harga-satuan"
                                 type="number"
                                 min={0}
+                                placeholder="Contoh: 9000000"
                                 value={edit.data.harga_satuan}
                                 onChange={(e) => edit.setData('harga_satuan', Number(e.target.value))}
                                 className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
@@ -1299,6 +1312,7 @@ export default function Index({ units, filter, tahunList, asalList, kondisiList,
                             <input
                                 id="edit-asal-perolehan"
                                 type="text"
+                                placeholder="BOS / APBN / Hibah"
                                 value={edit.data.asal_perolehan}
                                 onChange={(e) => edit.setData('asal_perolehan', e.target.value)}
                                 className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
@@ -1309,6 +1323,7 @@ export default function Index({ units, filter, tahunList, asalList, kondisiList,
                             <input
                                 id="edit-no-sertifikat"
                                 type="text"
+                                placeholder="Nomor sertifikat / identitas barang"
                                 value={edit.data.no_sertifikat}
                                 onChange={(e) => edit.setData('no_sertifikat', e.target.value)}
                                 className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"

@@ -454,6 +454,7 @@ export default function Index({ baris, riwayatRingkas, riwayat, kondisiList, nom
                                 <input
                                     readOnly
                                     value={nomorBerikutnya ?? '.......'}
+                                    placeholder="Otomatis"
                                     className="mt-1 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 font-mono text-sm text-slate-500"
                                 />
                             </label>
@@ -490,6 +491,7 @@ export default function Index({ baris, riwayatRingkas, riwayat, kondisiList, nom
                                             value={regDari}
                                             onChange={(e) => setRegDari(e.target.value)}
                                             inputMode="numeric"
+                                            placeholder="Contoh: 001"
                                             className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
                                         />
                                     </label>
@@ -499,6 +501,7 @@ export default function Index({ baris, riwayatRingkas, riwayat, kondisiList, nom
                                             value={regSampai}
                                             onChange={(e) => setRegSampai(e.target.value)}
                                             inputMode="numeric"
+                                            placeholder="Contoh: 005"
                                             className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
                                         />
                                     </label>

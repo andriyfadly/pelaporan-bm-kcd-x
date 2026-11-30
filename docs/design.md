@@ -118,6 +118,43 @@ Header kartu dan tombol utama memakai warna primer biru solid (`bg-blue-600`, ho
 - **Kotak info/panduan**: border penuh (`border border-{hue}-200`) + tint latar;
   jangan `border-l-4` dekoratif (lihat §1 butir 7).
 
+#### Placeholder input
+
+Setiap `<input>` dan `<textarea>` **non-date wajib punya `placeholder`**, walau
+sudah punya `<label>`: label menyebut *apa* yang diisi, placeholder menunjukkan
+*format atau batas* nilainya. Kontrak ini dijaga
+`tests/Feature/PencatatanBmUiKontrakTest.php`
+(`test_semua_input_non_tanggal_punya_placeholder`), yang memindai source seluruh
+halaman `resources/js/Pages/PencatatanBm/` dan mengumpulkan pelanggaran sebagai
+`berkas:baris`.
+
+| Isi placeholder | Contoh | Pakai untuk |
+|---|---|---|
+| Contoh nilai | `Contoh: Lenovo ThinkPad`, `Contoh: 9000000` | teks/nominal yang bentuknya tidak jelas dari label |
+| Batas nilai | `1–500`, `1–12` | input `number` dengan `min`/`max` |
+| Pilihan yang lazim | `BOS / APBN / Hibah`, `Unit` | input teks bebas yang domainnya sempit |
+| Petunjuk singkat | `Jumlah unit`, `Catatan (opsional)` | kolom tabel/kartu yang sempit, label sudah di header |
+| `Otomatis` | input `readOnly` | nilai dari server (nomor register, nomor surat, kode BAST) |
+
+Gaya teks: huruf kecil, singkat, tanpa titik akhir. Jangan mengulang label
+(`placeholder="Keterangan"` pada field berlabel Keterangan tidak menambah
+informasi) dan jangan memakai placeholder sebagai nilai default — nilai awal
+tetap dari state, placeholder hilang begitu pengguna mengetik.
+
+Yang **tidak** diberi placeholder, karena browser mengabaikan atributnya:
+
+- `<select>` — tidak ada placeholder di HTML; menambah `<option value="">` palsu
+  mengubah nilai yang dikirim ke server.
+- `<input type="date">` (dan tipe picker lain) — Chromium/Safari/Firefox tidak
+  merender placeholder di dalam kontrol tanggal.
+- `type="checkbox"`, `type="radio"` — teksnya sudah ada di `<label>` pembungkus
+  atau `aria-label`.
+- `type="file"` — yang tampil nama berkas, bukan placeholder; beri `aria-label`
+  dan utilitas `file:*` (§8).
+- `type="hidden"` — tidak terlihat pengguna.
+
+Tidak ada kelas warna placeholder khusus di repo; jangan menambahkannya.
+
 ## 5a. Favicon, Ikon Aplikasi & Web Manifest
 
 Aset brand diturunkan dari satu master: `public/images/logolog.jpeg` (1600×1600,
@@ -236,6 +273,10 @@ magick "$SRC" -define icon:auto-resize=16,32,48,64 public/favicon.ico
   `alert()` setelah klik; validasi backend tetap wajib.
 - Placeholder/glyph redup minimal `text-slate-400` (slate-300 di atas putih
   hanya 2:1, gagal AA).
+- **Placeholder input**: wajib pada setiap `<input>`/`<textarea>` non-date
+  (§5, "Placeholder input") — petunjuk format/batas nilai, bukan pengganti
+  `<label>` dan bukan nilai default. `select`, `date`, `checkbox`, `radio`,
+  `file`, dan `hidden` dikecualikan karena browser tidak merendernya.
 
 ### Responsif
 

@@ -349,6 +349,7 @@ export default function Show({ unit, rentangRegister, unitRentang = [], mutasi, 
                                         value={form.data.keterangan}
                                         onChange={(e) => form.setData('keterangan', e.target.value)}
                                         rows={2}
+                                        placeholder="Catatan tambahan"
                                         className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
                                     />
                                 </label>
@@ -514,6 +515,7 @@ export default function Show({ unit, rentangRegister, unitRentang = [], mutasi, 
                                                     type="text"
                                                     value={item.keterangan}
                                                     onChange={(e) => ubahItem(item.id, 'keterangan', e.target.value)}
+                                                    placeholder="Catatan tambahan"
                                                     className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
                                                 />
                                             </label>

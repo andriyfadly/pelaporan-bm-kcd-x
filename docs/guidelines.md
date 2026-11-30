@@ -78,6 +78,7 @@ Standar ini hasil audit UI seluruh halaman (Dashboard, Acuan, Rekapan, Cetak, Ko
 6. **Tabel responsif**: tabel **5 kolom atau lebih** tidak boleh hanya `overflow-x-auto` (kolom aksi di ujung kanan tak terlihat). Wajib dua tampilan: daftar kartu `<ul className="md:hidden">` + tabel `<div className="hidden md:block overflow-x-auto">`. Kontrak ini dijaga `tests/Feature/BhpUiKontrakTest.php`; menambah halaman riwayat baru berarti menambah entri di data provider test itu.
 7. **Target sentuh**: submit utama `min-h-11` (44px), tombol aksi/navigasi `min-h-10` (40px), aksi di dalam baris tabel `min-h-9` (36px). Tidak ada tombol < 24px.
 8. **Tabel kosong**: render `<EmptyState>` (boleh dengan `action`), bukan baris `<td>Belum ada data</td>` di dalam tabel.
+9. **Placeholder input**: setiap `<input>`/`<textarea>` non-date wajib punya `placeholder` berisi petunjuk format/batas nilai (mis. `Contoh: Lenovo ThinkPad`, `1–500`, `BOS / APBN / Hibah`), dan `Otomatis` untuk input `readOnly` bernilai dari server. Label tetap wajib; placeholder bukan pengganti label dan bukan nilai default. Dikecualikan: `select`, `date`, `checkbox`, `radio`, `file`, `hidden` — browser tidak merendernya. Detail: `docs/design.md` §5. Penjaga regresi: `tests/Feature/PencatatanBmUiKontrakTest.php`.
 
 ---
 

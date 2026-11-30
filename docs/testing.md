@@ -157,6 +157,7 @@ mem-parse Clover XML dan keluar `exit 1` bila ada satu file di bawah ambang.
 | `Inventaris*Test` (15 file) | Alur inventaris: sinkronisasi, penyaluran/mutasi/pengembalian, pendaftaran manual & impor, dokumen/QR/label/BA, ekspor, koreksi, registrasi bersamaan, tenant isolation, permission |
 | `InventarisPendaftaranTest` | Tambah barang manual (volume → N unit), impor CSV all-or-nothing, template, register per tahun, isolasi sekolah, permission |
 | `PencatatanBmHttpFlowTest` | Alur HTTP Pencatatan BM: halaman inventaris, tambah/ubah unit, validasi ruang & kondisi, penyaluran |
+| `PencatatanBmUiKontrakTest` | Kontrak source halaman Pencatatan BM: tabel lebar punya daftar kartu mobile, paginator terender, permission prop dipakai, tanpa `confirm()`/overlay modal ad-hoc, dan setiap `<input>`/`<textarea>` non-`date`/`checkbox`/`radio`/`file`/`hidden` punya `placeholder` (pelanggaran dilaporkan sebagai `berkas:baris`) |
 | `MasterDataUiIntegrationTest` | Kontrak props controller ↔ halaman Inertia (controller berhenti mengirim prop yang dibaca TSX = halaman blank tanpa error PHP) |
 | `NonaktifUserTest` | User dinonaktifkan tidak dapat login / memakai sesi lama |
 | `CaseInsensitiveSearchTest` | Kompilasi `ILIKE` di PostgreSQL (SQLite test tidak peka huruf besar/kecil) dan larangan `LIKE` mentah di controller |
@@ -169,7 +170,8 @@ mem-parse Clover XML dan keluar `exit 1` bila ada satu file di bawah ambang.
 
 - Tanpa test browser/JS otomatis (Vite/Inertia diuji via HTTP + `tsc`). Kontrak
   yang hanya terlihat di layar—daftar kartu mobile, paginator terender, prefix
-  URL mutasi—dijaga `BhpUiKontrakTest` dengan memindai source, bukan merender
+  URL mutasi, kelengkapan `placeholder` input—dijaga `BhpUiKontrakTest` dan
+  `PencatatanBmUiKontrakTest` dengan memindai source, bukan merender
   browser. Verifikasi visual tetap manual dan wajib untuk perubahan UI: cek
   viewport 320 / 375 / 768 / 1280 (tidak ada horizontal scroll, tidak ada
   target sentuh < 24px, daftar kartu muncul di bawah `md`).

@@ -88,6 +88,7 @@ export default function Index({ logs, perluReview, sekolahList, filter, canSinkr
                             max={12}
                             value={form.data.bulan}
                             onChange={(e) => form.setData('bulan', e.target.value)}
+                            placeholder="1–12"
                             className="mt-1 block w-24 rounded-xl border border-slate-200 px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
                         />
                     </label>
@@ -98,6 +99,7 @@ export default function Index({ logs, perluReview, sekolahList, filter, canSinkr
                             min={2026}
                             value={form.data.tahun}
                             onChange={(e) => form.setData('tahun', e.target.value)}
+                            placeholder="Contoh: 2026"
                             className="mt-1 block w-28 rounded-xl border border-slate-200 px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
                         />
                     </label>

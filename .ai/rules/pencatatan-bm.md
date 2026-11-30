@@ -21,6 +21,7 @@ paths:
 ## Format Tanggal & Input UI
 - Jangan tampilkan string ISO mentah (`2026-11-30T00:00:00.000000Z`) di UI. Gunakan helper di `resources/js/Utils/format.ts` (berbasis tanggal kalender UTC agar tidak bergeser zona waktu): `formatTanggalIndonesia()` (`30 November 2026`), `formatTanggalLengkap()` (`Senin, 30 November 2026`), atau `formatTanggalTabel()` (`30-11-2026`).
 - Input berkas (`<input type="file">`) WAJIB diberi border, background, dan utilitas `file:*` agar tidak tampil polos tanpa tombol pada Tailwind v4 preflight.
+- Setiap `<input>`/`<textarea>` non-date di halaman Pencatatan BM WAJIB punya `placeholder` berisi petunjuk format/batas nilai (`Contoh: Lenovo ThinkPad`, `1–500`, `BOS / APBN / Hibah`); input `readOnly` bernilai dari server memakai `Otomatis`. `<label>` tetap wajib dan tidak digantikan placeholder. Dikecualikan: `select`, `date`, `checkbox`, `radio`, `file`, `hidden`. Dijaga `tests/Feature/PencatatanBmUiKontrakTest::test_semua_input_non_tanggal_punya_placeholder`.
 
 ## Unduhan PDF & Link Non-Inertia
 - Menu sidebar **Buku Inventaris** mengarah ke halaman filter `/pencatatan-bm/buku-inventaris` (paritas `cetak_buku_inventaris.php`: Tanggal Laporan, Tahun Perolehan distinct DESC, Semester, preview Kepala Sekolah), bukan langsung mengunduh PDF.

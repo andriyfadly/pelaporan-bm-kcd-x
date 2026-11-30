@@ -416,6 +416,7 @@ export default function Index({ baris, ruangList, pegawaiList, bulanList, tahunL
                                                         disabled={b.sisa === 0}
                                                         onChange={(e) => setVol((lama) => ({ ...lama, [b.id]: Number(e.target.value) }))}
                                                         aria-label={`Jumlah disalurkan baris ${index + 1}`}
+                                                        placeholder="Jumlah unit"
                                                         className="mt-1 min-h-10 w-full rounded-lg border border-slate-300 px-2 py-1 text-xs"
                                                     />
                                                 </label>
@@ -426,6 +427,7 @@ export default function Index({ baris, ruangList, pegawaiList, bulanList, tahunL
                                                         disabled={b.sudah_disalurkan}
                                                         onChange={(e) => setBaris(b, { keterangan: e.target.value })}
                                                         aria-label={`Keterangan baris ${index + 1}`}
+                                                        placeholder="Catatan (opsional)"
                                                         className="mt-1 min-h-10 w-full rounded-lg border border-slate-300 px-2 py-1 text-xs"
                                                     />
                                                 </label>
@@ -541,6 +543,7 @@ export default function Index({ baris, ruangList, pegawaiList, bulanList, tahunL
                                                     disabled={b.sisa === 0}
                                                     onChange={(e) => setVol((lama) => ({ ...lama, [b.id]: Number(e.target.value) }))}
                                                     aria-label={`Jumlah disalurkan baris ${index + 1}`}
+                                                    placeholder="Jumlah unit"
                                                     className="min-h-9 w-16 rounded-lg border border-slate-300 px-2 py-1 text-xs"
                                                 />
                                                 <span className="mt-0.5 block text-xs text-slate-500">
@@ -554,6 +557,7 @@ export default function Index({ baris, ruangList, pegawaiList, bulanList, tahunL
                                                     disabled={b.sudah_disalurkan}
                                                     onChange={(e) => setBaris(b, { keterangan: e.target.value })}
                                                     aria-label={`Keterangan baris ${index + 1}`}
+                                                    placeholder="Catatan (opsional)"
                                                     className="min-h-9 w-32 rounded-lg border border-slate-300 px-2 py-1 text-xs"
                                                 />
                                             </td>
@@ -725,6 +729,7 @@ export default function Index({ baris, ruangList, pegawaiList, bulanList, tahunL
                                     type="number"
                                     value={rekap.tahun}
                                     onChange={(e) => setRekap((r) => ({ ...r, tahun: e.target.value }))}
+                                    placeholder="Contoh: 2026"
                                     className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
                                 />
                             </label>
@@ -755,6 +760,7 @@ export default function Index({ baris, ruangList, pegawaiList, bulanList, tahunL
                                     type="number"
                                     value={rekap.tahun_dari}
                                     onChange={(e) => setRekap((r) => ({ ...r, tahun_dari: e.target.value }))}
+                                    placeholder="Contoh: 2024"
                                     className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
                                 />
                             </label>
@@ -764,6 +770,7 @@ export default function Index({ baris, ruangList, pegawaiList, bulanList, tahunL
                                     type="number"
                                     value={rekap.tahun_sampai}
                                     onChange={(e) => setRekap((r) => ({ ...r, tahun_sampai: e.target.value }))}
+                                    placeholder="Contoh: 2026"
                                     className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
                                 />
                             </label>
@@ -871,6 +878,7 @@ export default function Index({ baris, ruangList, pegawaiList, bulanList, tahunL
                             <input
                                 readOnly
                                 value={nomorBastBerikutnya ?? '.......'}
+                                placeholder="Otomatis"
                                 className="mt-1 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 font-mono text-sm text-slate-500"
                             />
                         </label>

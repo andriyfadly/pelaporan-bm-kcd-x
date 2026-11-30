@@ -260,6 +260,7 @@ export default function Index({ daftar, kodeBast, total, search, canCetak }: Pro
                         <input
                             readOnly
                             value={kodeBast}
+                            placeholder="Otomatis"
                             className="mt-1 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 font-mono text-sm text-slate-500"
                         />
                     </label>

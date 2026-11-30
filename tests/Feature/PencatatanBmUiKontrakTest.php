@@ -120,6 +120,73 @@ class PencatatanBmUiKontrakTest extends TestCase
         }
     }
 
+    public function test_semua_input_non_tanggal_punya_placeholder(): void
+    {
+        // Tipe kontrol yang memang tidak menerima placeholder: browser mengabaikan
+        // atribut ini pada date picker, file, dan kontrol pilihan.
+        $dikecualikan = ['hidden', 'date', 'checkbox', 'radio', 'file'];
+        $pelanggaran = [];
+
+        foreach ($this->berkasTsx() as $path => $isi) {
+            foreach ($this->tagKontrol($isi) as $offset => $tag) {
+                if (preg_match('/\btype="('.implode('|', $dikecualikan).')"/', $tag)) {
+                    continue;
+                }
+
+                if (! str_contains($tag, 'placeholder')) {
+                    $baris = substr_count(substr($isi, 0, $offset), "\n") + 1;
+                    $pelanggaran[] = basename($path).':'.$baris;
+                }
+            }
+        }
+
+        $this->assertSame(
+            [],
+            $pelanggaran,
+            'Kontrol berikut belum punya placeholder: '.implode(', ', $pelanggaran),
+        );
+    }
+
+    /**
+     * Kumpulkan tag `<input>`/`<textarea>` pembuka utuh beserta offset-nya.
+     *
+     * Tag tidak bisa diambil dengan regex `[^>]*`: nilai atribut JSX seperti
+     * `onChange={(e) => ...}` memuat `>` lebih dulu, sehingga regex akan
+     * memotong tag di tengah dan placeholder yang ditambahkan sesudahnya
+     * tidak terlihat.
+     *
+     * @return array<int, string>
+     */
+    private function tagKontrol(string $isi): array
+    {
+        $hasil = [];
+        $panjang = strlen($isi);
+
+        if (! preg_match_all('/<(?:input|textarea)\b/i', $isi, $cocok, PREG_OFFSET_CAPTURE)) {
+            return $hasil;
+        }
+
+        foreach ($cocok[0] as [, $awal]) {
+            $kurung = 0;
+
+            for ($i = $awal; $i < $panjang; $i++) {
+                $karakter = $isi[$i];
+
+                if ($karakter === '{') {
+                    $kurung++;
+                } elseif ($karakter === '}') {
+                    $kurung--;
+                } elseif ($karakter === '>' && $kurung === 0) {
+                    $hasil[$awal] = substr($isi, $awal, $i - $awal + 1);
+
+                    break;
+                }
+            }
+        }
+
+        return $hasil;
+    }
+
     /**
      * @return array<string, string>
      */
