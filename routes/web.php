@@ -327,6 +327,8 @@ Route::middleware(['auth'])->group(function () {
             Route::get('/inventaris', [PencatatanInventarisController::class, 'index'])->name('inventaris.index');
             Route::get('/inventaris/register-berikutnya', [PencatatanInventarisController::class, 'nextRegister'])
                 ->middleware('permission:kelola-inventaris-bm')->name('inventaris.register-berikutnya');
+            Route::get('/inventaris/cari-kode-barang', [PencatatanInventarisController::class, 'cariKodeBarang'])
+                ->middleware(['permission:kelola-inventaris-bm', 'throttle:120,1'])->name('inventaris.cari-kode-barang');
             Route::get('/inventaris/{unit}', [PencatatanInventarisController::class, 'show'])->name('inventaris.show');
             Route::get('/inventaris/{unit}/kartu', [PencatatanInventarisController::class, 'kartu'])->name('inventaris.kartu');
             Route::put('/inventaris/kondisi-massal', [PencatatanInventarisController::class, 'updateKondisiMassal'])

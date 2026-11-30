@@ -1,5 +1,5 @@
 import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import AppLayout from '@/Layouts/AppLayout';
 import Pagination from '@/Components/Pagination';
 import SearchInput from '@/Components/SearchInput';
@@ -61,6 +61,147 @@ const BADGE_KONDISI: Record<string, string> = {
     RB: 'bg-rose-50 text-rose-700 border-rose-100',
     H: 'bg-slate-100 text-slate-600 border-slate-200',
 };
+
+interface KodeBarangSaran {
+    kode_barang: string;
+    uraian: string;
+    satuan: string | null;
+}
+
+interface KodeBarangAutocompleteProps {
+    id: string;
+    label: string;
+    value: string;
+    placeholder?: string;
+    error?: string;
+    onChange: (value: string) => void;
+    onSelect: (item: KodeBarangSaran) => void;
+}
+
+function KodeBarangAutocomplete({
+    id,
+    label,
+    value,
+    placeholder,
+    error,
+    onChange,
+    onSelect,
+}: KodeBarangAutocompleteProps) {
+    const [saran, setSaran] = useState<KodeBarangSaran[]>([]);
+    const [terbuka, setTerbuka] = useState(false);
+    const [memuat, setMemuat] = useState(false);
+    const timerRef = useRef<number | null>(null);
+    const abortRef = useRef<AbortController | null>(null);
+
+    useEffect(() => {
+        return () => {
+            if (timerRef.current !== null) {
+                window.clearTimeout(timerRef.current);
+            }
+            abortRef.current?.abort();
+        };
+    }, []);
+
+    const cari = (keyword: string) => {
+        if (timerRef.current !== null) {
+            window.clearTimeout(timerRef.current);
+        }
+        abortRef.current?.abort();
+
+        const bersih = keyword.trim();
+        if (bersih === '') {
+            setSaran([]);
+            setTerbuka(false);
+            setMemuat(false);
+            return;
+        }
+
+        setMemuat(true);
+        setTerbuka(true);
+
+        timerRef.current = window.setTimeout(() => {
+            const controller = new AbortController();
+            abortRef.current = controller;
+
+            fetch(`/pencatatan-bm/inventaris/cari-kode-barang?q=${encodeURIComponent(bersih)}`, {
+                headers: { Accept: 'application/json' },
+                signal: controller.signal,
+            })
+                .then((r) => (r.ok ? r.json() : Promise.reject(new Error('gagal'))))
+                .then((data: KodeBarangSaran[]) => {
+                    setSaran(data);
+                    setMemuat(false);
+                })
+                .catch((err: unknown) => {
+                    if (err instanceof DOMException && err.name === 'AbortError') {
+                        return;
+                    }
+                    setSaran([]);
+                    setMemuat(false);
+                });
+        }, 200);
+    };
+
+    return (
+        <div className="relative">
+            <label htmlFor={id} className="block text-xs font-semibold text-slate-600">
+                {label}
+                <input
+                    id={id}
+                    type="text"
+                    autoComplete="off"
+                    value={value}
+                    onChange={(e) => {
+                        onChange(e.target.value);
+                        cari(e.target.value);
+                    }}
+                    onFocus={() => {
+                        if (saran.length > 0) {
+                            setTerbuka(true);
+                        }
+                    }}
+                    onBlur={() => setTerbuka(false)}
+                    onKeyDown={(e) => {
+                        if (e.key === 'Escape' && terbuka) {
+                            e.stopPropagation();
+                            setTerbuka(false);
+                        }
+                    }}
+                    placeholder={placeholder}
+                    className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm font-normal text-slate-800"
+                />
+                {error && <p className="mt-1 text-xs text-rose-600">{error}</p>}
+            </label>
+
+            {terbuka && (
+                <div className="absolute left-0 right-0 z-30 mt-1 max-h-60 overflow-y-auto rounded-xl border border-slate-200 bg-white py-1 shadow-lg">
+                    {memuat ? (
+                        <div className="px-3 py-2 text-xs text-slate-500">Mencari referensi kode barang...</div>
+                    ) : saran.length === 0 ? (
+                        <div className="px-3 py-2 text-xs text-slate-500">Tidak ada kode barang yang cocok.</div>
+                    ) : (
+                        saran.map((item) => (
+                            <button
+                                key={item.kode_barang}
+                                type="button"
+                                onMouseDown={(e) => e.preventDefault()}
+                                onClick={() => {
+                                    onSelect(item);
+                                    setTerbuka(false);
+                                }}
+                                className="block w-full px-3 py-2 text-left text-xs hover:bg-blue-50 transition"
+                            >
+                                <span className="font-mono font-bold text-slate-800">{item.kode_barang}</span>
+                                <span className="text-slate-500"> — </span>
+                                <span className="text-slate-700">{item.uraian}</span>
+                            </button>
+                        ))
+                    )}
+                </div>
+            )}
+        </div>
+    );
+}
 
 const KOSONG = {
     kode_barang: '',
@@ -815,21 +956,26 @@ export default function Index({ units, filter, tahunList, asalList, kondisiList,
                             />
                         </label>
 
-                        <label htmlFor="input-kode-barang" className="block text-xs font-semibold text-slate-600">
-                            Kode Barang / Cari Nama Barang *
-                            <input
-                                id="input-kode-barang"
-                                type="text"
-                                value={form.data.kode_barang}
-                                onChange={(e) => {
-                                    form.setData('kode_barang', e.target.value);
-                                    pratinjauRegister(e.target.value, form.data.tanggal_perolehan);
-                                }}
-                                placeholder="Contoh: 1.02.01 atau ketik nama barang Laptop..."
-                                className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
-                            />
-                            {form.errors.kode_barang && <p className="mt-1 text-xs text-rose-600">{form.errors.kode_barang}</p>}
-                        </label>
+                        <KodeBarangAutocomplete
+                            id="input-kode-barang"
+                            label="Kode Barang / Cari Nama Barang *"
+                            value={form.data.kode_barang}
+                            placeholder="Contoh: 1.02.01 atau ketik nama barang Laptop..."
+                            error={form.errors.kode_barang}
+                            onChange={(val) => {
+                                form.setData('kode_barang', val);
+                                pratinjauRegister(val, form.data.tanggal_perolehan);
+                            }}
+                            onSelect={(item) => {
+                                form.setData((prev) => ({
+                                    ...prev,
+                                    kode_barang: item.kode_barang,
+                                    nama_barang: item.uraian,
+                                    satuan: prev.satuan.trim() === '' && item.satuan ? item.satuan : prev.satuan,
+                                }));
+                                pratinjauRegister(item.kode_barang, form.data.tanggal_perolehan);
+                            }}
+                        />
 
                         <label htmlFor="input-nama-barang" className="block text-xs font-semibold text-slate-600">
                             Nama Jenis Barang (Otomatis dari Kode Barang)
@@ -1054,17 +1200,22 @@ export default function Index({ units, filter, tahunList, asalList, kondisiList,
                     </label>
 
                     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                        <label htmlFor="edit-kode-barang" className="block text-xs font-semibold text-slate-600">
-                            Kode Barang *
-                            <input
-                                id="edit-kode-barang"
-                                type="text"
-                                value={edit.data.kode_barang}
-                                onChange={(e) => edit.setData('kode_barang', e.target.value)}
-                                className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
-                            />
-                            {edit.errors.kode_barang && <p className="mt-1 text-xs text-rose-600">{edit.errors.kode_barang}</p>}
-                        </label>
+                        <KodeBarangAutocomplete
+                            id="edit-kode-barang"
+                            label="Kode Barang / Cari Nama Barang *"
+                            value={edit.data.kode_barang}
+                            placeholder="Contoh: 1.02.01 atau ketik nama barang..."
+                            error={edit.errors.kode_barang}
+                            onChange={(val) => edit.setData('kode_barang', val)}
+                            onSelect={(item) => {
+                                edit.setData((prev) => ({
+                                    ...prev,
+                                    kode_barang: item.kode_barang,
+                                    nama_barang: item.uraian,
+                                    satuan: prev.satuan.trim() === '' && item.satuan ? item.satuan : prev.satuan,
+                                }));
+                            }}
+                        />
                         <label htmlFor="edit-nama-barang" className="block text-xs font-semibold text-slate-600">
                             Nama Barang *
                             <input

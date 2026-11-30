@@ -438,4 +438,45 @@ class InventarisPendaftaranTest extends TestCase
             ->get(route('pencatatan-bm.inventaris.index'))
             ->assertForbidden();
     }
+
+    public function test_cari_kode_barang_mengembalikan_leaf_dan_mengecualikan_induk(): void
+    {
+        KodeBarang::create([
+            'kode_barang' => '1.3.2.10.01',
+            'uraian' => 'Komputer Unit Induk',
+            'satuan' => 'Unit',
+        ]);
+        KodeBarang::create([
+            'kode_barang' => '1.3.2.10..',
+            'uraian' => 'Induk Padding Titik',
+            'satuan' => 'Unit',
+        ]);
+        KodeBarang::create([
+            'kode_barang' => '1.3.2.10.01.02.003',
+            'uraian' => 'Notebook',
+            'satuan' => 'Unit',
+        ]);
+
+        // Query kosong mengembalikan array kosong
+        $this->actingAs($this->operator)
+            ->getJson(route('pencatatan-bm.inventaris.cari-kode-barang', ['q' => '   ']))
+            ->assertOk()
+            ->assertExactJson([]);
+
+        // Pencarian berdasarkan kode hanya mengembalikan leaf (bukan induk / padding titik)
+        $this->actingAs($this->operator)
+            ->getJson(route('pencatatan-bm.inventaris.cari-kode-barang', ['q' => '1.3.2.10']))
+            ->assertOk()
+            ->assertJsonFragment(['kode_barang' => '1.3.2.10.01.02.003', 'uraian' => 'Notebook', 'satuan' => 'Unit'])
+            ->assertJsonMissing(['kode_barang' => '1.3.2.10.01'])
+            ->assertJsonMissing(['kode_barang' => '1.3.2.10..']);
+
+        // Pencarian berdasarkan nama barang (case-insensitive)
+        $this->actingAs($this->operator)
+            ->getJson(route('pencatatan-bm.inventaris.cari-kode-barang', ['q' => 'notebook']))
+            ->assertOk()
+            ->assertJsonCount(1)
+            ->assertJsonPath('0.kode_barang', '1.3.2.10.01.02.003')
+            ->assertJsonPath('0.uraian', 'Notebook');
+    }
 }

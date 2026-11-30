@@ -9,6 +9,7 @@ use App\Http\Controllers\Concerns\TenantScope;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\PencatatanBm\UpdateInventarisRequest;
 use App\Http\Requests\PencatatanBm\UpdateKondisiRequest;
+use App\Models\Master\KodeBarang;
 use App\Models\Master\Pegawai;
 use App\Models\Master\Ruang;
 use App\Models\PencatatanBm\InventarisRegisterSequence;
@@ -485,6 +486,33 @@ class InventarisController extends Controller
         return response()->json([
             'register' => str_pad((string) $berikutnya, 3, '0', STR_PAD_LEFT),
         ]);
+    }
+
+    /** Pencarian referensi kode & uraian barang untuk autocomplete input/edit inventaris. */
+    public function cariKodeBarang(Request $request): JsonResponse
+    {
+        $term = trim((string) $request->input('q', ''));
+        if ($term === '') {
+            return response()->json([]);
+        }
+
+        $results = KodeBarang::query()
+            ->where(function (Builder $query) use ($term): void {
+                $this->whereAnyLike($query, ['kode_barang', 'uraian'], $term);
+            })
+            ->where('kode_barang', 'not like', '%..%')
+            ->where('kode_barang', 'not like', '%.')
+            ->whereNotExists(function ($sub): void {
+                $sub->selectRaw(1)
+                    ->from('master_data_kode_barang as k2')
+                    ->whereColumn('k2.kode_barang', 'like', DB::raw("master_data_kode_barang.kode_barang || '%'"))
+                    ->whereColumn('k2.kode_barang', '!=', 'master_data_kode_barang.kode_barang');
+            })
+            ->orderBy('kode_barang')
+            ->limit(100)
+            ->get(['kode_barang', 'uraian', 'satuan']);
+
+        return response()->json($results);
     }
 
     private function pastikanBisaDiubah(InventarisUnit $unit): void

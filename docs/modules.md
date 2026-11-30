@@ -175,8 +175,12 @@ Ada dua jalur masuk yang bermuara ke tabel `inventaris_unit`:
 
 1. **Sinkronisasi realisasi** — satu baris realisasi dengan volume N melahirkan N
    unit. Hanya periode yang sudah `disetujui` Admin KCD yang diproses.
-2. **Pendaftaran manual/impor** — operator mengisi barang langsung (atau impor
-   Excel/CSV). Kolom mengikuti `template_import_inventaris.xlsx` aplikasi acuan
+2. **Pendaftaran manual/impor** — operator mengisi barang langsung (dengan AJAX
+   autocomplete kode/nama barang via `/pencatatan-bm/inventaris/cari-kode-barang`
+   yang menyaring kode leaf dari `master_data_kode_barang` dan mengisi otomatis
+   `kode_barang`, `nama_barang`, `satuan`, serta pratinjau nomor register — juga
+   tersedia pada modal Edit) atau impor Excel/CSV. Kolom mengikuti
+   `template_import_inventaris.xlsx` aplikasi acuan
    (11 kolom, Sumber Perolehan lebih dulu): Sumber Perolehan, Kode Barang, Nama
    Barang, Merek/Type, Bahan, Tanggal, Bulan Perolehan, Tahun Perolehan, Satuan,
    Volume, Harga Satuan. Impor bersifat all-or-nothing.
