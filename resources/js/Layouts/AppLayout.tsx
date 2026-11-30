@@ -1,5 +1,5 @@
 import { Link, usePage, router } from '@inertiajs/react';
-import React, { useState, useEffect, ReactNode } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useRef, ReactNode } from 'react';
 import ConfirmDialog from '@/Components/ConfirmDialog';
 import {
     LayoutDashboard,
@@ -20,6 +20,64 @@ interface Props {
     children: ReactNode;
 }
 
+const SIDEBAR_STORAGE_KEY = 'sidebar:expanded';
+const SIDEBAR_SCROLL_KEY = 'sidebar:scrollTop';
+
+type SidebarSection =
+    | 'master'
+    | 'masterDataAset'
+    | 'pencatatan'
+    | 'laporan'
+    | 'bhp'
+    | 'bhpBos'
+    | 'bhpBopd';
+
+type SidebarExpandedState = Partial<Record<SidebarSection, boolean>>;
+
+function readSidebarExpanded(): SidebarExpandedState {
+    try {
+        const raw = window.localStorage.getItem(SIDEBAR_STORAGE_KEY);
+        if (!raw) return {};
+        const parsed: unknown = JSON.parse(raw);
+        return typeof parsed === 'object' && parsed !== null ? (parsed as SidebarExpandedState) : {};
+    } catch {
+        return {};
+    }
+}
+
+function writeSidebarExpanded(section: SidebarSection, open: boolean): void {
+    try {
+        const current = readSidebarExpanded();
+        window.localStorage.setItem(
+            SIDEBAR_STORAGE_KEY,
+            JSON.stringify({ ...current, [section]: open }),
+        );
+    } catch {
+        // Abaikan jika localStorage tidak tersedia.
+    }
+}
+
+function usePersistedSection(section: SidebarSection, isActive: boolean): [boolean, (open: boolean) => void] {
+    const [open, setOpenState] = useState<boolean>(() => {
+        const saved = readSidebarExpanded()[section];
+        return saved !== undefined ? saved || isActive : isActive;
+    });
+
+    const setOpen = (next: boolean) => {
+        setOpenState(next);
+        writeSidebarExpanded(section, next);
+    };
+
+    useEffect(() => {
+        if (isActive) {
+            setOpenState(true);
+            writeSidebarExpanded(section, true);
+        }
+    }, [isActive, section]);
+
+    return [open, setOpen];
+}
+
 interface BhpMenuProps {
     currentPath: string;
     collapsed: boolean;
@@ -30,12 +88,8 @@ interface BhpMenuProps {
 
 /** Menu navigasi domain Distribusi BHP, dengan dua grup terpisah per sumber dana. */
 function BhpHtmlMenu({ currentPath, collapsed, openBhp, setOpenBhp, permissions }: BhpMenuProps) {
-    const [openBhpBos, setOpenBhpBos] = useState(currentPath.startsWith('/distribusi-bhp/bos/'));
-    const [openBhpBopd, setOpenBhpBopd] = useState(currentPath.startsWith('/distribusi-bhp/bopd/'));
-
-    // Auto-buka section saat berada di halaman di bawahnya.
-    useEffect(() => { if (currentPath.startsWith('/distribusi-bhp/bos/')) setOpenBhpBos(true); }, [currentPath]);
-    useEffect(() => { if (currentPath.startsWith('/distribusi-bhp/bopd/')) setOpenBhpBopd(true); }, [currentPath]);
+    const [openBhpBos, setOpenBhpBos] = usePersistedSection('bhpBos', currentPath.startsWith('/distribusi-bhp/bos/'));
+    const [openBhpBopd, setOpenBhpBopd] = usePersistedSection('bhpBopd', currentPath.startsWith('/distribusi-bhp/bopd/'));
     const canMaster = permissions.includes('kelola-master-bhp');
     const canTerima = permissions.includes('kelola-penerimaan-bhp');
     const canPengajuan = permissions.includes('kelola-pengajuan-bhp');
@@ -292,8 +346,6 @@ export default function AppLayout({ title = 'Dashboard', children }: Props) {
     const canCetakInventaris = permissions.includes('cetak-inventaris-bm');
     const canMutasiInventaris = permissions.includes('mutasi-inventaris-bm');
     const canPengembalianInventaris = permissions.includes('proses-pengembalian-bm');
-    const [openBhp, setOpenBhp] = useState(true);
-
     const isMasterActive =
         currentPath.startsWith('/admin/kode-barang') ||
         currentPath.startsWith('/pelaporan-bm/acuan') ||
@@ -302,13 +354,59 @@ export default function AppLayout({ title = 'Dashboard', children }: Props) {
 
     const isMasterDataActive = currentPath.startsWith('/master-data');
     const isPencatatanActive = currentPath.startsWith('/pencatatan-bm');
-
     const isLaporanActive = currentPath.startsWith('/pelaporan-bm/cetak');
+    const isBhpActive = currentPath.startsWith('/distribusi-bhp');
 
-    const [openMaster, setOpenMaster] = useState(isMasterActive);
-    const [openMasterDataAset, setOpenMasterDataAset] = useState(isMasterDataActive);
-    const [openPencatatan, setOpenPencatatan] = useState(isPencatatanActive);
-    const [openLaporan, setOpenLaporan] = useState(isLaporanActive);
+    const [openBhp, setOpenBhp] = usePersistedSection('bhp', isBhpActive);
+    const [openMaster, setOpenMaster] = usePersistedSection('master', isMasterActive);
+    const [openMasterDataAset, setOpenMasterDataAset] = usePersistedSection('masterDataAset', isMasterDataActive);
+    const [openPencatatan, setOpenPencatatan] = usePersistedSection('pencatatan', isPencatatanActive);
+    const [openLaporan, setOpenLaporan] = usePersistedSection('laporan', isLaporanActive);
+
+    const sidebarNavRef = useRef<HTMLDivElement>(null);
+
+    useLayoutEffect(() => {
+        const nav = sidebarNavRef.current;
+        if (!nav) return;
+
+        try {
+            const saved = window.sessionStorage.getItem(SIDEBAR_SCROLL_KEY);
+            if (saved !== null) {
+                const top = Number(saved);
+                if (Number.isFinite(top)) {
+                    nav.scrollTop = top;
+                }
+            }
+        } catch {
+            // Abaikan jika sessionStorage tidak tersedia.
+        }
+
+        const links = Array.from(nav.querySelectorAll<HTMLAnchorElement>('a[href]'));
+        let activeLink: HTMLAnchorElement | null = null;
+        let bestLen = -1;
+
+        for (const link of links) {
+            const href = link.getAttribute('href') || '';
+            if (!href.startsWith('/')) continue;
+            const path = href.split('?')[0];
+            const matched =
+                currentPath === path ||
+                (path !== '/' && currentPath.startsWith(`${path}/`));
+            if (matched && path.length > bestLen) {
+                bestLen = path.length;
+                activeLink = link;
+            }
+        }
+
+        if (activeLink) {
+            const navRect = nav.getBoundingClientRect();
+            const linkRect = activeLink.getBoundingClientRect();
+            const outOfView = linkRect.top < navRect.top || linkRect.bottom > navRect.bottom;
+            if (outOfView) {
+                nav.scrollTop += linkRect.top - navRect.top - navRect.height / 2 + linkRect.height / 2;
+            }
+        }
+    }, [currentPath]);
 
     useEffect(() => {
         document.body.style.overflow = mobileOpen ? 'hidden' : '';
@@ -316,13 +414,6 @@ export default function AppLayout({ title = 'Dashboard', children }: Props) {
             document.body.style.overflow = '';
         };
     }, [mobileOpen]);
-
-    // Auto-open dropdowns when their child page is active
-    useEffect(() => { if (isMasterActive) setOpenMaster(true); }, [isMasterActive]);
-    useEffect(() => { if (isMasterDataActive) setOpenMasterDataAset(true); }, [isMasterDataActive]);
-    useEffect(() => { if (isPencatatanActive) setOpenPencatatan(true); }, [isPencatatanActive]);
-    useEffect(() => { if (isLaporanActive) setOpenLaporan(true); }, [isLaporanActive]);
-    useEffect(() => { if (currentPath.startsWith('/distribusi-bhp/')) setOpenBhp(true); }, [currentPath]);
 
     return (
         <div className="min-h-screen bg-[#f8fafc] text-slate-900 font-sans flex">
@@ -363,7 +454,17 @@ export default function AppLayout({ title = 'Dashboard', children }: Props) {
                     )}
                 </div>
 
-                <div className="p-3 flex-1 overflow-y-auto space-y-1">
+                <div
+                    ref={sidebarNavRef}
+                    onScroll={(e) => {
+                        try {
+                            window.sessionStorage.setItem(SIDEBAR_SCROLL_KEY, String(e.currentTarget.scrollTop));
+                        } catch {
+                            // Abaikan jika sessionStorage tidak tersedia.
+                        }
+                    }}
+                    className="p-3 flex-1 overflow-y-auto space-y-1"
+                >
                     {isAdmin ? (
                         <>
                             {!collapsed && (
@@ -576,15 +677,12 @@ export default function AppLayout({ title = 'Dashboard', children }: Props) {
                                                 Data Barang Inventaris
                                             </Link>
                                             {canCetakInventaris && (
-                                            <Link
+                                            <a
                                                 href="/pencatatan-bm/dokumen/buku-inventaris"
-                                                className={`block px-3 py-2 text-[13.5px] rounded-lg transition ${currentPath.startsWith('/pencatatan-bm/dokumen/buku-inventaris')
-                                                        ? 'text-[#2563eb] font-bold bg-blue-50/50'
-                                                        : 'text-slate-500 hover:text-[#2563eb] hover:bg-slate-50 font-medium'
-                                                    }`}
+                                                className="block px-3 py-2 text-[13.5px] rounded-lg transition text-slate-500 hover:text-[#2563eb] hover:bg-slate-50 font-medium"
                                             >
                                                 Buku Inventaris
-                                            </Link>
+                                            </a>
                                             )}
                                             <Link
                                                 href="/pencatatan-bm/penyaluran"
@@ -787,15 +885,12 @@ export default function AppLayout({ title = 'Dashboard', children }: Props) {
                                                 Data Barang Inventaris
                                             </Link>
                                             {canCetakInventaris && (
-                                            <Link
+                                            <a
                                                 href="/pencatatan-bm/dokumen/buku-inventaris"
-                                                className={`block px-3 py-2 text-[13.5px] rounded-lg transition ${currentPath.startsWith('/pencatatan-bm/dokumen/buku-inventaris')
-                                                        ? 'text-[#2563eb] font-bold bg-blue-50/50'
-                                                        : 'text-slate-500 hover:text-[#2563eb] hover:bg-slate-50 font-medium'
-                                                    }`}
+                                                className="block px-3 py-2 text-[13.5px] rounded-lg transition text-slate-500 hover:text-[#2563eb] hover:bg-slate-50 font-medium"
                                             >
                                                 Buku Inventaris
-                                            </Link>
+                                            </a>
                                             )}
                                             <Link
                                                 href="/pencatatan-bm/penyaluran"

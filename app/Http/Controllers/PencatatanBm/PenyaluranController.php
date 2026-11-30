@@ -13,7 +13,6 @@ use App\Models\Master\Ruang;
 use App\Models\PencatatanBm\InventarisUnit;
 use App\Services\PencatatanBm\MutasiInventarisService;
 use App\Services\PencatatanBm\NomorDokumenInventarisService;
-use App\Support\RentangRegister;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -255,8 +254,9 @@ class PenyaluranController extends Controller
     }
 
     /**
-     * Kelompokkan unit menjadi baris Buku Penyaluran: kunci atribut barang, lalu
-     * dipotong menjadi run nomor register berurutan.
+     * Susun baris Buku Penyaluran: satu unit = satu baris (mengikuti loop
+     * pemecahan register di `buku_salur.php` acuan), sambil mempertahankan
+     * `volume_pengadaan` milik batch pengadaannya.
      *
      * @param  Collection<int, InventarisUnit>  $units
      * @return array<int, array<string, mixed>>
@@ -277,35 +277,29 @@ class PenyaluranController extends Controller
         ])) as $kelompok) {
             $volumePengadaan = $kelompok->count();
 
-            foreach (RentangRegister::potongRun($kelompok->sortBy('nomor_register')->values()) as $run) {
-                $pertama = $run->first();
-                $semuaTersalur = $run->every(fn (InventarisUnit $unit): bool => $unit->ruang_id !== null || $unit->pegawai_id !== null);
-                $sisa = $run->filter(
-                    fn (InventarisUnit $unit): bool => $unit->ruang_id === null && $unit->pegawai_id === null,
-                )->values();
+            foreach ($kelompok->sortBy('nomor_register')->values() as $unit) {
+                $sudahTersalur = $unit->ruang_id !== null || $unit->pegawai_id !== null;
 
                 $baris[] = [
-                    // Identitas deterministik untuk React key & state draft; indeks
-                    // array bergeser saat filter/halaman berubah.
-                    'id' => implode('-', $run->pluck('id')->all()),
-                    'unit_ids' => $run->pluck('id')->all(),
-                    'kode_barang' => $pertama->kode_barang,
-                    'nama_barang' => $pertama->nama_barang,
-                    'merk_tipe' => $pertama->merk_tipe,
-                    'tanggal_perolehan' => $pertama->tanggal_perolehan?->format('d/m/Y'),
-                    'bulan_perolehan' => $pertama->bulan_perolehan,
-                    'tahun_perolehan' => $pertama->tahun_perolehan,
-                    'volume' => $run->count(),
+                    'id' => $unit->id,
+                    'unit_ids' => [$unit->id],
+                    'kode_barang' => $unit->kode_barang,
+                    'nama_barang' => $unit->nama_barang,
+                    'merk_tipe' => $unit->merk_tipe,
+                    'tanggal_perolehan' => $unit->tanggal_perolehan?->format('d/m/Y'),
+                    'bulan_perolehan' => $unit->bulan_perolehan,
+                    'tahun_perolehan' => $unit->tahun_perolehan,
+                    'volume' => 1,
                     'volume_pengadaan' => $volumePengadaan,
-                    'satuan' => $pertama->satuan,
-                    'harga_satuan' => (float) $pertama->harga_satuan,
-                    'nomor_register' => RentangRegister::dari($run->pluck('nomor_register')->all()),
-                    'ruang_id' => $pertama->ruang_id,
-                    'pegawai_id' => $pertama->pegawai_id,
-                    'keterangan' => $pertama->keterangan,
-                    'sudah_disalurkan' => $semuaTersalur,
-                    'sisa' => $sisa->count(),
-                    'sisa_unit_ids' => $sisa->pluck('id')->all(),
+                    'satuan' => $unit->satuan,
+                    'harga_satuan' => (float) $unit->harga_satuan,
+                    'nomor_register' => $unit->nomor_register,
+                    'ruang_id' => $unit->ruang_id,
+                    'pegawai_id' => $unit->pegawai_id,
+                    'keterangan' => $unit->keterangan,
+                    'sudah_disalurkan' => $sudahTersalur,
+                    'sisa' => $sudahTersalur ? 0 : 1,
+                    'sisa_unit_ids' => $sudahTersalur ? [] : [$unit->id],
                 ];
             }
         }

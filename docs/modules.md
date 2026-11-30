@@ -120,16 +120,19 @@ bukan inventaris aktif.
   Klik kartu kondisi membuka modal rincian (nama, merek, no reg, lokasi dan
   penerima terakhir) yang dimuat lazy lewat `/pencatatan-bm/kondisi/{kode}`.
 - **Data Barang Inventaris** (`/pencatatan-bm/inventaris`): konsol input barang —
-  input manual, impor Excel/CSV 11 kolom, unduh template, edit, hapus per unit,
-  hapus semua data, filter tahun/sumber perolehan, dan pencarian. Nomor register
-  pratinjau diambil dari `/pencatatan-bm/inventaris/register-berikutnya` tanpa
-  menaikkan sequence. Halaman detail unit menyediakan ubah kondisi, unggah foto,
-  label, QR, BAST, kartu barang, dan riwayat mutasi.
-- **Buku Penyaluran** (`/pencatatan-bm/penyaluran`): grid per **rentang register**
-  (satu baris = satu run nomor berurutan). Simpan massal menyalurkan seluruh unit
-  dalam baris; tersedia restart penyaluran dan edit penerima. Aksi per baris:
-  BAST, Pakta Integritas, Edit penerima, Restart. Tombol Rekap Penyaluran PDF
-  membuka `/pencatatan-bm/rekap-penyaluran`.
+  input manual, impor Excel/CSV 11 kolom, unduh template, edit, hapus, ubah
+  kondisi massal, hapus semua data, filter tahun/sumber perolehan, dan pencarian
+  ber-debounce. Unit dengan atribut batch sama dan nomor register berurutan
+  dikelompokkan menjadi **1 baris rentang** (mis. Vol `4`, No. Reg `001-004`).
+  Nomor register pratinjau diambil dari `/pencatatan-bm/inventaris/register-berikutnya`
+  tanpa menaikkan sequence. Halaman detail unit menyediakan ubah kondisi, unggah
+  foto, label, QR, BAST, kartu barang, dan riwayat mutasi.
+- **Buku Penyaluran** (`/pencatatan-bm/penyaluran`): grid **terpisah 1 baris = 1
+  unit** (mengikuti `buku_salur.php` acuan) sambil menampilkan `volume_pengadaan`
+  batch-nya, dengan judul kolom 2 tingkat yang di-freeze (`sticky top-0`). Simpan
+  massal menyalurkan baris yang diisi; tersedia restart penyaluran, edit
+  penerima, serta cetak BAST dan Pakta Integritas (unduh langsung tanpa popup
+  blocker). Tombol Rekap Penyaluran PDF membuka `/pencatatan-bm/rekap-penyaluran`.
 - **Mutasi** (`/pencatatan-bm/mutasi`): perpindahan **setelah** barang berada di
   lokasi. Tujuan wajib (minimal ruang atau pegawai); mengosongkan lokasi bukan
   mutasi, melainkan pengembalian. Setiap perubahan state meninggalkan satu baris
@@ -144,7 +147,9 @@ bukan inventaris aktif.
   dokumen, dan seluruh rekap bisa diekspor ke Excel.
 - **Kartu Inventaris Ruangan / Buku Inventaris / Labeling**: cetak langsung dari
   menu Penyaluran — KIR per ruang (13 kolom, opsi empat penanda tangan), Buku
-  Inventaris 18 kolom (tanpa filter tahun = semua tahun), dan label aset 2-up.
+  Inventaris 18 kolom (klik di sidebar langsung unduh PDF tanpa render Inertia;
+  tanpa filter tahun = semua tahun), dan label aset 2-up yang QR-nya mengarah ke
+  halaman Kartu Barang publik (`/kartu-barang/{unit}`, dapat dipindai tanpa login).
 - **Data Pengguna Barang** (`/pencatatan-bm/pengguna`): aset per pegawai pemegang
   beserta tanggal BAST terakhir, tombol cetak Sensus PDF, dan permohonan
   pengembalian per pegawai.

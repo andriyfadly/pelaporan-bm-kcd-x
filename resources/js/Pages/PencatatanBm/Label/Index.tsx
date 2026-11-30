@@ -107,6 +107,7 @@ export default function Index({ units, tahunList, filter, canCetak }: Props) {
                         <SearchInput
                             value={filter.search}
                             onChange={(value) => terapkan({ search: value })}
+                            debounceMs={350}
                             placeholder="Cari nama, merk, kode, atau no reg..."
                             ariaLabel="Cari barang untuk label"
                             className="w-full sm:w-72"

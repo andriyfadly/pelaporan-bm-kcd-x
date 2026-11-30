@@ -361,6 +361,7 @@ bukan 403, agar UUID sekolah lain tidak membocorkan keberadaan data.
 | GET | `/pencatatan-bm/inventaris-export` | `InventarisController::export` | `cetak-inventaris-bm` |
 | GET | `/pencatatan-bm/inventaris/{unit}` | `InventarisController::show` | `lihat-pencatatan-bm` |
 | GET | `/pencatatan-bm/inventaris/{unit}/kartu` | `InventarisController::kartu` | `lihat-pencatatan-bm` |
+| GET | `/kartu-barang/{unit}` | `InventarisController::kartuPublik` | Publik (`throttle:60,1`, tanpa login — tujuan scan QR label) |
 | PUT | `/pencatatan-bm/inventaris/{unit}/kondisi` | `InventarisController::updateKondisi` | `kelola-inventaris-bm` |
 | POST | `/pencatatan-bm/inventaris/{unit}/foto` | `UnitInventarisController::storeFoto` | `kelola-inventaris-bm` |
 | GET | `/pencatatan-bm/foto/{foto}` | `UnitInventarisController::foto` | `lihat-pencatatan-bm` |

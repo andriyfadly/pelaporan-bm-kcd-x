@@ -84,12 +84,19 @@ class InventarisLabelTest extends TestCase
         $this->assertStringContainsString('Laptop', $html);
     }
 
-    public function test_qr_unit_tidak_bertanda_tangan(): void
+    public function test_qr_unit_tidak_bertanda_tangan_dan_mengarah_ke_kartu_publik(): void
     {
         $url = app(QrLabelService::class)->unitUrl($this->unit);
 
-        $this->assertSame(route('pencatatan-bm.inventaris.show', ['unit' => $this->unit->id]), $url);
+        $this->assertSame(route('pencatatan-bm.kartu-publik', ['unit' => $this->unit->id]), $url);
         $this->assertStringNotContainsString('expires=', $url);
+
+        // Scan QR oleh tamu (belum login) langsung tampil Kartu Barang, tidak redirect ke login.
+        $this->get($url)
+            ->assertOk()
+            ->assertSee('SMA Label')
+            ->assertSee('1.3.2.10.01.02.002')
+            ->assertSee('001');
     }
 
     public function test_cetak_label_massal_menghasilkan_pdf(): void

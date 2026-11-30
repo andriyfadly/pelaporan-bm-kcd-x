@@ -7,5 +7,6 @@ Before planning or editing, find the row whose globs match the file's path and r
 | `**` (semua file) | .ai/rules/deployment.md |
 | phpunit.xml, tests/** | .ai/rules/general.md |
 | app/Http/Controllers/PelaporanBm/**, app/Http/Controllers/PelaporanBm/RekapanController.php | .ai/rules/pelaporan-bm.md |
+| app/Http/Controllers/PencatatanBm/**, app/Services/PencatatanBm/**, resources/js/Pages/PencatatanBm/**, resources/js/Layouts/AppLayout.tsx, resources/js/Components/SearchInput.tsx, resources/js/Utils/dokumen.ts | .ai/rules/pencatatan-bm.md |
 | tests/** | .ai/rules/tests.md |
 | app/Models/** | .ai/rules/models.md |

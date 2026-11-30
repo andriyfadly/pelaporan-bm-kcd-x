@@ -3,6 +3,7 @@ import { useState } from 'react';
 import AppLayout from '@/Layouts/AppLayout';
 import EmptyState from '@/Components/EmptyState';
 import Modal from '@/Components/Modal';
+import SearchInput from '@/Components/SearchInput';
 import { Ban, Download, Pencil } from 'lucide-react';
 
 interface BarisBa {
@@ -96,12 +97,13 @@ export default function Index({ daftar, kodeBast, total, search, canCetak }: Pro
                         <span className="rounded-full bg-blue-50 px-2.5 py-1 text-xs font-bold uppercase text-blue-700">
                             {total} Total BA
                         </span>
-                        <input
+                        <SearchInput
                             value={cari}
-                            onChange={(e) => cariServer(e.target.value)}
+                            onChange={cariServer}
+                            debounceMs={350}
                             placeholder="Cari nama penerima..."
-                            aria-label="Cari berita acara"
-                            className="ml-auto min-h-10 w-full rounded-xl border border-slate-300 px-3 text-sm sm:w-72"
+                            ariaLabel="Cari berita acara"
+                            className="ml-auto w-full sm:w-72"
                         />
                         {canCetak && (
                             <a

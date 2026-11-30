@@ -86,16 +86,18 @@ class InventarisPenyaluranMassalTest extends TestCase
         $this->assertSame(3, InventarisUnit::where('ruang_id', $this->ruang->id)->count());
     }
 
-    public function test_satu_baris_tampil_sebagai_rentang_register(): void
+    public function test_buku_penyaluran_memecah_setiap_unit_menjadi_satu_baris(): void
     {
         $this->actingAs($this->operator)
             ->get(route('pencatatan-bm.penyaluran.index'))
             ->assertOk()
             ->assertInertia(fn ($page) => $page
-                ->has('baris', 1)
-                ->where('baris.0.nomor_register', '001-003')
-                ->where('baris.0.volume', 3)
-                ->where('baris.0.sudah_disalurkan', false));
+                ->has('baris', 3)
+                ->where('baris.0.nomor_register', '001')
+                ->where('baris.0.volume', 1)
+                ->where('baris.0.sudah_disalurkan', false)
+                ->where('baris.1.nomor_register', '002')
+                ->where('baris.2.nomor_register', '003'));
     }
 
     public function test_baris_mengirim_volume_pengadaan_dan_nomor_bast(): void
@@ -105,13 +107,13 @@ class InventarisPenyaluranMassalTest extends TestCase
             ->assertOk()
             ->assertInertia(fn ($page) => $page
                 // Acuan: Vol pengadaan = total unit satu batch pembelian, berbeda
-                // dari Vol penyaluran yang mengikuti rentang register.
+                // dari Vol penyaluran per baris (1 unit per baris).
                 ->where('baris.0.volume_pengadaan', 3)
-                ->where('baris.0.volume', 3)
+                ->where('baris.0.volume', 1)
                 ->where('nomorBastBerikutnya', '001'));
     }
 
-    public function test_volume_pengadaan_tetap_saat_baris_dipecah_menjadi_dua_run(): void
+    public function test_volume_pengadaan_tetap_saat_register_tidak_berurutan(): void
     {
         InventarisUnit::query()->where('nomor_register', '003')->update(['nomor_register' => '010']);
 
@@ -119,21 +121,24 @@ class InventarisPenyaluranMassalTest extends TestCase
             ->get(route('pencatatan-bm.penyaluran.index'))
             ->assertOk()
             ->assertInertia(fn ($page) => $page
-                ->has('baris', 2)
-                ->where('baris.0.volume', 2)
+                ->has('baris', 3)
+                ->where('baris.0.volume', 1)
                 ->where('baris.0.volume_pengadaan', 3)
-                ->where('baris.1.volume', 1)
-                ->where('baris.1.volume_pengadaan', 3));
+                ->where('baris.2.nomor_register', '010')
+                ->where('baris.2.volume_pengadaan', 3));
     }
 
-    public function test_vol_menyalurkan_sebagian_unit_dalam_baris(): void
+    public function test_vol_menyalurkan_sebagian_unit_dan_langsung_bisa_cetak_bast_serta_fakta(): void
     {
+        $pegawai = Pegawai::firstOrFail();
+
         $this->actingAs($this->operator)
             ->post(route('pencatatan-bm.penyaluran.massal'), [
                 'baris' => [[
                     'unit_ids' => array_map(fn (InventarisUnit $unit): string => $unit->id, $this->units),
                     'vol' => 2,
                     'ruang_id' => $this->ruang->id,
+                    'pegawai_id' => $pegawai->id,
                     'tanggal' => '2026-03-11',
                 ]],
             ])
@@ -144,13 +149,32 @@ class InventarisPenyaluranMassalTest extends TestCase
         $this->assertSame(1, InventarisUnit::whereNull('ruang_id')->count());
         $this->assertSame(2, Mutasi::where('jenis', 'penyaluran')->count());
 
-        // Sisa baris dilaporkan supaya UI bisa menawarkan penyaluran lanjutan.
+        // Dua unit pertama sudah tersalur, unit ketiga masih tersisa.
         $this->actingAs($this->operator)
             ->get(route('pencatatan-bm.penyaluran.index'))
             ->assertOk()
             ->assertInertia(fn ($page) => $page
-                ->where('baris.0.sisa', 1)
-                ->where('baris.0.sudah_disalurkan', false));
+                ->where('baris.0.sisa', 0)
+                ->where('baris.0.sudah_disalurkan', true)
+                ->where('baris.1.sudah_disalurkan', true)
+                ->where('baris.2.sisa', 1)
+                ->where('baris.2.sudah_disalurkan', false));
+
+        // Cetak BAST lalu Fakta Integritas langsung berhasil setelah simpan.
+        $this->actingAs($this->operator)
+            ->post(route('pencatatan-bm.dokumen.bast-baris'), [
+                'unit_ids' => [$this->units[0]->id],
+                'tanggal' => '2026-03-11',
+            ])
+            ->assertRedirect()
+            ->assertSessionHas('dokumen_id');
+
+        $this->actingAs($this->operator)
+            ->post("/pencatatan-bm/dokumen/fakta-integritas/{$pegawai->id}", [
+                'tanggal' => '2026-03-11',
+            ])
+            ->assertRedirect()
+            ->assertSessionHas('dokumen_id');
     }
 
     public function test_vol_melebihi_sisa_ditolak(): void

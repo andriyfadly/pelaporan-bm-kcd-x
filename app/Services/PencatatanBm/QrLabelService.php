@@ -10,15 +10,15 @@ use BaconQrCode\Renderer\RendererStyle\RendererStyle;
 use BaconQrCode\Writer;
 
 /**
- * QR unit memuat URL kartu barang. Yang dipindai adalah kertas label yang bisa
- * bertahan bertahun-tahun, jadi URL tidak ditandatangani; otorisasi tenant tetap
- * dilakukan saat halamannya dibuka.
+ * QR unit memuat URL kartu barang publik. Yang dipindai adalah kertas label
+ * yang bisa bertahan bertahun-tahun, jadi URL tidak ditandatangani dan bisa
+ * dibuka langsung dari kamera ponsel tanpa harus login.
  */
 class QrLabelService
 {
     public function unitUrl(InventarisUnit $unit): string
     {
-        return route('pencatatan-bm.inventaris.show', ['unit' => $unit->id]);
+        return route('pencatatan-bm.kartu-publik', ['unit' => $unit->id]);
     }
 
     public function svg(InventarisUnit $unit): string

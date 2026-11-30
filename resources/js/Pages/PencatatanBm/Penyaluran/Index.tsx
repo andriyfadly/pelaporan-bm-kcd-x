@@ -4,6 +4,7 @@ import AppLayout from '@/Layouts/AppLayout';
 import Modal from '@/Components/Modal';
 import ConfirmDialog from '@/Components/ConfirmDialog';
 import EmptyState from '@/Components/EmptyState';
+import SearchInput from '@/Components/SearchInput';
 import { bukaPdfDokumen } from '@/Utils/dokumen';
 import { tanggalHariIni } from '@/Utils/format';
 import { Download, FileText, Pencil, RotateCcw, Save } from 'lucide-react';
@@ -74,6 +75,7 @@ export default function Index({ baris, ruangList, pegawaiList, bulanList, tahunL
     const [proses, setProses] = useState(false);
     const [peringatan, setPeringatan] = useState<string | null>(null);
     const [modal, setModal] = useState<{ jenis: 'bast' | 'fakta' | 'edit'; id: string } | null>(null);
+    const [galatModal, setGalatModal] = useState<string | null>(null);
     const [modalReset, setModalReset] = useState<Baris | null>(null);
     const [prosesModal, setProsesModal] = useState(false);
     const [editPenerima, setEditPenerima] = useState({ ruang_id: '', pegawai_id: '' });
@@ -112,7 +114,7 @@ export default function Index({ baris, ruangList, pegawaiList, bulanList, tahunL
     };
 
     const cari = (patch: Record<string, string>) => {
-        router.get('/pencatatan-bm/penyaluran', { ...filter, ...patch }, { preserveState: true, preserveScroll: true });
+        router.get('/pencatatan-bm/penyaluran', { ...filter, ...patch }, { preserveState: true, preserveScroll: true, replace: true });
     };
 
     const simpan = () => {
@@ -161,6 +163,7 @@ export default function Index({ baris, ruangList, pegawaiList, bulanList, tahunL
             setEditPenerima({ ruang_id: b.ruang_id ?? '', pegawai_id: b.pegawai_id ?? '' });
         }
 
+        setGalatModal(null);
         setModal({ jenis, id: b.id });
     };
 
@@ -229,13 +232,11 @@ export default function Index({ baris, ruangList, pegawaiList, bulanList, tahunL
             return;
         }
 
-        // Sisa unit diutamakan: setelah pengembalian sebagian, unit yang sudah
-        // kembali tidak boleh ikut tercetak di BAST baru.
-        const unitBast = b.sisa_unit_ids.length > 0 ? b.sisa_unit_ids : b.unit_ids;
-
+        setProsesModal(true);
+        setGalatModal(null);
         router.post(
             '/pencatatan-bm/dokumen/bast-baris',
-            { unit_ids: unitBast, tanggal },
+            { unit_ids: b.unit_ids, tanggal },
             {
                 preserveScroll: true,
                 onSuccess: (page) => {
@@ -243,9 +244,11 @@ export default function Index({ baris, ruangList, pegawaiList, bulanList, tahunL
                     setModal(null);
                 },
                 onError: (errors) => {
-                    setPeringatan(Object.values(errors)[0] ?? 'BAST gagal dibuat.');
-                    setModal(null);
+                    const pesan = Object.values(errors)[0] ?? 'BAST gagal dibuat.';
+                    setGalatModal(pesan);
+                    setPeringatan(pesan);
                 },
+                onFinish: () => setProsesModal(false),
             },
         );
     };
@@ -254,9 +257,14 @@ export default function Index({ baris, ruangList, pegawaiList, bulanList, tahunL
         const b = barisAktif(id);
         const pegawaiId = b?.pegawai_id;
         if (!pegawaiId) {
-            setPeringatan('Baris ini belum punya penerima, Pakta Integritas tidak bisa dibuat.');
+            const pesan = 'Baris ini belum punya penerima, Pakta Integritas tidak bisa dibuat.';
+            setGalatModal(pesan);
+            setPeringatan(pesan);
             return;
         }
+
+        setProsesModal(true);
+        setGalatModal(null);
         router.post(
             `/pencatatan-bm/dokumen/fakta-integritas/${pegawaiId}`,
             { tanggal },
@@ -267,9 +275,11 @@ export default function Index({ baris, ruangList, pegawaiList, bulanList, tahunL
                     setModal(null);
                 },
                 onError: (errors) => {
-                    setPeringatan(Object.values(errors)[0] ?? 'Fakta Integritas gagal dibuat.');
-                    setModal(null);
+                    const pesan = Object.values(errors)[0] ?? 'Fakta Integritas gagal dibuat.';
+                    setGalatModal(pesan);
+                    setPeringatan(pesan);
                 },
+                onFinish: () => setProsesModal(false),
             },
         );
     };
@@ -286,11 +296,13 @@ export default function Index({ baris, ruangList, pegawaiList, bulanList, tahunL
 
                 <section className="rounded-2xl border border-slate-200 bg-white p-4">
                     <div className="flex flex-wrap items-end gap-3">
-                        <input
+                        <SearchInput
                             value={filter.search}
-                            onChange={(e) => cari({ search: e.target.value })}
+                            onChange={(value) => cari({ search: value })}
+                            debounceMs={350}
                             placeholder="Cari nama barang, merk/tipe, atau kode barang..."
-                            className="w-72 rounded-xl border border-slate-300 px-3 py-2 text-sm"
+                            ariaLabel="Cari barang penyaluran"
+                            className="w-full sm:w-72"
                         />
                         <select
                             value={filter.bulan}
@@ -449,9 +461,9 @@ export default function Index({ baris, ruangList, pegawaiList, bulanList, tahunL
                             })}
                         </ul>
 
-                        <div className="hidden md:block overflow-x-auto">
+                        <div className="hidden md:block max-h-[70vh] overflow-auto">
                         <table className="w-full text-left text-xs">
-                            <thead className="bg-slate-50 text-xs uppercase text-slate-500">
+                            <thead className="sticky top-0 z-10 bg-slate-50 text-xs uppercase text-slate-500 shadow-[inset_0_-1px_0_0_#e2e8f0]">
                                 <tr>
                                     <th className="px-3 py-2">No</th>
                                     <th className="px-3 py-2">Nama Barang</th>
@@ -871,12 +883,17 @@ export default function Index({ baris, ruangList, pegawaiList, bulanList, tahunL
                                 className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
                             />
                         </label>
+                        {galatModal && (
+                            <p className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700">
+                                {galatModal}
+                            </p>
+                        )}
                         <div className="flex justify-end gap-2">
                             <button type="button" onClick={() => setModal(null)} className="rounded-xl border border-slate-300 px-4 py-2 text-sm font-semibold">
                                 Tutup
                             </button>
-                            <button type="button" onClick={() => cetakBast(modal.id)} className="rounded-xl bg-blue-600 px-4 py-2 text-sm font-bold text-white">
-                                Generate PDF
+                            <button type="button" disabled={prosesModal} onClick={() => cetakBast(modal.id)} className="rounded-xl bg-blue-600 px-4 py-2 text-sm font-bold text-white disabled:opacity-60">
+                                {prosesModal ? 'Membuat...' : 'Generate PDF'}
                             </button>
                         </div>
                     </div>
@@ -886,12 +903,17 @@ export default function Index({ baris, ruangList, pegawaiList, bulanList, tahunL
                     <div className="space-y-3 p-5">
                         <h2 className="text-lg font-bold text-slate-800">Generate FAKTA INTEGRITAS</h2>
                         <p className="text-sm text-slate-500">Tanggal otomatis mengikuti waktu generate.</p>
+                        {galatModal && (
+                            <p className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700">
+                                {galatModal}
+                            </p>
+                        )}
                         <div className="flex justify-end gap-2">
                             <button type="button" onClick={() => setModal(null)} className="rounded-xl border border-slate-300 px-4 py-2 text-sm font-semibold">
                                 Tutup
                             </button>
-                            <button type="button" onClick={() => cetakFakta(modal.id)} className="rounded-xl bg-blue-600 px-4 py-2 text-sm font-bold text-white">
-                                Generate PDF
+                            <button type="button" disabled={prosesModal} onClick={() => cetakFakta(modal.id)} className="rounded-xl bg-blue-600 px-4 py-2 text-sm font-bold text-white disabled:opacity-60">
+                                {prosesModal ? 'Membuat...' : 'Generate PDF'}
                             </button>
                         </div>
                     </div>

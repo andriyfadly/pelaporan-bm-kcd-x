@@ -15,16 +15,20 @@ use App\Models\PencatatanBm\InventarisRegisterSequence;
 use App\Models\PencatatanBm\InventarisUnit;
 use App\Models\PencatatanBm\Mutasi;
 use App\Services\PencatatanBm\MutasiInventarisService;
+use App\Support\RentangRegister;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
+use Illuminate\View\View;
 use Inertia\Inertia;
 use Inertia\Response;
 use Maatwebsite\Excel\Facades\Excel;
@@ -43,7 +47,7 @@ class InventarisController extends Controller
         $tahun = (string) $request->input('tahun', '');
         $asal = (string) $request->input('asal', '');
 
-        $units = InventarisUnit::query()
+        $semuaUnit = InventarisUnit::query()
             ->with(['ruang:id,nama_ruang', 'pegawai:id,nama_lengkap', 'fotoTerbaru:id,inventaris_unit_id'])
             ->when($sekolahId, fn (Builder $q) => $q->where('sekolah_id', $sekolahId))
             ->whereIn('status', $this->statusTampil())
@@ -58,8 +62,18 @@ class InventarisController extends Controller
             ->orderBy('bulan_perolehan')
             ->orderBy('tanggal_perolehan')
             ->orderBy('nomor_register')
-            ->paginate(25)
-            ->withQueryString();
+            ->get();
+
+        $kelompok = $this->susunKelompokRentang($semuaUnit);
+        $perHalaman = 25;
+        $halaman = max(1, $request->integer('page', 1));
+        $units = new LengthAwarePaginator(
+            $kelompok->forPage($halaman, $perHalaman)->values(),
+            $kelompok->count(),
+            $perHalaman,
+            $halaman,
+            ['path' => $request->url(), 'query' => $request->query()],
+        );
 
         return Inertia::render('PencatatanBm/Inventaris/Index', [
             'units' => $units,
@@ -123,6 +137,24 @@ class InventarisController extends Controller
         ])->setPaper('a4', 'portrait');
 
         return $pdf->download('Kartu-Barang-'.$unit->nomor_register.'.pdf');
+    }
+
+    /** Halaman kartu barang publik hasil pindai QR label (tanpa login). */
+    public function kartuPublik(InventarisUnit $unit): View
+    {
+        if (in_array($unit->status, [
+            InventarisUnit::STATUS_DIHAPUS_MANUAL,
+            InventarisUnit::STATUS_DIHAPUS_KOREKSI,
+        ], true)) {
+            abort(404);
+        }
+
+        $unit->load(['sekolah', 'katalog', 'ruang:id,nama_ruang']);
+
+        return view('pencatatan-bm.kartu-publik', [
+            'unit' => $unit,
+            'kondisiList' => InventarisUnit::KONDISI,
+        ]);
     }
 
     public function updateKondisi(UpdateKondisiRequest $request, InventarisUnit $unit): RedirectResponse
@@ -202,8 +234,8 @@ class InventarisController extends Controller
     }
 
     /**
-     * Edit data barang satu unit. Register dan volume tidak berubah: nomor yang
-     * sudah terbit tidak boleh bergeser karena koreksi data.
+     * Edit data barang satu unit atau satu rentang register. Register dan volume
+     * tidak berubah: nomor yang sudah terbit tidak boleh bergeser karena koreksi data.
      */
     public function update(UpdateInventarisRequest $request, InventarisUnit $unit): RedirectResponse
     {
@@ -214,7 +246,11 @@ class InventarisController extends Controller
         $tanggal = Carbon::parse($validated['tanggal_perolehan']);
 
         $kondisiBaru = $validated['kondisi'] ?? null;
-        unset($validated['kondisi'], $validated['foto']);
+        $targetIds = isset($validated['unit_ids']) && is_array($validated['unit_ids']) && $validated['unit_ids'] !== []
+            ? array_values(array_unique($validated['unit_ids']))
+            : [$unit->id];
+
+        unset($validated['kondisi'], $validated['foto'], $validated['unit_ids']);
 
         $atribut = $validated + [
             'tahun_perolehan' => $tanggal->year,
@@ -223,28 +259,37 @@ class InventarisController extends Controller
             'nilai_perolehan_unit' => (float) ($validated['nilai_perolehan_unit'] ?? $validated['harga_satuan'] ?? 0),
         ];
 
-        DB::transaction(function () use ($unit, $atribut, $kondisiBaru, $validated, $tanggal, $request): void {
-            $terkunci = InventarisUnit::query()
-                ->whereKey($unit->id)
+        DB::transaction(function () use ($unit, $targetIds, $atribut, $kondisiBaru, $validated, $tanggal, $request): void {
+            $terkunciList = InventarisUnit::query()
+                ->where('sekolah_id', $unit->sekolah_id)
+                ->whereIn('id', $targetIds)
                 ->lockForUpdate()
-                ->firstOrFail();
+                ->get();
 
-            $this->pastikanBisaDiubah($terkunci);
-            $this->pastikanRegisterTersedia(
-                $terkunci,
-                $validated['kode_barang'],
-                (int) $tanggal->year,
-            );
+            if ($terkunciList->count() !== count($targetIds)) {
+                abort(404);
+            }
 
-            $kondisiLama = $terkunci->kondisi;
-            $terkunci->update($atribut);
-
-            if ($kondisiBaru !== null && $kondisiBaru !== $kondisiLama) {
-                $this->mutasi->koreksi(
+            foreach ($terkunciList as $terkunci) {
+                $this->pastikanSekolahSendiri($request, $terkunci->sekolah_id);
+                Gate::authorize('update', $terkunci);
+                $this->pastikanBisaDiubah($terkunci);
+                $this->pastikanRegisterTersedia(
                     $terkunci,
-                    ['kondisi' => $kondisiBaru, 'tanggal' => now()->toDateString()],
-                    (string) $request->user()->id,
+                    $validated['kode_barang'],
+                    (int) $tanggal->year,
                 );
+
+                $kondisiLama = $terkunci->kondisi;
+                $terkunci->update($atribut);
+
+                if ($kondisiBaru !== null && $kondisiBaru !== $kondisiLama) {
+                    $this->mutasi->koreksi(
+                        $terkunci,
+                        ['kondisi' => $kondisiBaru, 'tanggal' => now()->toDateString()],
+                        (string) $request->user()->id,
+                    );
+                }
             }
         });
 
@@ -255,27 +300,51 @@ class InventarisController extends Controller
         return back()->with('success', 'Data barang berhasil diperbarui.');
     }
 
-    /** Hapus satu unit dari daftar: histori tetap, unit ditandai `dihapus_manual`. */
+    /** Hapus satu unit atau rentang unit dari daftar: histori tetap, unit ditandai `dihapus_manual`. */
     public function destroy(Request $request, InventarisUnit $unit): RedirectResponse
     {
         $this->pastikanSekolahSendiri($request, $unit->sekolah_id);
         Gate::authorize('update', $unit);
-        $this->pastikanBisaDiubah($unit);
 
-        DB::transaction(function () use ($unit, $request): void {
-            if ($unit->mutasi()->exists()) {
-                $this->mutasi->koreksi(
-                    $unit,
-                    ['keterangan' => 'Barang dihapus dari daftar inventaris', 'tanggal' => now()->toDateString()],
-                    (string) $request->user()->id,
-                );
+        $validated = $request->validate([
+            'unit_ids' => ['nullable', 'array', 'max:500'],
+            'unit_ids.*' => ['required', 'uuid'],
+        ]);
+
+        $targetIds = isset($validated['unit_ids']) && $validated['unit_ids'] !== []
+            ? array_values(array_unique($validated['unit_ids']))
+            : [$unit->id];
+
+        DB::transaction(function () use ($unit, $targetIds, $request): void {
+            $units = InventarisUnit::query()
+                ->where('sekolah_id', $unit->sekolah_id)
+                ->whereIn('id', $targetIds)
+                ->lockForUpdate()
+                ->get();
+
+            if ($units->count() !== count($targetIds)) {
+                abort(404);
             }
 
-            $unit->update([
-                'status' => InventarisUnit::STATUS_DIHAPUS_MANUAL,
-                'ruang_id' => null,
-                'pegawai_id' => null,
-            ]);
+            foreach ($units as $target) {
+                $this->pastikanSekolahSendiri($request, $target->sekolah_id);
+                Gate::authorize('update', $target);
+                $this->pastikanBisaDiubah($target);
+
+                if ($target->mutasi()->exists()) {
+                    $this->mutasi->koreksi(
+                        $target,
+                        ['keterangan' => 'Barang dihapus dari daftar inventaris', 'tanggal' => now()->toDateString()],
+                        (string) $request->user()->id,
+                    );
+                }
+
+                $target->update([
+                    'status' => InventarisUnit::STATUS_DIHAPUS_MANUAL,
+                    'ruang_id' => null,
+                    'pegawai_id' => null,
+                ]);
+            }
         });
 
         return back()->with('success', 'Data barang berhasil dihapus.');
@@ -373,6 +442,71 @@ class InventarisController extends Controller
                 'kode_barang' => "Nomor register {$unit->nomor_register} sudah dipakai untuk kode barang ini pada tahun {$tahunBaru}.",
             ]);
         }
+    }
+
+    /**
+     * Kelompokkan unit dengan atribut barang yang sama menjadi satu baris
+     * rentang nomor register berurutan (mengikuti `import_barang.php` acuan).
+     *
+     * @param  Collection<int, InventarisUnit>  $units
+     * @return Collection<int, array<string, mixed>>
+     */
+    private function susunKelompokRentang(Collection $units): Collection
+    {
+        $baris = [];
+
+        foreach ($units->groupBy(fn (InventarisUnit $unit): string => implode('|', [
+            $unit->sekolah_id,
+            $unit->kode_barang,
+            $unit->tahun_perolehan,
+            $unit->bulan_perolehan,
+            $unit->tanggal_perolehan?->format('Y-m-d'),
+            $unit->harga_satuan,
+            $unit->nama_barang,
+            $unit->merk_tipe,
+            $unit->bahan,
+            $unit->satuan,
+            $unit->asal_perolehan,
+            $unit->no_sertifikat,
+        ])) as $kelompok) {
+            foreach (RentangRegister::potongRun($kelompok->sortBy('nomor_register')->values()) as $run) {
+                $pertama = $run->first();
+                $fotoUnit = $run->first(fn (InventarisUnit $u): bool => $u->fotoTerbaru !== null);
+
+                $baris[] = [
+                    'id' => $pertama->id,
+                    'sekolah_id' => $pertama->sekolah_id,
+                    'unit_ids' => $run->pluck('id')->all(),
+                    'unit_detail' => $run->map(fn (InventarisUnit $u): array => [
+                        'id' => $u->id,
+                        'nomor_register' => $u->nomor_register,
+                        'kondisi' => $u->kondisi,
+                    ])->values()->all(),
+                    'nomor_register' => RentangRegister::dari($run->pluck('nomor_register')->all()),
+                    'volume' => $run->count(),
+                    'kode_barang' => $pertama->kode_barang,
+                    'nama_barang' => $pertama->nama_barang,
+                    'merk_tipe' => $pertama->merk_tipe,
+                    'bahan' => $pertama->bahan,
+                    'foto_path' => $fotoUnit?->foto_path ?? $pertama->foto_path,
+                    'satuan' => $pertama->satuan,
+                    'tanggal_perolehan' => $pertama->tanggal_perolehan?->format('Y-m-d'),
+                    'tahun_perolehan' => $pertama->tahun_perolehan,
+                    'asal_perolehan' => $pertama->asal_perolehan,
+                    'harga_satuan' => (string) $pertama->harga_satuan,
+                    'nilai_perolehan_unit' => (string) $pertama->nilai_perolehan_unit,
+                    'no_sertifikat' => $pertama->no_sertifikat,
+                    'keterangan' => $pertama->keterangan,
+                    'kondisi' => $pertama->kondisi,
+                    'status' => $pertama->status,
+                    'ruang' => $pertama->ruang ? ['id' => $pertama->ruang->id, 'nama_ruang' => $pertama->ruang->nama_ruang] : null,
+                    'pegawai' => $pertama->pegawai ? ['id' => $pertama->pegawai->id, 'nama_lengkap' => $pertama->pegawai->nama_lengkap] : null,
+                    'foto_terbaru' => $fotoUnit?->fotoTerbaru ? ['id' => $fotoUnit->fotoTerbaru->id] : null,
+                ];
+            }
+        }
+
+        return collect($baris);
     }
 
     /** @return array<int, string> */

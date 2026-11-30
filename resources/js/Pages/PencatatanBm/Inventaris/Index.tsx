@@ -9,9 +9,18 @@ import ConfirmDialog from '@/Components/ConfirmDialog';
 import { formatRupiah, tanggalHariIni } from '@/Utils/format';
 import { Copy, Download, Eye, Pencil, Plus, Trash2, Upload } from 'lucide-react';
 
-interface UnitItem {
+interface UnitDetailItem {
     id: string;
     nomor_register: string;
+    kondisi: string;
+}
+
+interface UnitItem {
+    id: string;
+    unit_ids: string[];
+    unit_detail: UnitDetailItem[];
+    nomor_register: string;
+    volume: number;
     kode_barang: string;
     nama_barang: string | null;
     merk_tipe: string | null;
@@ -136,6 +145,7 @@ export default function Index({ units, filter, tahunList, asalList, kondisiList,
         no_sertifikat: '',
         kondisi: 'B',
         keterangan: '',
+        unit_ids: [] as string[],
     });
 
     const terapkan = (patch: Partial<{ search: string; tahun: string; asal: string }>) => {
@@ -206,6 +216,7 @@ export default function Index({ units, filter, tahunList, asalList, kondisiList,
         }
 
         router.delete(`/pencatatan-bm/inventaris/${hapus.id}`, {
+            data: { unit_ids: hapus.unit_ids },
             preserveScroll: true,
             onSuccess: () => setHapus(null),
         });
@@ -246,6 +257,7 @@ export default function Index({ units, filter, tahunList, asalList, kondisiList,
                 no_sertifikat: targetUnit.no_sertifikat ?? '',
                 keterangan: targetUnit.keterangan ?? '',
                 kondisi: targetUnit.kondisi,
+                unit_ids: targetUnit.unit_ids,
             };
 
             // Override with selected fields from copySource
@@ -319,6 +331,7 @@ export default function Index({ units, filter, tahunList, asalList, kondisiList,
             // Sentinel '-' bukan pilihan form; tampilkan sebagai "belum ditentukan".
             kondisi: unit.kondisi === '-' ? '' : unit.kondisi,
             keterangan: unit.keterangan ?? '',
+            unit_ids: unit.unit_ids,
         });
         setModalEdit(unit);
     };
@@ -329,20 +342,33 @@ export default function Index({ units, filter, tahunList, asalList, kondisiList,
         edit.clearErrors();
     };
 
-    const togglePilih = (id: string) => {
-        setTerpilih((sebelum) => (sebelum.includes(id) ? sebelum.filter((x) => x !== id) : [...sebelum, id]));
+    const togglePilih = (unit: UnitItem) => {
+        const ids = unit.unit_ids;
+        const semuaAda = ids.every((id) => terpilih.includes(id));
+        setTerpilih((sebelum) =>
+            semuaAda
+                ? sebelum.filter((x) => !ids.includes(x))
+                : Array.from(new Set([...sebelum, ...ids])),
+        );
     };
 
-    const semuaTerpilih = units.data.length > 0 && units.data.every((u) => terpilih.includes(u.id));
+    const semuaUnitIdsHalaman = units.data.flatMap((u) => u.unit_ids);
+    const semuaTerpilih = semuaUnitIdsHalaman.length > 0 && semuaUnitIdsHalaman.every((id) => terpilih.includes(id));
 
     const togglePilihSemua = () => {
-        setTerpilih(semuaTerpilih ? [] : units.data.map((u) => u.id));
+        setTerpilih(semuaTerpilih ? [] : semuaUnitIdsHalaman);
     };
+
+    const unitTerpilihDetail = units.data.flatMap((u) =>
+        u.unit_detail
+            .filter((d) => terpilih.includes(d.id))
+            .map((d) => ({ ...d, nama_barang: u.nama_barang })),
+    );
 
     const bukaModalKondisi = () => {
         const awal: Record<string, string> = {};
-        units.data.filter((u) => terpilih.includes(u.id)).forEach((u) => {
-            awal[u.id] = u.kondisi === '-' ? '' : u.kondisi;
+        unitTerpilihDetail.forEach((d) => {
+            awal[d.id] = d.kondisi === '-' ? '' : d.kondisi;
         });
         setKondisiMassal(awal);
         setKondisiSemua('');
@@ -459,6 +485,7 @@ export default function Index({ units, filter, tahunList, asalList, kondisiList,
                         <SearchInput
                             value={filter.search}
                             onChange={(value) => terapkan({ search: value })}
+                            debounceMs={350}
                             placeholder="Cari nama, kode, atau merk..."
                             ariaLabel="Cari barang inventaris"
                             className="w-full sm:w-72"
@@ -540,7 +567,7 @@ export default function Index({ units, filter, tahunList, asalList, kondisiList,
                                         <dt className="text-slate-500">Sumber</dt>
                                         <dd className="text-right text-slate-700">{unit.asal_perolehan ?? '-'}</dd>
                                         <dt className="text-slate-500">Volume</dt>
-                                        <dd className="text-right text-slate-700">1 {unit.satuan ?? 'Unit'}</dd>
+                                        <dd className="text-right text-slate-700">{unit.volume} {unit.satuan ?? 'Unit'}</dd>
                                         <dt className="text-slate-500">Harga Satuan</dt>
                                         <dd className="text-right text-slate-700">{formatRupiah(unit.harga_satuan)}</dd>
                                         <dt className="text-slate-500">Kondisi</dt>
@@ -555,11 +582,11 @@ export default function Index({ units, filter, tahunList, asalList, kondisiList,
                                         <label className="flex min-h-9 items-center gap-2 text-xs font-bold text-slate-600">
                                             <input
                                                 type="checkbox"
-                                                checked={terpilih.includes(unit.id)}
-                                                onChange={() => togglePilih(unit.id)}
+                                                checked={unit.unit_ids.every((id) => terpilih.includes(id))}
+                                                onChange={() => togglePilih(unit)}
                                                 aria-label={`Pilih unit ${unit.nomor_register}`}
                                             />
-                                            Pilih unit #{index + 1}
+                                            Pilih baris #{index + 1} ({unit.volume} unit)
                                         </label>
                                     )}
 
@@ -653,8 +680,8 @@ export default function Index({ units, filter, tahunList, asalList, kondisiList,
                                                 <td className="px-4 py-3">
                                                     <input
                                                         type="checkbox"
-                                                        checked={terpilih.includes(unit.id)}
-                                                        onChange={() => togglePilih(unit.id)}
+                                                        checked={unit.unit_ids.every((id) => terpilih.includes(id))}
+                                                        onChange={() => togglePilih(unit)}
                                                         aria-label={`Pilih unit ${unit.nomor_register}`}
                                                     />
                                                 </td>
@@ -698,7 +725,7 @@ export default function Index({ units, filter, tahunList, asalList, kondisiList,
                                                 {unit.tanggal_perolehan ? unit.tanggal_perolehan.split('-').reverse().join('/') : '-'}
                                             </td>
                                             <td className="px-4 py-3 text-slate-600">{unit.asal_perolehan ?? '-'}</td>
-                                            <td className="whitespace-nowrap px-4 py-3 text-slate-600">1 {unit.satuan ?? 'Unit'}</td>
+                                            <td className="whitespace-nowrap px-4 py-3 text-slate-600">{unit.volume} {unit.satuan ?? 'Unit'}</td>
                                             <td className="whitespace-nowrap px-4 py-3 text-right text-slate-600">{formatRupiah(unit.harga_satuan)}</td>
                                             <td className="px-4 py-3">
                                                 <span className={`rounded-full border px-2 py-0.5 text-xs font-bold ${BADGE_KONDISI[unit.kondisi] ?? ''}`}>
@@ -971,7 +998,7 @@ export default function Index({ units, filter, tahunList, asalList, kondisiList,
                     </label>
 
                     <div className="max-h-72 space-y-2 overflow-y-auto pr-1">
-                        {units.data.filter((u) => terpilih.includes(u.id)).map((unit) => (
+                        {unitTerpilihDetail.map((unit) => (
                             <div key={unit.id} className="flex items-center gap-3 rounded-xl border border-slate-100 px-3 py-2">
                                 <div className="min-w-0 flex-1">
                                     <p className="truncate text-xs font-semibold text-slate-700">{unit.nama_barang ?? '-'}</p>
@@ -986,7 +1013,7 @@ export default function Index({ units, filter, tahunList, asalList, kondisiList,
                                     {(kondisiMassal[unit.id] ?? (unit.kondisi === '-' ? '' : unit.kondisi)) === '' && (
                                         <option value="" disabled>Belum ditentukan</option>
                                     )}
-                                    {Object.entries(kondisiList).map(([kode, label]) => (
+                                    {Object.entries(kondisiList).map(([kode]) => (
                                         <option key={kode} value={kode}>{kode}</option>
                                     ))}
                                 </select>

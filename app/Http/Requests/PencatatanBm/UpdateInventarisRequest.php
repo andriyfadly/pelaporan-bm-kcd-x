@@ -65,6 +65,8 @@ class UpdateInventarisRequest extends FormRequest
             'keterangan' => ['nullable', 'string', 'max:1000'],
             'kondisi' => ['nullable', Rule::in(array_keys(InventarisUnit::KONDISI))],
             'foto' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:5120'],
+            'unit_ids' => ['nullable', 'array', 'max:500'],
+            'unit_ids.*' => ['required', 'uuid'],
         ];
     }
 }

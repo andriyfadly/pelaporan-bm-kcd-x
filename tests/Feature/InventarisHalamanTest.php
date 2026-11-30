@@ -11,6 +11,7 @@ use App\Models\PencatatanBm\Dokumen;
 use App\Models\PencatatanBm\InventarisUnit;
 use App\Models\PencatatanBm\Mutasi;
 use App\Models\User;
+use App\Services\PencatatanBm\PendaftaranInventarisService;
 use App\Services\PencatatanBm\SinkronisasiInventarisService;
 use Database\Seeders\PeranDanHakAksesSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -71,6 +72,25 @@ class InventarisHalamanTest extends TestCase
 
         app(SinkronisasiInventarisService::class)->syncRealisasi($realisasi);
         $this->unit = InventarisUnit::firstOrFail();
+    }
+
+    public function test_data_barang_inventaris_mengelompokkan_quantity_lebih_dari_satu_sebagai_rentang(): void
+    {
+        app(PendaftaranInventarisService::class)->daftarkan($this->sekolah->id, [
+            'kode_barang' => '1.3.2.10.01.02.009',
+            'nama_barang' => 'Kursi Siswa',
+            'merk_tipe' => 'Chitose',
+            'volume' => 4,
+            'tanggal_perolehan' => '2026-04-01',
+        ]);
+
+        $this->actingAs($this->operator)
+            ->get(route('pencatatan-bm.inventaris.index', ['search' => 'Kursi Siswa']))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->has('units.data', 1)
+                ->where('units.data.0.nomor_register', '001-004')
+                ->where('units.data.0.volume', 4));
     }
 
     public function test_halaman_mutasi_menampilkan_riwayat_dan_pilihan(): void

@@ -52,6 +52,11 @@ Route::get('/home', function () {
     return redirect()->route('dashboard');
 });
 
+// Kartu barang publik hasil pindai QR label (tanpa login, mengikuti `salur.php` acuan).
+Route::get('/kartu-barang/{unit}', [PencatatanInventarisController::class, 'kartuPublik'])
+    ->middleware('throttle:60,1')
+    ->name('pencatatan-bm.kartu-publik');
+
 Route::middleware(['auth'])->group(function () {
     Route::get('/ubah-password', [PasswordExpiredController::class, 'edit'])->name('password.change');
     Route::post('/ubah-password', [PasswordExpiredController::class, 'update'])->name('password.update');

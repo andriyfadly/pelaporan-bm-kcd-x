@@ -94,7 +94,7 @@ Submenu aktif: teks bold + `bg-blue-50/50`.
 |----------|-----------|--------------|
 | `Pagination` | `links`, `total?` | Selalu di bawah tabel; sembunyi bila ≤ 3 link; target sentuh 36px, wrap |
 | `PeriodeFilter` | `path`, `periode`, `sumberDana`, `extra?` | Pemilih bulan/tahun laporan; satu-satunya pembentuk parameter `bulan`/`tahun`; full-width di mobile |
-| `SearchInput` | `value`, `onChange`, `placeholder?`, `className?`, `ariaLabel?` | Ikon Search + tombol clear + `aria-label` (fallback ke placeholder); submit via form Enter |
+| `SearchInput` | `value`, `onChange`, `placeholder?`, `className?`, `ariaLabel?`, `debounceMs?` | Ikon Search + tombol clear + `aria-label` (fallback ke placeholder); gunakan `debounceMs={350}` untuk pencarian server-side (`router.get`) agar ketikan tidak tertimpa response XHR lama |
 | `EmptyState` | `title?`, `description?`, `icon?`, `action?` | Data kosong / filter tak cocok; `action` untuk tombol ajakan (mis. "Tambah Barang Pertama") |
 | `Modal` | `isOpen`, `onClose`, `title`, `maxWidth?` | Form tambah/edit; `role="dialog"` + `aria-modal` + `aria-labelledby`, focus trap, focus restore, ESC, scroll lock |
 | `ConfirmDialog` | `title`, `message`, `confirmText`, `isDestructive` | Hapus, kirim laporan, kunci, ACC, buka kunci, logout |

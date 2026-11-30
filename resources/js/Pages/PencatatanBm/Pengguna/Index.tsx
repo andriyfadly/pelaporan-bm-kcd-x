@@ -3,6 +3,7 @@ import { useRef, useState } from 'react';
 import AppLayout from '@/Layouts/AppLayout';
 import EmptyState from '@/Components/EmptyState';
 import Modal from '@/Components/Modal';
+import SearchInput from '@/Components/SearchInput';
 import { FileText, Users } from 'lucide-react';
 import { tanggalHariIni } from '@/Utils/format';
 
@@ -66,11 +67,13 @@ export default function Index({ kelompok, filter, canCetak }: Props) {
                 </header>
 
                 <div className="flex flex-wrap items-center gap-2">
-                    <input
+                    <SearchInput
                         value={cari}
-                        onChange={(e) => terapkan(e.target.value)}
+                        onChange={terapkan}
+                        debounceMs={350}
                         placeholder="Cari nama / barang / no reg..."
-                        className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm sm:w-80"
+                        ariaLabel="Cari data pengguna barang"
+                        className="w-full sm:w-80"
                     />
                     <a
                         href={`/pencatatan-bm/dokumen/sensus${cari ? `?search=${encodeURIComponent(cari)}` : ''}`}
