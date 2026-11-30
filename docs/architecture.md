@@ -267,7 +267,7 @@ transaction sendiri agar caller (mis. `DokumenService`) dapat membungkus approve
 
 ## 7. Testing & Kualitas
 
-- 1090 test / 7149 assertions (113 file Feature+Unit, 36 di antaranya BHP):
+- 1099 test / 7233 assertions (113 file Feature+Unit, 36 di antaranya BHP):
   Feature per modul + Unit (Fortify, relasi, gate, rate limit). DB SQLite
   in-memory (`phpunit.xml`), seed `PeranDanHakAksesSeeder` per test.
 - Gate: `composer test` (cepat), `composer test-coverage` (Xdebug; total ≥ 80%

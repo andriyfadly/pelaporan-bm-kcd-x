@@ -100,6 +100,7 @@ Header kartu dan tombol utama memakai warna primer biru solid (`bg-blue-600`, ho
 | `Modal` | `isOpen`, `onClose`, `title`, `maxWidth?` | Form tambah/edit; `role="dialog"` + `aria-modal` + `aria-labelledby`, focus trap, focus restore, ESC, scroll lock; `onClose` disimpan di ref agar `useEffect` hanya bergantung pada `[isOpen]` (tidak mencuri fokus saat mengetik), fokus awal mengarah ke input aktif pertama di body modal (bukan tombol `X`) |
 | `ConfirmDialog` | `title`, `message`, `confirmText`, `isDestructive` | Hapus, kirim laporan, kunci, ACC, buka kunci, logout |
 | `StatusBadge` | status | `draft`/`menunggu_approval`/`disetujui`/kunci |
+| `FieldLabel` | `label`, `required?`, `htmlFor?`, `className?`, `children` | Pembungkus `<label>` + tanda `*` wajib; export `WajibNote` untuk keterangan `* wajib diisi` (§5, "Field wajib") |
 | `CardStat` | label, nilai, ikon, `color?`, `subtext?` | Kartu metrik dashboard; padding `p-4` di mobile, `sm:p-5` di atasnya |
 
 > **Wajib pakai komponen ini, jangan reinvent.** Halaman baru yang butuh modal,
@@ -154,6 +155,34 @@ Yang **tidak** diberi placeholder, karena browser mengabaikan atributnya:
 - `type="hidden"` — tidak terlihat pengguna.
 
 Tidak ada kelas warna placeholder khusus di repo; jangan menambahkannya.
+
+#### Field wajib
+
+Field yang divalidasi `required` di backend ditandai lewat komponen
+`FieldLabel` (`resources/js/Components/FieldLabel.tsx`), bukan teks ` *` yang
+ditempel ke label:
+
+```tsx
+<FieldLabel label="Volume" required htmlFor="input-volume">
+    <input id="input-volume" type="number" min={1} max={500} placeholder="1–500" />
+</FieldLabel>
+```
+
+- Asterisk dirender `<span className="text-rose-500" aria-hidden="true">`:
+  `aria-hidden` mencegah screen reader membacanya sebagai karakter liar, dan
+  sinyal wajib tetap datang dari pesan error per field yang sudah dirender.
+- `text-rose-500` (bukan `text-rose-600` milik pesan error) — sama dengan
+  penanda wajib di halaman cetak Pelaporan BM.
+- Satu `<WajibNote />` per form menjelaskan arti tanda: `* wajib diisi`.
+- **Field bersyarat tidak diberi asterisk**, cukup teks petunjuk (contoh Mutasi:
+  `Pilih salah satu: Ruang Tujuan atau Penanggung Jawab.`), karena asterisk akan
+  menyatakan wajib pada field yang justru boleh kosong.
+- Jangan menambah atribut `required`/`aria-required` HTML pada kontrol yang
+  belum punya: itu mengubah perilaku validasi browser, bukan hanya tampilan.
+
+Dijaga `tests/Feature/PencatatanBmUiKontrakTest.php`
+(`test_penanda_wajib_memakai_komponen_field_label`,
+`test_halaman_berform_wajib_memakai_field_label`).
 
 ## 5a. Favicon, Ikon Aplikasi & Web Manifest
 
@@ -277,6 +306,9 @@ magick "$SRC" -define icon:auto-resize=16,32,48,64 public/favicon.ico
   (§5, "Placeholder input") — petunjuk format/batas nilai, bukan pengganti
   `<label>` dan bukan nilai default. `select`, `date`, `checkbox`, `radio`,
   `file`, dan `hidden` dikecualikan karena browser tidak merendernya.
+- **Field wajib**: tanda `*` hanya lewat `FieldLabel required`, satu
+  `<WajibNote />` per form; field bersyarat cukup teks petunjuk (§5, "Field
+  wajib").
 
 ### Responsif
 

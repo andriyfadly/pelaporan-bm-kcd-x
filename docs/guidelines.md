@@ -79,6 +79,7 @@ Standar ini hasil audit UI seluruh halaman (Dashboard, Acuan, Rekapan, Cetak, Ko
 7. **Target sentuh**: submit utama `min-h-11` (44px), tombol aksi/navigasi `min-h-10` (40px), aksi di dalam baris tabel `min-h-9` (36px). Tidak ada tombol < 24px.
 8. **Tabel kosong**: render `<EmptyState>` (boleh dengan `action`), bukan baris `<td>Belum ada data</td>` di dalam tabel.
 9. **Placeholder input**: setiap `<input>`/`<textarea>` non-date wajib punya `placeholder` berisi petunjuk format/batas nilai (mis. `Contoh: Lenovo ThinkPad`, `1–500`, `BOS / APBN / Hibah`), dan `Otomatis` untuk input `readOnly` bernilai dari server. Label tetap wajib; placeholder bukan pengganti label dan bukan nilai default. Dikecualikan: `select`, `date`, `checkbox`, `radio`, `file`, `hidden` — browser tidak merendernya. Detail: `docs/design.md` §5. Penjaga regresi: `tests/Feature/PencatatanBmUiKontrakTest.php`.
+10. **Field wajib**: field yang divalidasi `required` di backend ditandai `FieldLabel ... required` (`resources/js/Components/FieldLabel.tsx`), bukan teks ` *` di dalam label, dan setiap form memuat satu `<WajibNote />`. Field bersyarat (`required_without`/`requiredIf`) tidak diberi asterisk — beri teks petunjuk. Detail: `docs/design.md` §5. Penjaga regresi: `tests/Feature/PencatatanBmUiKontrakTest.php`.
 
 ---
 

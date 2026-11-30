@@ -4,6 +4,7 @@ import AppLayout from '@/Layouts/AppLayout';
 import EmptyState from '@/Components/EmptyState';
 import Modal from '@/Components/Modal';
 import SearchInput from '@/Components/SearchInput';
+import FieldLabel, { WajibNote } from '@/Components/FieldLabel';
 import { Ban, Download, Pencil } from 'lucide-react';
 
 interface BarisBa {
@@ -243,8 +244,8 @@ export default function Index({ daftar, kodeBast, total, search, canCetak }: Pro
                 </p>
 
                 <form onSubmit={simpanNomor} className="mt-4 space-y-3">
-                    <label className="block text-xs font-semibold text-slate-600">
-                        Nomor Urut Surat
+                    <WajibNote />
+                    <FieldLabel label="Nomor Urut Surat" required>
                         <input
                             value={urut}
                             onChange={(e) => setUrut(e.target.value)}
@@ -253,7 +254,7 @@ export default function Index({ daftar, kodeBast, total, search, canCetak }: Pro
                             className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
                         />
                         {errorNomor && <p className="mt-1 text-xs text-rose-600">{errorNomor}</p>}
-                    </label>
+                    </FieldLabel>
 
                     <label className="block text-xs font-semibold text-slate-600">
                         Kode Klasifikasi Internal (Readonly)
@@ -284,8 +285,7 @@ export default function Index({ daftar, kodeBast, total, search, canCetak }: Pro
                 <p className="text-sm text-slate-600">
                     Apakah Anda yakin ingin membatalkan dan mengosongkan kembali nomor urut dokumen ini?
                 </p>
-                <label className="mt-3 block text-xs font-semibold text-slate-600">
-                    Alasan pembatalan
+                <FieldLabel label="Alasan pembatalan" required className="mt-3 block text-xs font-semibold text-slate-600">
                     <input
                         value={alasan}
                         onChange={(e) => setAlasan(e.target.value)}
@@ -293,7 +293,7 @@ export default function Index({ daftar, kodeBast, total, search, canCetak }: Pro
                         required
                         className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
                     />
-                </label>
+                </FieldLabel>
                 <div className="mt-4 flex justify-end gap-2">
                     <button type="button" onClick={() => setBatalTarget(null)} className="rounded-xl border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-600">
                         Batal

@@ -3,8 +3,8 @@
 > Gate: `composer test-coverage` (Xdebug, line coverage ≥ 80%) wajib hijau
 > sebelum merge. Gate memeriksa dua level: total ≥ 80% (flag `--min` phpunit)
 > **dan** tiap file ≥ 80% (script `tests/coverage-per-file.php` atas Clover XML).
-> Status terakhir: 952 passed / 6295 assertions (95 file Feature + 4 file Unit,
-> **37** di antaranya domain Distribusi BHP — termasuk hari kerja, profil
+> Status terakhir: 1099 passed / 7233 assertions (109 file Feature + 4 file Unit,
+> **36** di antaranya domain Distribusi BHP — termasuk hari kerja, profil
 > sekolah, penandatangan PDF, sweep rute, dan kontrak UI). Coverage gate tetap
 > wajib dijalankan sebelum merge.
 
@@ -158,7 +158,7 @@ mem-parse Clover XML dan keluar `exit 1` bila ada satu file di bawah ambang.
 | `InventarisPendaftaranTest` | Tambah barang manual (volume → N unit), impor CSV all-or-nothing, template, register per tahun, isolasi sekolah, permission |
 | `PencatatanBmHttpFlowTest` | Alur HTTP Pencatatan BM: halaman inventaris, tambah/ubah unit, validasi ruang & kondisi, penyaluran |
 | `PencatatanBmTanggalFormTest` | Tidak ada `new Date().toISOString().slice(0,10)` di halaman Pencatatan BM (UTC menggeser tanggal sehari di WIB sebelum 07:00), dan setiap halaman berform tanggal memakai `tanggalHariIni()` dari `@/Utils/format` |
-| `PencatatanBmUiKontrakTest` | Kontrak source halaman Pencatatan BM: tabel lebar punya daftar kartu mobile, paginator terender, permission prop dipakai, tanpa `confirm()`/overlay modal ad-hoc, dan setiap `<input>`/`<textarea>` non-`date`/`checkbox`/`radio`/`file`/`hidden` punya `placeholder` (pelanggaran dilaporkan sebagai `berkas:baris`) |
+| `PencatatanBmUiKontrakTest` | Kontrak source halaman Pencatatan BM: tabel lebar punya daftar kartu mobile, paginator terender, permission prop dipakai, tanpa `confirm()`/overlay modal ad-hoc, setiap `<input>`/`<textarea>` non-`date`/`checkbox`/`radio`/`file`/`hidden` punya `placeholder` (pelanggaran dilaporkan sebagai `berkas:baris`), dan penanda field wajib hanya lewat `FieldLabel` + `<WajibNote />` (tanpa teks ` *` di label) |
 | `MasterDataUiIntegrationTest` | Kontrak props controller ↔ halaman Inertia (controller berhenti mengirim prop yang dibaca TSX = halaman blank tanpa error PHP) |
 | `NonaktifUserTest` | User dinonaktifkan tidak dapat login / memakai sesi lama |
 | `CaseInsensitiveSearchTest` | Kompilasi `ILIKE` di PostgreSQL (SQLite test tidak peka huruf besar/kecil) dan larangan `LIKE` mentah di controller |
@@ -171,11 +171,11 @@ mem-parse Clover XML dan keluar `exit 1` bila ada satu file di bawah ambang.
 
 - Tanpa test browser/JS otomatis (Vite/Inertia diuji via HTTP + `tsc`). Kontrak
   yang hanya terlihat di layar—daftar kartu mobile, paginator terender, prefix
-  URL mutasi, kelengkapan `placeholder` input—dijaga `BhpUiKontrakTest` dan
-  `PencatatanBmUiKontrakTest` dengan memindai source, bukan merender
-  browser. Verifikasi visual tetap manual dan wajib untuk perubahan UI: cek
-  viewport 320 / 375 / 768 / 1280 (tidak ada horizontal scroll, tidak ada
-  target sentuh < 24px, daftar kartu muncul di bawah `md`).
+  URL mutasi, kelengkapan `placeholder` input, penanda field wajib—dijaga
+  `BhpUiKontrakTest` dan `PencatatanBmUiKontrakTest` dengan memindai source,
+  bukan merender browser. Verifikasi visual tetap manual dan wajib untuk
+  perubahan UI: cek viewport 320 / 375 / 768 / 1280 (tidak ada horizontal
+  scroll, tidak ada target sentuh < 24px, daftar kartu muncul di bawah `md`).
 - Belum ada test konkurensi multi-request; transaction dan `lockForUpdate()` sudah
   digunakan pada alokasi, tetapi verifikasi race condition nyata tetap perlu
   diuji pada PostgreSQL.

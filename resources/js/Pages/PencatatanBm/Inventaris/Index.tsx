@@ -6,6 +6,7 @@ import SearchInput from '@/Components/SearchInput';
 import EmptyState from '@/Components/EmptyState';
 import Modal from '@/Components/Modal';
 import ConfirmDialog from '@/Components/ConfirmDialog';
+import FieldLabel, { WajibNote } from '@/Components/FieldLabel';
 import { formatRupiah, tanggalHariIni } from '@/Utils/format';
 import { Copy, Download, Eye, Pencil, Plus, Trash2, Upload } from 'lucide-react';
 
@@ -72,6 +73,7 @@ interface KodeBarangAutocompleteProps {
     id: string;
     label: string;
     value: string;
+    required?: boolean;
     placeholder?: string;
     error?: string;
     onChange: (value: string) => void;
@@ -82,6 +84,7 @@ function KodeBarangAutocomplete({
     id,
     label,
     value,
+    required = false,
     placeholder,
     error,
     onChange,
@@ -144,8 +147,7 @@ function KodeBarangAutocomplete({
 
     return (
         <div className="relative">
-            <label htmlFor={id} className="block text-xs font-semibold text-slate-600">
-                {label}
+            <FieldLabel htmlFor={id} label={label} required={required}>
                 <input
                     id={id}
                     type="text"
@@ -171,7 +173,7 @@ function KodeBarangAutocomplete({
                     className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm font-normal text-slate-800"
                 />
                 {error && <p className="mt-1 text-xs text-rose-600">{error}</p>}
-            </label>
+            </FieldLabel>
 
             {terbuka && (
                 <div className="absolute left-0 right-0 z-30 mt-1 max-h-60 overflow-y-auto rounded-xl border border-slate-200 bg-white py-1 shadow-lg">
@@ -945,6 +947,7 @@ export default function Index({ units, filter, tahunList, asalList, kondisiList,
 
             <Modal isOpen={modalInput} onClose={tutupInput} title="INPUT DATA INVENTARIS MANUAL">
                 <form onSubmit={simpanInput} className="space-y-3">
+                    <WajibNote />
                     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                         <label htmlFor="input-register-pratinjau" className="block text-xs font-semibold text-slate-600">
                             No. Register (Otomatis)
@@ -959,7 +962,8 @@ export default function Index({ units, filter, tahunList, asalList, kondisiList,
 
                         <KodeBarangAutocomplete
                             id="input-kode-barang"
-                            label="Kode Barang / Cari Nama Barang *"
+                            label="Kode Barang / Cari Nama Barang"
+                            required
                             value={form.data.kode_barang}
                             placeholder="Contoh: 1.02.01 atau ketik nama barang Laptop..."
                             error={form.errors.kode_barang}
@@ -1014,8 +1018,7 @@ export default function Index({ units, filter, tahunList, asalList, kondisiList,
                             />
                         </label>
 
-                        <label htmlFor="input-volume" className="block text-xs font-semibold text-slate-600">
-                            Volume *
+                        <FieldLabel htmlFor="input-volume" label="Volume" required>
                             <input
                                 id="input-volume"
                                 type="number"
@@ -1027,7 +1030,7 @@ export default function Index({ units, filter, tahunList, asalList, kondisiList,
                                 className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
                             />
                             {form.errors.volume && <p className="mt-1 text-xs text-rose-600">{form.errors.volume}</p>}
-                        </label>
+                        </FieldLabel>
 
                         <label htmlFor="input-satuan" className="block text-xs font-semibold text-slate-600">
                             Satuan
@@ -1068,8 +1071,7 @@ export default function Index({ units, filter, tahunList, asalList, kondisiList,
                             />
                         </label>
 
-                        <label htmlFor="input-tanggal-perolehan" className="block text-xs font-semibold text-slate-600">
-                            Tanggal Perolehan *
+                        <FieldLabel htmlFor="input-tanggal-perolehan" label="Tanggal Perolehan" required>
                             <input
                                 id="input-tanggal-perolehan"
                                 type="date"
@@ -1083,7 +1085,7 @@ export default function Index({ units, filter, tahunList, asalList, kondisiList,
                             {form.errors.tanggal_perolehan && (
                                 <p className="mt-1 text-xs text-rose-600">{form.errors.tanggal_perolehan}</p>
                             )}
-                        </label>
+                        </FieldLabel>
 
                         <label htmlFor="input-asal-perolehan" className="block text-xs font-semibold text-slate-600">
                             Asal Usul Perolehan
@@ -1196,6 +1198,7 @@ export default function Index({ units, filter, tahunList, asalList, kondisiList,
 
             <Modal isOpen={modalEdit !== null} onClose={tutupEdit} title="EDIT DATA INVENTARIS">
                 <form onSubmit={simpanEdit} className="space-y-3">
+                    <WajibNote />
                     <label htmlFor="edit-register" className="block text-xs font-semibold text-slate-600">
                         No. Register Saat Ini
                         <input
@@ -1210,7 +1213,8 @@ export default function Index({ units, filter, tahunList, asalList, kondisiList,
                     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                         <KodeBarangAutocomplete
                             id="edit-kode-barang"
-                            label="Kode Barang / Cari Nama Barang *"
+                            label="Kode Barang / Cari Nama Barang"
+                            required
                             value={edit.data.kode_barang}
                             placeholder="Contoh: 1.02.01 atau ketik nama barang..."
                             error={edit.errors.kode_barang}
@@ -1224,8 +1228,7 @@ export default function Index({ units, filter, tahunList, asalList, kondisiList,
                                 }));
                             }}
                         />
-                        <label htmlFor="edit-nama-barang" className="block text-xs font-semibold text-slate-600">
-                            Nama Barang *
+                        <FieldLabel htmlFor="edit-nama-barang" label="Nama Barang" required>
                             <input
                                 id="edit-nama-barang"
                                 type="text"
@@ -1235,7 +1238,7 @@ export default function Index({ units, filter, tahunList, asalList, kondisiList,
                                 className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
                             />
                             {edit.errors.nama_barang && <p className="mt-1 text-xs text-rose-600">{edit.errors.nama_barang}</p>}
-                        </label>
+                        </FieldLabel>
                         <label htmlFor="edit-merk-tipe" className="block text-xs font-semibold text-slate-600">
                             Merek / Type
                             <input
@@ -1258,8 +1261,7 @@ export default function Index({ units, filter, tahunList, asalList, kondisiList,
                                 className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
                             />
                         </label>
-                        <label htmlFor="edit-tanggal-perolehan" className="block text-xs font-semibold text-slate-600">
-                            Tanggal Perolehan *
+                        <FieldLabel htmlFor="edit-tanggal-perolehan" label="Tanggal Perolehan" required>
                             <input
                                 id="edit-tanggal-perolehan"
                                 type="date"
@@ -1267,7 +1269,7 @@ export default function Index({ units, filter, tahunList, asalList, kondisiList,
                                 onChange={(e) => edit.setData('tanggal_perolehan', e.target.value)}
                                 className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
                             />
-                        </label>
+                        </FieldLabel>
                         <label htmlFor="edit-satuan" className="block text-xs font-semibold text-slate-600">
                             Satuan
                             <input

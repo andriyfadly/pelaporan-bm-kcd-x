@@ -4,6 +4,7 @@ import AppLayout from '@/Layouts/AppLayout';
 import Pagination from '@/Components/Pagination';
 import Modal from '@/Components/Modal';
 import EmptyState from '@/Components/EmptyState';
+import FieldLabel, { WajibNote } from '@/Components/FieldLabel';
 import { formatTanggalLengkap } from '@/Utils/format';
 import { ArrowRight, History, Plus } from 'lucide-react';
 
@@ -165,8 +166,8 @@ export default function Index({ riwayat, units, ruangList, pegawaiList, kondisiL
 
             <Modal isOpen={open} onClose={() => setOpen(false)} title="Mutasi Unit">
                 <form onSubmit={simpan} className="space-y-3">
-                    <label className="block text-xs font-semibold text-slate-600">
-                        Unit
+                    <WajibNote />
+                    <FieldLabel label="Unit" required>
                         <select
                             value={form.unit_id}
                             onChange={(e) => setForm({ ...form, unit_id: e.target.value })}
@@ -182,7 +183,7 @@ export default function Index({ riwayat, units, ruangList, pegawaiList, kondisiL
                             ))}
                         </select>
                         {errors.unit && <p className="mt-1 text-xs text-rose-600">{errors.unit}</p>}
-                    </label>
+                    </FieldLabel>
 
                     <label className="block text-xs font-semibold text-slate-600">
                         Ruang Tujuan
@@ -218,6 +219,8 @@ export default function Index({ riwayat, units, ruangList, pegawaiList, kondisiL
                         {errors.pegawai_id && <p className="mt-1 text-xs text-rose-600">{errors.pegawai_id}</p>}
                     </label>
 
+                    <p className="text-xs text-slate-500">Pilih salah satu: Ruang Tujuan atau Penanggung Jawab.</p>
+
                     <label className="block text-xs font-semibold text-slate-600">
                         Kondisi
                         <select
@@ -235,8 +238,7 @@ export default function Index({ riwayat, units, ruangList, pegawaiList, kondisiL
                         {errors.kondisi && <p className="mt-1 text-xs text-rose-600">{errors.kondisi}</p>}
                     </label>
 
-                    <label className="block text-xs font-semibold text-slate-600">
-                        Tanggal
+                    <FieldLabel label="Tanggal" required>
                         <input
                             type="date"
                             value={form.tanggal}
@@ -245,7 +247,7 @@ export default function Index({ riwayat, units, ruangList, pegawaiList, kondisiL
                             className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
                         />
                         {errors.tanggal && <p className="mt-1 text-xs text-rose-600">{errors.tanggal}</p>}
-                    </label>
+                    </FieldLabel>
 
                     <label className="block text-xs font-semibold text-slate-600">
                         Keterangan

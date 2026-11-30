@@ -410,12 +410,22 @@ Placeholder bukan pengganti `<label>` dan bukan nilai default. Dikecualikan:
 merendernya. Detail: `docs/design.md` §5. Dijaga
 `tests/Feature/PencatatanBmUiKontrakTest.php`.
 
+### Field wajib
+
+Field yang divalidasi `required` di backend ditandai lewat `FieldLabel`
+(`resources/js/Components/FieldLabel.tsx`) dengan `required`, bukan teks ` *`
+yang ditempel ke label. Satu `<WajibNote />` per form menjelaskan arti tanda.
+Field bersyarat (`required_without`, `required_if`) **tidak** diberi asterisk —
+cukup teks petunjuk. Detail: `docs/design.md` §5. Dijaga
+`tests/Feature/PencatatanBmUiKontrakTest.php`.
+
 ### Komponen bersama
 
 Cek daftar ini sebelum membuat komponen baru:
 
 | Komponen | Kegunaan |
 |---|---|
+| `FieldLabel.tsx` | Pembungkus `<label>` + tanda `*` wajib (`aria-hidden`); export `WajibNote` |
 | `Pagination.tsx` | Navigasi paginator Inertia (target sentuh 36px, wrap) |
 | `PeriodeFilter.tsx` | Pemilih bulan/tahun laporan BHP; satu-satunya pembentuk parameter `bulan`/`tahun` |
 | `Modal.tsx` | Dialog accessible: `role="dialog"`, `aria-modal`, focus trap, focus restore, scroll lock |

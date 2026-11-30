@@ -18,6 +18,9 @@ use Tests\TestCase;
  *    buatan sendiri (focus trap/ESC/scroll lock hanya dijamin Modal).
  * 4. Halaman yang punya aksi tulis/cetak menerima boolean permission dari
  *    controller dan memakainya untuk menyembunyikan/menonaktifkan aksi.
+ * 5. Penanda field wajib datang dari `FieldLabel` bersama (asterisk
+ *    `aria-hidden`), bukan teks ` *` di dalam label; setiap form berisi satu
+ *    `<WajibNote />`.
  */
 class PencatatanBmUiKontrakTest extends TestCase
 {
@@ -144,6 +147,75 @@ class PencatatanBmUiKontrakTest extends TestCase
             [],
             $pelanggaran,
             'Kontrol berikut belum punya placeholder: '.implode(', ', $pelanggaran),
+        );
+    }
+
+    /**
+     * Penanda wajib harus datang dari satu komponen, bukan teks ` *` yang
+     * ditempel di tiap label: teks manual tidak bisa diberi `aria-hidden`
+     * dan mudah hilang saat label disunting.
+     */
+    public function test_penanda_wajib_memakai_komponen_field_label(): void
+    {
+        $path = base_path('resources/js/Components/FieldLabel.tsx');
+        $this->assertFileExists($path);
+        $komponen = (string) file_get_contents($path);
+
+        $this->assertStringContainsString('aria-hidden="true"', $komponen);
+        $this->assertStringContainsString('text-rose-500', $komponen);
+
+        $terlarang = [
+            'Volume *',
+            'Nama Barang *',
+            'Tanggal Perolehan *',
+            'Kode Barang / Cari Nama Barang *',
+        ];
+
+        foreach ($this->berkasTsx() as $berkas => $isi) {
+            foreach ($terlarang as $teks) {
+                $this->assertStringNotContainsString(
+                    $teks,
+                    $isi,
+                    basename($berkas)." menulis asterisk manual: {$teks}",
+                );
+            }
+        }
+    }
+
+    /** @return array<string, array{0: string}> */
+    public static function halamanBerformWajib(): array
+    {
+        return [
+            'inventaris' => ['Inventaris/Index.tsx'],
+            'inventaris detail' => ['Inventaris/Show.tsx'],
+            'penyaluran' => ['Penyaluran/Index.tsx'],
+            'pengembalian' => ['Pengembalian/Index.tsx'],
+            'mutasi' => ['Mutasi/Index.tsx'],
+            'sinkronisasi' => ['Sinkronisasi/Index.tsx'],
+            'berita acara' => ['BeritaAcara/Index.tsx'],
+            'pengguna' => ['Pengguna/Index.tsx'],
+        ];
+    }
+
+    #[DataProvider('halamanBerformWajib')]
+    public function test_halaman_berform_wajib_memakai_field_label(string $berkas): void
+    {
+        $isi = $this->baca($berkas);
+
+        $this->assertStringContainsString(
+            "from '@/Components/FieldLabel'",
+            $isi,
+            "{$berkas} belum memakai FieldLabel untuk menandai field wajib.",
+        );
+        $this->assertStringContainsString(
+            'required',
+            $isi,
+            "{$berkas} mengimpor FieldLabel tanpa pernah menandai field wajib.",
+        );
+        $this->assertStringContainsString(
+            '<WajibNote />',
+            $isi,
+            "{$berkas} tidak menjelaskan arti tanda * ke pengguna.",
         );
     }
 

@@ -4,6 +4,7 @@ import AppLayout from '@/Layouts/AppLayout';
 import EmptyState from '@/Components/EmptyState';
 import Modal from '@/Components/Modal';
 import SearchInput from '@/Components/SearchInput';
+import FieldLabel, { WajibNote } from '@/Components/FieldLabel';
 import { FileText, Users } from 'lucide-react';
 import { tanggalHariIni } from '@/Utils/format';
 
@@ -158,6 +159,7 @@ export default function Index({ kelompok, filter, canCetak }: Props) {
             {surat && (
                 <Modal isOpen onClose={() => setSurat(null)} title="Pilih Dokumen & Tanggal Surat">
                     <div className="space-y-3">
+                        <WajibNote />
                         <p className="text-sm text-slate-500">
                             Permohonan pengembalian untuk <strong>{surat.pegawai.nama ?? '-'}</strong>.
                         </p>
@@ -170,25 +172,23 @@ export default function Index({ kelompok, filter, canCetak }: Props) {
                         >
                             <input type="hidden" name="_token" value={token.current} />
 
-                            <label className="block text-xs font-semibold text-slate-600">
-                                Nomor Surat
+                            <FieldLabel label="Nomor Surat" required>
                                 <input
                                     name="nomor"
                                     required
                                     placeholder="Contoh: 002/AR.03.05-CADISDIK.WIL-X"
                                     className="mt-1 min-h-10 w-full rounded-xl border border-slate-300 px-3 text-sm"
                                 />
-                            </label>
+                            </FieldLabel>
 
-                            <label className="block text-xs font-semibold text-slate-600">
-                                Tanggal Surat
+                            <FieldLabel label="Tanggal Surat" required>
                                 <input
                                     type="date"
                                     name="tanggal"
                                     defaultValue={tanggalHariIni()}
                                     className="mt-1 min-h-10 w-full rounded-xl border border-slate-300 px-3 text-sm"
                                 />
-                            </label>
+                            </FieldLabel>
 
                             <div className="flex justify-end gap-2 pt-2">
                                 <button

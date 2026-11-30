@@ -3,6 +3,7 @@ import { useState } from 'react';
 import AppLayout from '@/Layouts/AppLayout';
 import EmptyState from '@/Components/EmptyState';
 import Modal from '@/Components/Modal';
+import FieldLabel, { WajibNote } from '@/Components/FieldLabel';
 import { bukaPdfDokumen } from '@/Utils/dokumen';
 import { tanggalHariIni, formatTanggalWaktu } from '@/Utils/format';
 import { FileText, Undo2 } from 'lucide-react';
@@ -449,6 +450,7 @@ export default function Index({ baris, riwayatRingkas, riwayat, kondisiList, nom
                         </p>
 
                         <div className="mt-4 space-y-3">
+                            <WajibNote />
                             <label className="block text-xs font-semibold text-slate-600">
                                 Nomor Surat BA Pengembalian (Otomatis)
                                 <input
@@ -508,8 +510,7 @@ export default function Index({ baris, riwayatRingkas, riwayat, kondisiList, nom
                                 </div>
                             )}
 
-                            <label className="block text-xs font-semibold text-slate-600">
-                                Kondisi Barang Saat Dikembalikan:
+                            <FieldLabel label="Kondisi Barang Saat Dikembalikan:" required>
                                 <select
                                     value={kondisi}
                                     onChange={(e) => setKondisi(e.target.value)}
@@ -522,17 +523,16 @@ export default function Index({ baris, riwayatRingkas, riwayat, kondisiList, nom
                                 <span className="mt-1 block text-xs text-slate-500">
                                     Kondisi di luar pilihan di atas: {Object.values(kondisiList).join(', ')}
                                 </span>
-                            </label>
+                            </FieldLabel>
 
-                            <label className="block text-xs font-semibold text-slate-600">
-                                Tanggal Pengembalian
+                            <FieldLabel label="Tanggal Pengembalian" required>
                                 <input
                                     type="date"
                                     value={tanggal}
                                     onChange={(e) => setTanggal(e.target.value)}
                                     className="mt-1 min-h-10 w-full rounded-xl border border-slate-300 px-3 text-sm"
                                 />
-                            </label>
+                            </FieldLabel>
 
                             <label className="block text-xs font-semibold text-slate-600">
                                 Keterangan Tambahan:

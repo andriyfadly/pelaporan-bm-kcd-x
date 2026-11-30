@@ -2,6 +2,7 @@ import { Head, useForm } from '@inertiajs/react';
 import React from 'react';
 import AppLayout from '@/Layouts/AppLayout';
 import EmptyState from '@/Components/EmptyState';
+import FieldLabel, { WajibNote } from '@/Components/FieldLabel';
 import { formatTanggalWaktu } from '@/Utils/format';
 import { RefreshCw } from 'lucide-react';
 
@@ -62,9 +63,11 @@ export default function Index({ logs, perluReview, sekolahList, filter, canSinkr
                 </header>
 
                 <form onSubmit={jalankan} className="flex flex-wrap items-end gap-2 rounded-2xl border border-slate-200 bg-white p-4">
+                    <div className="w-full">
+                        <WajibNote />
+                    </div>
                     {sekolahList.length > 0 && (
-                        <label className="text-xs font-semibold text-slate-600">
-                            Sekolah
+                        <FieldLabel label="Sekolah" required className="text-xs font-semibold text-slate-600">
                             <select
                                 value={form.data.sekolah_id}
                                 onChange={(e) => form.setData('sekolah_id', e.target.value)}
@@ -78,10 +81,9 @@ export default function Index({ logs, perluReview, sekolahList, filter, canSinkr
                                 ))}
                             </select>
                             {form.errors.sekolah_id && <p className="mt-1 text-xs text-rose-600">{form.errors.sekolah_id}</p>}
-                        </label>
+                        </FieldLabel>
                     )}
-                    <label className="text-xs font-semibold text-slate-600">
-                        Bulan
+                    <FieldLabel label="Bulan" required className="text-xs font-semibold text-slate-600">
                         <input
                             type="number"
                             min={1}
@@ -91,9 +93,8 @@ export default function Index({ logs, perluReview, sekolahList, filter, canSinkr
                             placeholder="1–12"
                             className="mt-1 block w-24 rounded-xl border border-slate-200 px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
                         />
-                    </label>
-                    <label className="text-xs font-semibold text-slate-600">
-                        Tahun
+                    </FieldLabel>
+                    <FieldLabel label="Tahun" required className="text-xs font-semibold text-slate-600">
                         <input
                             type="number"
                             min={2026}
@@ -102,7 +103,7 @@ export default function Index({ logs, perluReview, sekolahList, filter, canSinkr
                             placeholder="Contoh: 2026"
                             className="mt-1 block w-28 rounded-xl border border-slate-200 px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
                         />
-                    </label>
+                    </FieldLabel>
                     <button
                         type="submit"
                         disabled={form.processing || !canSinkronisasi}

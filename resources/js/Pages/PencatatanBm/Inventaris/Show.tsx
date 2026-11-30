@@ -2,6 +2,7 @@ import { Head, Link, router, useForm } from '@inertiajs/react';
 import React, { useState } from 'react';
 import AppLayout from '@/Layouts/AppLayout';
 import EmptyState from '@/Components/EmptyState';
+import FieldLabel, { WajibNote } from '@/Components/FieldLabel';
 import { formatRupiah, formatTanggalIndonesia, formatTanggalTabel, tanggalHariIni } from '@/Utils/format';
 import { bukaPdfDokumen } from '@/Utils/dokumen';
 import { ArrowLeft, FileText, History, QrCode, Tag, Upload } from 'lucide-react';
@@ -287,8 +288,8 @@ export default function Show({ unit, rentangRegister, unitRentang = [], mutasi, 
                         <section className="rounded-2xl border border-slate-200 bg-white p-5">
                             <h2 className="mb-3 font-bold text-slate-800">Perubahan</h2>
                             <form onSubmit={simpan} className="space-y-3">
-                                <label className="block text-xs font-semibold text-slate-600">
-                                    Kondisi
+                                <WajibNote />
+                                <FieldLabel label="Kondisi" required>
                                     <select
                                         value={form.data.kondisi}
                                         onChange={(e) => form.setData('kondisi', e.target.value)}
@@ -301,7 +302,7 @@ export default function Show({ unit, rentangRegister, unitRentang = [], mutasi, 
                                         ))}
                                     </select>
                                     {form.errors.kondisi && <p className="mt-1 text-xs text-rose-600">{form.errors.kondisi}</p>}
-                                </label>
+                                </FieldLabel>
 
                                 <label className="block text-xs font-semibold text-slate-600">
                                     Ruang
@@ -449,6 +450,7 @@ export default function Show({ unit, rentangRegister, unitRentang = [], mutasi, 
                         </div>
 
                         <form onSubmit={simpan} className="space-y-4">
+                            <WajibNote />
                             <ul className="divide-y divide-slate-100 rounded-xl border border-slate-200">
                                 {itemsForm.map((item) => (
                                     <li key={item.id} className="p-3">
@@ -463,8 +465,7 @@ export default function Show({ unit, rentangRegister, unitRentang = [], mutasi, 
                                             )}
                                         </div>
                                         <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
-                                            <label className="block text-xs font-semibold text-slate-600">
-                                                Kondisi
+                                            <FieldLabel label="Kondisi" required>
                                                 <select
                                                     value={item.kondisi}
                                                     onChange={(e) => ubahItem(item.id, 'kondisi', e.target.value)}
@@ -476,7 +477,7 @@ export default function Show({ unit, rentangRegister, unitRentang = [], mutasi, 
                                                         </option>
                                                     ))}
                                                 </select>
-                                            </label>
+                                            </FieldLabel>
                                             <label className="block text-xs font-semibold text-slate-600">
                                                 Ruang
                                                 <select

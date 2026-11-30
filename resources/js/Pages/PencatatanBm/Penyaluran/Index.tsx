@@ -5,6 +5,7 @@ import Modal from '@/Components/Modal';
 import ConfirmDialog from '@/Components/ConfirmDialog';
 import EmptyState from '@/Components/EmptyState';
 import SearchInput from '@/Components/SearchInput';
+import FieldLabel, { WajibNote } from '@/Components/FieldLabel';
 import { bukaPdfDokumen } from '@/Utils/dokumen';
 import { tanggalHariIni } from '@/Utils/format';
 import { Download, FileText, Pencil, RotateCcw, Save } from 'lucide-react';
@@ -390,8 +391,7 @@ export default function Index({ baris, ruangList, pegawaiList, bulanList, tahunL
                                                     ))}
                                                 </select>
                                             </label>
-                                            <label className="block text-xs font-semibold text-slate-600">
-                                                Ruang
+                                            <FieldLabel label="Ruang" required>
                                                 <select
                                                     value={nilai.ruang_id}
                                                     disabled={b.sudah_disalurkan}
@@ -404,7 +404,7 @@ export default function Index({ baris, ruangList, pegawaiList, bulanList, tahunL
                                                         <option key={r.id} value={r.id}>{r.nama_ruang}</option>
                                                     ))}
                                                 </select>
-                                            </label>
+                                            </FieldLabel>
                                             <div className="grid grid-cols-2 gap-2">
                                                 <label className="block text-xs font-semibold text-slate-600">
                                                     Jumlah Disalurkan
@@ -486,7 +486,9 @@ export default function Index({ baris, ruangList, pegawaiList, bulanList, tahunL
                                     <th className="px-2 py-1">Satuan</th>
                                     <th className="px-2 py-1">Harga Satuan</th>
                                     <th className="px-2 py-1">Nama Penerima</th>
-                                    <th className="px-2 py-1">Ruang</th>
+                                    <th className="px-2 py-1">
+                                        Ruang <span className="text-rose-500" aria-hidden="true">*</span>
+                                    </th>
                                     <th className="px-2 py-1">Vol</th>
                                     <th colSpan={3}></th>
                                 </tr>
@@ -641,15 +643,17 @@ export default function Index({ baris, ruangList, pegawaiList, bulanList, tahunL
                 </section>
 
                 <section className="flex flex-wrap items-end gap-3 rounded-2xl border border-slate-200 bg-white p-4">
-                    <label className="text-xs font-semibold text-slate-600">
-                        Tanggal Penyaluran
+                    <div className="w-full">
+                        <WajibNote />
+                    </div>
+                    <FieldLabel label="Tanggal Penyaluran" required className="text-xs font-semibold text-slate-600">
                         <input
                             type="date"
                             value={tanggal}
                             onChange={(e) => setTanggal(e.target.value)}
                             className="mt-1 block rounded-xl border border-slate-300 px-3 py-2 text-sm"
                         />
-                    </label>
+                    </FieldLabel>
                     <button
                         type="button"
                         onClick={simpan}

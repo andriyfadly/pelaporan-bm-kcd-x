@@ -288,6 +288,11 @@ itu hilang begitu kolom mulai diketik dan **bukan** nilai bawaan — kolom yang
 wajib tetap harus diisi sendiri. Kolom tanggal tidak punya petunjuk karena
 memakai pemilih tanggal bawaan browser.
 
+Kolom yang **wajib diisi** diberi tanda bintang merah di belakang labelnya, dan
+di atas form ada keterangan `* wajib diisi`. Pada form **Mutasi**, Ruang Tujuan
+dan Penanggung Jawab tidak bertanda bintang karena cukup salah satu yang diisi
+— keterangan di bawah kedua kolom itu menyebutkannya.
+
 ### 7.3 Impor Excel/CSV
 
 1. Pada form yang sama, klik **Unduh template** untuk mendapat berkas acuan.
