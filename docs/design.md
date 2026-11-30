@@ -336,6 +336,9 @@ sudah dinaikkan ke `slate-500`. Jangan turunkan lagi saat mengubah halaman.
 - [ ] Widget/filter clickable? `<button>` + `aria-pressed` (bukan `div onClick`).
 - [ ] Toggle expand-baris? `aria-expanded` + `aria-label`.
 - [ ] Filter tanpa label visual (select/date)? `aria-label` eksplisit.
+- [ ] Input/textarea baru? Beri `placeholder` petunjuk format/batas nilai
+      (`Otomatis` untuk `readOnly` dari server); `select`/`date`/`checkbox`/
+      `radio`/`file`/`hidden` dikecualikan (§5).
 - [ ] Tombol ikon baru? Beri `aria-label` + `title`; toggle dropdown beri `aria-expanded`.
 - [ ] Teks di atas tint berwarna? Pakai shade hue yang sama, bukan `slate-*`.
 - [ ] Teks/glyph redup minimal `slate-400` (bukan `slate-300`).
