@@ -97,7 +97,7 @@ Header kartu dan tombol utama memakai warna primer biru solid (`bg-blue-600`, ho
 | `PeriodeFilter` | `path`, `periode`, `sumberDana`, `extra?` | Pemilih bulan/tahun laporan; satu-satunya pembentuk parameter `bulan`/`tahun`; full-width di mobile |
 | `SearchInput` | `value`, `onChange`, `placeholder?`, `className?`, `ariaLabel?`, `debounceMs?` | Ikon Search + tombol clear + `aria-label` (fallback ke placeholder); gunakan `debounceMs={350}` untuk pencarian server-side (`router.get`) agar ketikan tidak tertimpa response XHR lama |
 | `EmptyState` | `title?`, `description?`, `icon?`, `action?` | Data kosong / filter tak cocok; `action` untuk tombol ajakan (mis. "Tambah Barang Pertama") |
-| `Modal` | `isOpen`, `onClose`, `title`, `maxWidth?` | Form tambah/edit; `role="dialog"` + `aria-modal` + `aria-labelledby`, focus trap, focus restore, ESC, scroll lock |
+| `Modal` | `isOpen`, `onClose`, `title`, `maxWidth?` | Form tambah/edit; `role="dialog"` + `aria-modal` + `aria-labelledby`, focus trap, focus restore, ESC, scroll lock; `onClose` disimpan di ref agar `useEffect` hanya bergantung pada `[isOpen]` (tidak mencuri fokus saat mengetik), fokus awal mengarah ke input aktif pertama di body modal (bukan tombol `X`) |
 | `ConfirmDialog` | `title`, `message`, `confirmText`, `isDestructive` | Hapus, kirim laporan, kunci, ACC, buka kunci, logout |
 | `StatusBadge` | status | `draft`/`menunggu_approval`/`disetujui`/kunci |
 | `CardStat` | label, nilai, ikon, `color?`, `subtext?` | Kartu metrik dashboard; padding `p-4` di mobile, `sm:p-5` di atasnya |

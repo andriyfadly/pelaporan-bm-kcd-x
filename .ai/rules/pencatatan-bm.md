@@ -4,7 +4,9 @@ paths:
   - 'app/Services/PencatatanBm/**'
   - 'resources/js/Pages/PencatatanBm/**'
   - 'resources/js/Layouts/AppLayout.tsx'
+  - 'resources/js/Components/Modal.tsx'
   - 'resources/js/Components/SearchInput.tsx'
+  - 'resources/views/pencatatan-bm/**'
   - 'resources/js/Utils/dokumen.ts'
   - 'resources/js/Utils/format.ts'
 ---
@@ -22,8 +24,13 @@ paths:
 
 ## Unduhan PDF & Link Non-Inertia
 - Menu sidebar **Buku Inventaris** mengarah ke halaman filter `/pencatatan-bm/buku-inventaris` (paritas `cetak_buku_inventaris.php`: Tanggal Laporan, Tahun Perolehan distinct DESC, Semester, preview Kepala Sekolah), bukan langsung mengunduh PDF.
+- Template PDF tabel lebar di DomPDF (seperti 18 kolom `resources/views/pencatatan-bm/buku-inventaris.blade.php` pada F4 landscape `330×215mm`, `Helvetica 7.5pt`) WAJIB memakai `width: 100%` tanpa `table-layout: fixed` dan lebar kolom dalam persen yang berjumlah tepat `100%` — `table-layout: fixed` membuat DomPDF membagi semua kolom sama lebar, sedangkan satuan `mm` menyebabkan padding/border meluber dan memotong kolom kanan.
 - Tautan langsung menuju endpoint `->download()` (seperti tombol **Generate Laporan PDF** di `/pencatatan-bm/buku-inventaris`) WAJIB memakai tag `<a>` native, **bukan** Inertia `<Link>`, agar browser langsung mengunduh berkas tanpa XHR Inertia.
 - Unduhan PDF setelah POST Inertia (`bukaPdfDokumen` di `resources/js/Utils/dokumen.ts`) WAJIB memicu klik elemen `<a>` dinamis, **bukan** `window.open(..., '_blank')` yang diblokir popup blocker browser pada callback async.
+
+## Modal Fokus & Stabilitas Input
+- Di `resources/js/Components/Modal.tsx`, simpan `onClose` pada `useRef` sehingga `useEffect` pengelolaan keyboard/fokus hanya bergantung pada `[isOpen]` (jangan masukkan `onClose` ke dependency array karena parent re-render tiap ketikan akan memicu ulang efek dan mencuri fokus input).
+- Fokus awal saat modal terbuka WAJIB menargetkan input/select/textarea aktif pertama di dalam `bodyRef` (skip `readonly`/`disabled`/`hidden`), bukan tombol `X` (Tutup dialog) di header modal.
 
 ## Pencarian Server-Side
 - Semua input pencarian yang memanggil `router.get()` WAJIB memakai `<SearchInput debounceMs={350} ... />` (local state + debounce) — jangan binding langsung ke prop `filter.search` tanpa debounce karena response XHR lama akan menimpa ketikan user.

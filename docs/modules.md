@@ -155,7 +155,12 @@ bukan inventaris aktif.
   **Buku Inventaris** 18 kolom melalui halaman filter `/pencatatan-bm/buku-inventaris`
   (Tanggal Laporan, Tahun Perolehan unik terurut terbaru→terlama, Semester,
   preview Penanda Tangan Kepala Sekolah, dan tombol **Generate Laporan PDF** via
-  tautan `<a>` native ke `/pencatatan-bm/dokumen/buku-inventaris`), dan label
+  tautan `<a>` native ke `/pencatatan-bm/dokumen/buku-inventaris`; template PDF
+  `resources/views/pencatatan-bm/buku-inventaris.blade.php` memakai kertas F4
+  landscape `330×215mm`, font `Helvetica 7.5pt`, proporsi kolom persen penuh
+  `100%` tanpa `table-layout: fixed` agar DomPDF tidak membagi kolom sama lebar
+  maupun memotong kolom kanan, Title Case `merk_tipe`, serta footer `Halaman X`),
+  dan label
   aset 2-up yang QR-nya mengarah ke halaman Kartu Barang publik
   (`/kartu-barang/{unit}`, dapat dipindai tanpa login).
 - **Data Pengguna Barang** (`/pencatatan-bm/pengguna`): aset per pegawai pemegang

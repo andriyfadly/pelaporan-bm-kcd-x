@@ -20,7 +20,10 @@ const MAX_WIDTH_CLASSES: Record<string, string> = {
 
 export default function Modal({ isOpen, onClose, title, children, maxWidth = 'lg' }: ModalProps) {
     const dialogRef = useRef<HTMLDivElement>(null);
+    const bodyRef = useRef<HTMLDivElement>(null);
     const sebelumnyaFokus = useRef<HTMLElement | null>(null);
+    const onCloseRef = useRef(onClose);
+    onCloseRef.current = onClose;
     // Satu halaman bisa merender beberapa modal sekaligus; id judul harus unik
     // agar `aria-labelledby` tidak menunjuk judul modal yang salah.
     const judulId = useId();
@@ -32,7 +35,7 @@ export default function Modal({ isOpen, onClose, title, children, maxWidth = 'lg
 
         const handleKeyDown = (e: KeyboardEvent) => {
             if (e.key === 'Escape') {
-                onClose();
+                onCloseRef.current();
 
                 return;
             }
@@ -67,11 +70,13 @@ export default function Modal({ isOpen, onClose, title, children, maxWidth = 'lg
         document.addEventListener('keydown', handleKeyDown);
         document.body.style.overflow = 'hidden';
 
-        // Fokus ke elemen pertama supaya pembaca layar langsung membacakan
-        // judul, bukan tetap di tombol pemicu di belakang backdrop.
-        const fokusableAwal = dialogRef.current?.querySelector<HTMLElement>(
-            'input:not([type="hidden"]), select, textarea, button',
-        );
+        // Fokus ke field pertama di body modal (bukan tombol X di header).
+        const fokusableAwal =
+            bodyRef.current?.querySelector<HTMLElement>(
+                'input:not([type="hidden"]):not([readonly]):not([disabled]), select:not([disabled]), textarea:not([readonly]):not([disabled])',
+            ) ??
+            bodyRef.current?.querySelector<HTMLElement>('button:not([disabled]), a[href]') ??
+            dialogRef.current?.querySelector<HTMLElement>('button:not([disabled])');
         fokusableAwal?.focus();
 
         return () => {
@@ -79,7 +84,7 @@ export default function Modal({ isOpen, onClose, title, children, maxWidth = 'lg
             document.body.style.overflow = '';
             sebelumnyaFokus.current?.focus();
         };
-    }, [isOpen, onClose]);
+    }, [isOpen]);
 
     if (!isOpen) {
         return null;
@@ -114,7 +119,7 @@ export default function Modal({ isOpen, onClose, title, children, maxWidth = 'lg
                         <X className="w-5 h-5" />
                     </button>
                 </div>
-                <div className="p-6 overflow-y-auto">{children}</div>
+                <div ref={bodyRef} className="p-6 overflow-y-auto">{children}</div>
             </div>
         </div>
     );
