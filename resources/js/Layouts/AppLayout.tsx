@@ -127,7 +127,12 @@ function BhpHtmlMenu({ currentPath, collapsed, openBhp, setOpenBhp, permissions 
         const prefixSlash = prefix + '/';
 
         return (
-            <div key={sumberDana} className="pt-1">
+            <div
+                key={sumberDana}
+                data-sidebar-section={openSection ? 'expanded' : undefined}
+                data-sidebar-active={isActive ? 'true' : undefined}
+                className="pt-1"
+            >
                 <button
                     type="button"
                     onClick={() => setOpenSection(!openSection)}
@@ -256,7 +261,11 @@ function BhpHtmlMenu({ currentPath, collapsed, openBhp, setOpenBhp, permissions 
     };
 
     return (
-        <div className="pt-4">
+        <div
+            data-sidebar-section={openBhp ? 'expanded' : undefined}
+            data-sidebar-active={isBhpActive ? 'true' : undefined}
+            className="pt-4"
+        >
             {!collapsed && (
                 <div className="text-[11px] font-bold text-slate-400 uppercase tracking-wider px-3 pb-2">
                     Distribusi BHP
@@ -322,13 +331,14 @@ export default function AppLayout({ title = 'Dashboard', children }: Props) {
     const [collapsed, setCollapsed] = useState(false);
     const [mobileOpen, setMobileOpen] = useState(false);
     const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
-    const { auth } = usePage<any>().props;
+    const page = usePage<any>();
+    const { auth } = page.props;
 
     const user = auth?.user;
     const sekolah = user?.sekolah;
     const namaSekolahTampil = sekolah?.nama_sekolah || 'Dinas / Administrator';
 
-    const currentPath = window.location.pathname;
+    const currentPath = (page.url || window.location.pathname).split('?')[0];
 
     const roles: string[] = user?.roles || [];
     const permissions: string[] = user?.permissions || [];
@@ -369,44 +379,79 @@ export default function AppLayout({ title = 'Dashboard', children }: Props) {
         const nav = sidebarNavRef.current;
         if (!nav) return;
 
-        try {
-            const saved = window.sessionStorage.getItem(SIDEBAR_SCROLL_KEY);
-            if (saved !== null) {
-                const top = Number(saved);
-                if (Number.isFinite(top)) {
-                    nav.scrollTop = top;
+        const scrollToActive = () => {
+            const navRect = nav.getBoundingClientRect();
+            if (navRect.height === 0) return;
+
+            const links = Array.from(nav.querySelectorAll<HTMLAnchorElement>('a[href]'));
+            let activeLink: HTMLAnchorElement | null = null;
+            let bestLen = -1;
+
+            for (const link of links) {
+                const href = link.getAttribute('href') || '';
+                if (!href.startsWith('/')) continue;
+                const path = href.split('?')[0];
+                const matched =
+                    currentPath === path ||
+                    (path !== '/' && currentPath.startsWith(`${path}/`));
+                if (matched && path.length > bestLen) {
+                    bestLen = path.length;
+                    activeLink = link;
                 }
             }
-        } catch {
-            // Abaikan jika sessionStorage tidak tersedia.
-        }
 
-        const links = Array.from(nav.querySelectorAll<HTMLAnchorElement>('a[href]'));
-        let activeLink: HTMLAnchorElement | null = null;
-        let bestLen = -1;
+            // Prioritaskan section aktif terdalam yang sedang expand (mis. BHP BOS di dalam BHP,
+            // atau Pencatatan BM) agar pada layar kecil tidak perlu scroll manual ke bawah.
+            const activeSections = Array.from(
+                nav.querySelectorAll<HTMLElement>('[data-sidebar-section="expanded"][data-sidebar-active="true"]'),
+            );
+            const activeSection = activeSections[activeSections.length - 1] ?? null;
 
-        for (const link of links) {
-            const href = link.getAttribute('href') || '';
-            if (!href.startsWith('/')) continue;
-            const path = href.split('?')[0];
-            const matched =
-                currentPath === path ||
-                (path !== '/' && currentPath.startsWith(`${path}/`));
-            if (matched && path.length > bestLen) {
-                bestLen = path.length;
-                activeLink = link;
+            if (activeSection) {
+                const sectionRect = activeSection.getBoundingClientRect();
+                let nextScrollTop = nav.scrollTop + (sectionRect.top - navRect.top) - 8;
+
+                if (activeLink) {
+                    const linkRect = activeLink.getBoundingClientRect();
+                    const linkTopInNav = nav.scrollTop + (linkRect.top - navRect.top);
+                    const linkBottomInNav = linkTopInNav + linkRect.height;
+                    if (linkBottomInNav > nextScrollTop + navRect.height - 16) {
+                        nextScrollTop = linkTopInNav - navRect.height / 2 + linkRect.height / 2;
+                    }
+                }
+
+                nav.scrollTop = Math.max(0, nextScrollTop);
+                return;
             }
-        }
 
-        if (activeLink) {
-            const navRect = nav.getBoundingClientRect();
-            const linkRect = activeLink.getBoundingClientRect();
-            const outOfView = linkRect.top < navRect.top || linkRect.bottom > navRect.bottom;
-            if (outOfView) {
-                nav.scrollTop += linkRect.top - navRect.top - navRect.height / 2 + linkRect.height / 2;
+            try {
+                const saved = window.sessionStorage.getItem(SIDEBAR_SCROLL_KEY);
+                if (saved !== null) {
+                    const top = Number(saved);
+                    if (Number.isFinite(top)) {
+                        nav.scrollTop = top;
+                    }
+                }
+            } catch {
+                // Abaikan jika sessionStorage tidak tersedia.
             }
-        }
-    }, [currentPath]);
+
+            if (activeLink) {
+                const linkRect = activeLink.getBoundingClientRect();
+                const outOfView = linkRect.top < navRect.top || linkRect.bottom > navRect.bottom;
+                if (outOfView) {
+                    nav.scrollTop = Math.max(
+                        0,
+                        nav.scrollTop + (linkRect.top - navRect.top) - navRect.height / 2 + linkRect.height / 2,
+                    );
+                }
+            }
+        };
+
+        scrollToActive();
+        const frameId = window.requestAnimationFrame(scrollToActive);
+        return () => window.cancelAnimationFrame(frameId);
+    }, [currentPath, mobileOpen]);
 
     useEffect(() => {
         document.body.style.overflow = mobileOpen ? 'hidden' : '';
@@ -485,7 +530,10 @@ export default function AppLayout({ title = 'Dashboard', children }: Props) {
                             </Link>
 
                             {/* Master Data Dropdown */}
-                            <div>
+                            <div
+                                data-sidebar-section={openMaster ? 'expanded' : undefined}
+                                data-sidebar-active={isMasterActive ? 'true' : undefined}
+                            >
                                 <button
                                     type="button"
                                     onClick={() => setOpenMaster(!openMaster)}
@@ -591,7 +639,10 @@ export default function AppLayout({ title = 'Dashboard', children }: Props) {
                             )}
 
                             {/* Laporan Dropdown */}
-                            <div>
+                            <div
+                                data-sidebar-section={openLaporan ? 'expanded' : undefined}
+                                data-sidebar-active={isLaporanActive ? 'true' : undefined}
+                            >
                                 <button
                                     type="button"
                                     onClick={() => setOpenLaporan(!openLaporan)}
@@ -633,7 +684,10 @@ export default function AppLayout({ title = 'Dashboard', children }: Props) {
                             {canBhp && <BhpHtmlMenu currentPath={currentPath} collapsed={collapsed} openBhp={openBhp} setOpenBhp={setOpenBhp} permissions={permissions} />}
 
                             {canPencatatan && (
-                                <div>
+                                <div
+                                    data-sidebar-section={openPencatatan ? 'expanded' : undefined}
+                                    data-sidebar-active={isPencatatanActive ? 'true' : undefined}
+                                >
                                     <button
                                         type="button"
                                         onClick={() => setOpenPencatatan(!openPencatatan)}
@@ -841,7 +895,10 @@ export default function AppLayout({ title = 'Dashboard', children }: Props) {
                             {canBhp && <BhpHtmlMenu currentPath={currentPath} collapsed={collapsed} openBhp={openBhp} setOpenBhp={setOpenBhp} permissions={permissions} />}
 
                             {canPencatatan && (
-                                <div>
+                                <div
+                                    data-sidebar-section={openPencatatan ? 'expanded' : undefined}
+                                    data-sidebar-active={isPencatatanActive ? 'true' : undefined}
+                                >
                                     <button
                                         type="button"
                                         onClick={() => setOpenPencatatan(!openPencatatan)}
@@ -971,7 +1028,10 @@ export default function AppLayout({ title = 'Dashboard', children }: Props) {
                             )}
 
                             {(canRuang || canPegawai || canJabatan || canPenugasan || canMasterData) && (
-                                <div>
+                                <div
+                                    data-sidebar-section={openMasterDataAset ? 'expanded' : undefined}
+                                    data-sidebar-active={isMasterDataActive ? 'true' : undefined}
+                                >
                                     <button
                                         type="button"
                                         onClick={() => setOpenMasterDataAset(!openMasterDataAset)}

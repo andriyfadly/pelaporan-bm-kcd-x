@@ -109,14 +109,33 @@ class InventarisController extends Controller
             'fotoTerbaru:id,inventaris_unit_id',
         ]);
 
-        $mutasi = Mutasi::where('inventaris_unit_id', $unit->id)
-            ->with(['asalRuang:id,nama_ruang', 'tujuanRuang:id,nama_ruang', 'asalPegawai:id,nama_lengkap', 'tujuanPegawai:id,nama_lengkap', 'user:id,name'])
+        $rentangUnits = $this->ambilRentangUnit($unit);
+
+        $mutasi = Mutasi::whereIn('inventaris_unit_id', $rentangUnits->pluck('id')->all())
+            ->with([
+                'unit:id,nomor_register',
+                'asalRuang:id,nama_ruang', 'tujuanRuang:id,nama_ruang',
+                'asalPegawai:id,nama_lengkap', 'tujuanPegawai:id,nama_lengkap',
+                'user:id,name',
+            ])
             ->latest('tanggal')
             ->latest('created_at')
             ->get();
 
         return Inertia::render('PencatatanBm/Inventaris/Show', [
             'unit' => $unit,
+            'rentangRegister' => RentangRegister::dari($rentangUnits->pluck('nomor_register')->all()),
+            'unitRentang' => $rentangUnits->map(fn (InventarisUnit $u): array => [
+                'id' => $u->id,
+                'nomor_register' => $u->nomor_register,
+                'kondisi' => $u->kondisi,
+                'ruang_id' => $u->ruang_id,
+                'pegawai_id' => $u->pegawai_id,
+                'keterangan' => $u->keterangan,
+                'status' => $u->status,
+                'ruang' => $u->ruang ? ['id' => $u->ruang->id, 'nama_ruang' => $u->ruang->nama_ruang] : null,
+                'pegawai' => $u->pegawai ? ['id' => $u->pegawai->id, 'nama_lengkap' => $u->pegawai->nama_lengkap] : null,
+            ])->values()->all(),
             'mutasi' => $mutasi,
             'ruangList' => Ruang::where('sekolah_id', $unit->sekolah_id)->orderBy('nama_ruang')->get(['id', 'nama_ruang']),
             'pegawaiList' => Pegawai::where('sekolah_id', $unit->sekolah_id)->orderBy('nama_lengkap')->get(['id', 'nama_lengkap']),
@@ -161,18 +180,89 @@ class InventarisController extends Controller
     {
         $this->pastikanSekolahSendiri($request, $unit->sekolah_id);
         Gate::authorize('update', $unit);
+
+        $validated = $request->validated();
+
+        if (isset($validated['items']) && is_array($validated['items'])) {
+            $itemMap = collect($validated['items'])->keyBy('id');
+            $targetIds = $itemMap->keys()->all();
+
+            $targets = InventarisUnit::query()
+                ->where('sekolah_id', $unit->sekolah_id)
+                ->whereIn('id', $targetIds)
+                ->orderBy('nomor_register')
+                ->get();
+
+            if ($targets->count() !== count($targetIds)) {
+                abort(404);
+            }
+
+            $diubah = 0;
+
+            DB::transaction(function () use ($targets, $itemMap, $request, &$diubah): void {
+                foreach ($targets as $target) {
+                    $this->pastikanSekolahSendiri($request, $target->sekolah_id);
+                    Gate::authorize('update', $target);
+                    $this->pastikanBisaDiubah($target);
+
+                    /** @var array<string, mixed> $item */
+                    $item = $itemMap->get($target->id);
+                    $belumDisalurkan = $target->ruang_id === null && $target->pegawai_id === null;
+
+                    $ruangBaru = $belumDisalurkan ? null : ($item['ruang_id'] ?? null);
+                    $pegawaiBaru = $belumDisalurkan ? null : ($item['pegawai_id'] ?? null);
+                    $kondisiBaru = $item['kondisi'];
+                    $keteranganBaru = array_key_exists('keterangan', $item) ? $item['keterangan'] : $target->keterangan;
+
+                    $berubah = $kondisiBaru !== $target->kondisi
+                        || $ruangBaru !== $target->ruang_id
+                        || $pegawaiBaru !== $target->pegawai_id
+                        || $keteranganBaru !== $target->keterangan;
+
+                    if (! $berubah) {
+                        continue;
+                    }
+
+                    $this->mutasi->koreksi(
+                        $target,
+                        [
+                            'kondisi' => $kondisiBaru,
+                            'ruang_id' => $ruangBaru,
+                            'pegawai_id' => $pegawaiBaru,
+                            'keterangan' => $keteranganBaru,
+                            'tanggal' => now()->toDateString(),
+                        ],
+                        (string) $request->user()->id,
+                    );
+
+                    if (array_key_exists('keterangan', $item)) {
+                        $target->update(['keterangan' => $keteranganBaru]);
+                    }
+
+                    $diubah++;
+                }
+            });
+
+            return back()->with(
+                'success',
+                $diubah > 0
+                    ? "Kondisi / penempatan {$diubah} unit diperbarui."
+                    : 'Tidak ada perubahan pada unit yang dipilih.',
+            );
+        }
+
         $this->pastikanBisaDiubah($unit);
 
         // Lewat service supaya koreksi kondisi/penempatan juga meninggalkan
         // histori; jenisnya (koreksi/penyaluran/mutasi) ditentukan dari state unit.
         $this->mutasi->koreksi(
             $unit,
-            $request->validated() + ['tanggal' => now()->toDateString()],
+            $validated + ['tanggal' => now()->toDateString()],
             (string) $request->user()->id,
         );
 
         if ($request->has('keterangan')) {
-            $unit->update(['keterangan' => $request->validated()['keterangan']]);
+            $unit->update(['keterangan' => $validated['keterangan']]);
         }
 
         return back()->with('success', "Kondisi unit {$unit->nomor_register} diperbarui.");
@@ -444,18 +534,9 @@ class InventarisController extends Controller
         }
     }
 
-    /**
-     * Kelompokkan unit dengan atribut barang yang sama menjadi satu baris
-     * rentang nomor register berurutan (mengikuti `import_barang.php` acuan).
-     *
-     * @param  Collection<int, InventarisUnit>  $units
-     * @return Collection<int, array<string, mixed>>
-     */
-    private function susunKelompokRentang(Collection $units): Collection
+    private function kunciKelompok(InventarisUnit $unit): string
     {
-        $baris = [];
-
-        foreach ($units->groupBy(fn (InventarisUnit $unit): string => implode('|', [
+        return implode('|', [
             $unit->sekolah_id,
             $unit->kode_barang,
             $unit->tahun_perolehan,
@@ -468,7 +549,50 @@ class InventarisController extends Controller
             $unit->satuan,
             $unit->asal_perolehan,
             $unit->no_sertifikat,
-        ])) as $kelompok) {
+        ]);
+    }
+
+    /**
+     * Ambil seluruh unit dalam rentang register berurutan yang sama dengan `$unit`.
+     *
+     * @return Collection<int, InventarisUnit>
+     */
+    private function ambilRentangUnit(InventarisUnit $unit): Collection
+    {
+        $kunci = $this->kunciKelompok($unit);
+
+        $kandidat = InventarisUnit::query()
+            ->where('sekolah_id', $unit->sekolah_id)
+            ->where('kode_barang', $unit->kode_barang)
+            ->where('tahun_perolehan', $unit->tahun_perolehan)
+            ->whereIn('status', $this->statusTampil())
+            ->with(['ruang:id,nama_ruang', 'pegawai:id,nama_lengkap'])
+            ->orderBy('nomor_register')
+            ->get()
+            ->filter(fn (InventarisUnit $u): bool => $this->kunciKelompok($u) === $kunci)
+            ->values();
+
+        foreach (RentangRegister::potongRun($kandidat) as $run) {
+            if ($run->contains('id', $unit->id)) {
+                return $run->values();
+            }
+        }
+
+        return collect([$unit]);
+    }
+
+    /**
+     * Kelompokkan unit dengan atribut barang yang sama menjadi satu baris
+     * rentang nomor register berurutan (mengikuti `import_barang.php` acuan).
+     *
+     * @param  Collection<int, InventarisUnit>  $units
+     * @return Collection<int, array<string, mixed>>
+     */
+    private function susunKelompokRentang(Collection $units): Collection
+    {
+        $baris = [];
+
+        foreach ($units->groupBy(fn (InventarisUnit $unit): string => $this->kunciKelompok($unit)) as $kelompok) {
             foreach (RentangRegister::potongRun($kelompok->sortBy('nomor_register')->values()) as $run) {
                 $pertama = $run->first();
                 $fotoUnit = $run->first(fn (InventarisUnit $u): bool => $u->fotoTerbaru !== null);

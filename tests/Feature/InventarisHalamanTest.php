@@ -93,6 +93,83 @@ class InventarisHalamanTest extends TestCase
                 ->where('units.data.0.volume', 4));
     }
 
+    public function test_detail_inventaris_dan_ubah_kondisi_penempatan_mencakup_semua_unit_dalam_rentang(): void
+    {
+        $ruangA = activity()->withoutLogging(fn () => Ruang::create(['sekolah_id' => $this->sekolah->id, 'nama_ruang' => 'Lab A']));
+        $ruangB = activity()->withoutLogging(fn () => Ruang::create(['sekolah_id' => $this->sekolah->id, 'nama_ruang' => 'Lab B']));
+        $pegawai = activity()->withoutLogging(fn () => Pegawai::create(['sekolah_id' => $this->sekolah->id, 'nama_lengkap' => 'Siti']));
+
+        $units = app(PendaftaranInventarisService::class)->daftarkan($this->sekolah->id, [
+            'kode_barang' => '1.3.2.10.01.02.011',
+            'nama_barang' => 'Proyektor',
+            'merk_tipe' => 'Epson',
+            'volume' => 3,
+            'tanggal_perolehan' => '2026-04-02',
+        ]);
+
+        // Salurkan unit ke-1 dan ke-2 ke Lab A; unit ke-3 tetap belum disalurkan.
+        $this->actingAs($this->operator)
+            ->post(route('pencatatan-bm.penyaluran.massal'), [
+                'baris' => [[
+                    'unit_ids' => [$units[0]->id, $units[1]->id],
+                    'ruang_id' => $ruangA->id,
+                    'tanggal' => '2026-04-03',
+                ]],
+            ])
+            ->assertRedirect();
+
+        $this->actingAs($this->operator)
+            ->get(route('pencatatan-bm.inventaris.show', $units[0]))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('rentangRegister', '001-003')
+                ->has('unitRentang', 3));
+
+        // Ubah kondisi & penempatan semua detail item sekaligus.
+        $this->actingAs($this->operator)
+            ->put(route('pencatatan-bm.inventaris.kondisi', $units[0]), [
+                'items' => [
+                    [
+                        'id' => $units[0]->id,
+                        'kondisi' => 'RR',
+                        'ruang_id' => $ruangB->id,
+                        'pegawai_id' => $pegawai->id,
+                        'keterangan' => 'Pindah Lab B',
+                    ],
+                    [
+                        'id' => $units[1]->id,
+                        'kondisi' => 'RB',
+                        'ruang_id' => $ruangB->id,
+                        'pegawai_id' => null,
+                        'keterangan' => 'Lampu mati',
+                    ],
+                    [
+                        'id' => $units[2]->id,
+                        'kondisi' => 'RR',
+                        'ruang_id' => $ruangB->id, // harus tetap null karena belum disalurkan
+                        'pegawai_id' => $pegawai->id,
+                        'keterangan' => 'Koreksi gudang',
+                    ],
+                ],
+            ])
+            ->assertRedirect();
+
+        $units[0]->refresh();
+        $units[1]->refresh();
+        $units[2]->refresh();
+
+        $this->assertSame('RR', $units[0]->kondisi);
+        $this->assertSame($ruangB->id, $units[0]->ruang_id);
+        $this->assertSame($pegawai->id, $units[0]->pegawai_id);
+
+        $this->assertSame('RB', $units[1]->kondisi);
+        $this->assertSame($ruangB->id, $units[1]->ruang_id);
+
+        $this->assertSame('RR', $units[2]->kondisi);
+        $this->assertNull($units[2]->ruang_id);
+        $this->assertNull($units[2]->pegawai_id);
+    }
+
     public function test_halaman_mutasi_menampilkan_riwayat_dan_pilihan(): void
     {
         $ruang = activity()->withoutLogging(fn () => Ruang::create(['sekolah_id' => $this->sekolah->id, 'nama_ruang' => 'Ruang Guru']));

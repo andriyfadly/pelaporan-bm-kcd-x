@@ -125,8 +125,12 @@ bukan inventaris aktif.
   ber-debounce. Unit dengan atribut batch sama dan nomor register berurutan
   dikelompokkan menjadi **1 baris rentang** (mis. Vol `4`, No. Reg `001-004`).
   Nomor register pratinjau diambil dari `/pencatatan-bm/inventaris/register-berikutnya`
-  tanpa menaikkan sequence. Halaman detail unit menyediakan ubah kondisi, unggah
-  foto, label, QR, BAST, kartu barang, dan riwayat mutasi.
+  tanpa menaikkan sequence. Halaman detail unit (`/pencatatan-bm/inventaris/{unit}`)
+  menampilkan tanggal perolehan format Indonesia (`formatTanggalIndonesia`),
+  ubah kondisi/penempatan untuk 1 unit maupun seluruh detail unit dalam rentang
+  register (dilengkapi tombol **Terapkan ke Semua**), panduan alur BAST → Pakta
+  Integritas di bagian **Dokumen & Label**, unggah foto, label, QR, kartu barang,
+  dan riwayat mutasi.
 - **Buku Penyaluran** (`/pencatatan-bm/penyaluran`): grid **terpisah 1 baris = 1
   unit** (mengikuti `buku_salur.php` acuan) sambil menampilkan `volume_pengadaan`
   batch-nya, dengan judul kolom 2 tingkat yang di-freeze (`sticky top-0`). Simpan
@@ -135,8 +139,9 @@ bukan inventaris aktif.
   blocker). Tombol Rekap Penyaluran PDF membuka `/pencatatan-bm/rekap-penyaluran`.
 - **Mutasi** (`/pencatatan-bm/mutasi`): perpindahan **setelah** barang berada di
   lokasi. Tujuan wajib (minimal ruang atau pegawai); mengosongkan lokasi bukan
-  mutasi, melainkan pengembalian. Setiap perubahan state meninggalkan satu baris
-  histori; `sekolah_id` tidak berubah.
+  mutasi, melainkan pengembalian. Tanggal riwayat diformat lengkap bahasa
+  Indonesia (`formatTanggalLengkap`, mis. `Senin, 30 November 2026`). Setiap
+  perubahan state meninggalkan satu baris histori; `sekolah_id` tidak berubah.
 - **Pengembalian Barang** (`/pencatatan-bm/pengembalian`): menutup penyaluran
   aktif dan **otomatis menerbitkan Berita Acara Pengembalian bernomor** pada
   transaksi yang sama. Tidak menunggu nomor BAST (mengikuti versi terbaru

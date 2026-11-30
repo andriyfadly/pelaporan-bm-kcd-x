@@ -34,6 +34,47 @@ export function formatTanggalTabel(value: string | null | undefined, kosong = '-
 }
 
 /**
+ * Tanggal Indonesia tanpa nama hari: `30 November 2026`.
+ * Menggunakan tanggal kalender murni (UTC) agar tidak bergeser zona waktu.
+ */
+export function formatTanggalIndonesia(value: string | null | undefined, kosong = '-'): string {
+    const iso = formatTanggal(value, '');
+    if (iso.length !== 10) return kosong;
+    const [tahun, bulan, hari] = iso.split('-').map(Number);
+    if (!tahun || !bulan || !hari) return kosong;
+    const tanggal = new Date(Date.UTC(tahun, bulan - 1, hari));
+    if (Number.isNaN(tanggal.getTime())) return kosong;
+
+    return new Intl.DateTimeFormat('id-ID', {
+        day: 'numeric',
+        month: 'long',
+        year: 'numeric',
+        timeZone: 'UTC',
+    }).format(tanggal);
+}
+
+/**
+ * Tanggal lengkap Indonesia dengan nama hari: `Senin, 30 November 2026`.
+ * Menggunakan tanggal kalender murni (UTC) agar tidak bergeser zona waktu.
+ */
+export function formatTanggalLengkap(value: string | null | undefined, kosong = '-'): string {
+    const iso = formatTanggal(value, '');
+    if (iso.length !== 10) return kosong;
+    const [tahun, bulan, hari] = iso.split('-').map(Number);
+    if (!tahun || !bulan || !hari) return kosong;
+    const tanggal = new Date(Date.UTC(tahun, bulan - 1, hari));
+    if (Number.isNaN(tanggal.getTime())) return kosong;
+
+    return new Intl.DateTimeFormat('id-ID', {
+        weekday: 'long',
+        day: 'numeric',
+        month: 'long',
+        year: 'numeric',
+        timeZone: 'UTC',
+    }).format(tanggal);
+}
+
+/**
  * Tanggal + jam untuk timestamp (`created_at` dan sejenisnya) dalam WIB.
  * Jangan memakai `toISOString()`/`toLocaleString()` tanpa `timeZone`: server
  * mengirim UTC, browser operator bisa berada di zona lain.

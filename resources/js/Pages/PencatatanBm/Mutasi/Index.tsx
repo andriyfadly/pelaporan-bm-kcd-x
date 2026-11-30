@@ -4,6 +4,7 @@ import AppLayout from '@/Layouts/AppLayout';
 import Pagination from '@/Components/Pagination';
 import Modal from '@/Components/Modal';
 import EmptyState from '@/Components/EmptyState';
+import { formatTanggalLengkap } from '@/Utils/format';
 import { ArrowRight, History, Plus } from 'lucide-react';
 
 interface Unit {
@@ -137,7 +138,7 @@ export default function Index({ riwayat, units, ruangList, pegawaiList, kondisiL
                                                 {LABEL_JENIS[item.jenis] ?? item.jenis}
                                             </span>
                                         </div>
-                                        <span className="text-xs text-slate-500">{item.tanggal}</span>
+                                        <span className="text-xs text-slate-500">{formatTanggalLengkap(item.tanggal)}</span>
                                     </div>
                                     <p className="mt-1 flex flex-wrap items-center gap-1 text-xs text-slate-500">
                                         <span>{item.asal_ruang?.nama_ruang ?? '-'}</span>

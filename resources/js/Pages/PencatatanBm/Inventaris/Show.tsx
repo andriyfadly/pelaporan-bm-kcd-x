@@ -2,7 +2,7 @@ import { Head, Link, router, useForm } from '@inertiajs/react';
 import React, { useState } from 'react';
 import AppLayout from '@/Layouts/AppLayout';
 import EmptyState from '@/Components/EmptyState';
-import { formatRupiah, formatTanggalTabel, tanggalHariIni } from '@/Utils/format';
+import { formatRupiah, formatTanggalIndonesia, formatTanggalTabel, tanggalHariIni } from '@/Utils/format';
 import { bukaPdfDokumen } from '@/Utils/dokumen';
 import { ArrowLeft, FileText, History, QrCode, Tag, Upload } from 'lucide-react';
 
@@ -28,6 +28,18 @@ interface Unit {
     foto_terbaru: { id: string } | null;
 }
 
+interface UnitRentangItem {
+    id: string;
+    nomor_register: string;
+    kondisi: string;
+    ruang_id: string | null;
+    pegawai_id: string | null;
+    keterangan: string | null;
+    status: string;
+    ruang?: { id: string; nama_ruang: string } | null;
+    pegawai?: { id: string; nama_lengkap: string } | null;
+}
+
 interface MutasiItem {
     id: string;
     jenis: string;
@@ -35,6 +47,7 @@ interface MutasiItem {
     asal_kondisi: string | null;
     tujuan_kondisi: string | null;
     keterangan: string | null;
+    unit?: { id: string; nomor_register: string } | null;
     asal_ruang?: { nama_ruang: string } | null;
     tujuan_ruang?: { nama_ruang: string } | null;
     asal_pegawai?: { nama_lengkap: string } | null;
@@ -44,10 +57,22 @@ interface MutasiItem {
 
 interface Props {
     unit: Unit;
+    rentangRegister?: string;
+    unitRentang?: UnitRentangItem[];
     mutasi: MutasiItem[];
     ruangList: { id: string; nama_ruang: string }[];
     pegawaiList: { id: string; nama_lengkap: string }[];
     kondisiList: Record<string, string>;
+}
+
+interface FormItemRentang {
+    id: string;
+    nomor_register: string;
+    kondisi: string;
+    ruang_id: string;
+    pegawai_id: string;
+    keterangan: string;
+    belumDisalurkan: boolean;
 }
 
 const LABEL_JENIS: Record<string, string> = {
@@ -57,7 +82,8 @@ const LABEL_JENIS: Record<string, string> = {
     koreksi: 'Koreksi',
 };
 
-export default function Show({ unit, mutasi, ruangList, pegawaiList, kondisiList }: Props) {
+export default function Show({ unit, rentangRegister, unitRentang = [], mutasi, ruangList, pegawaiList, kondisiList }: Props) {
+    const banyakUnit = unitRentang.length > 1;
     const [editing, setEditing] = useState(false);
     const form = useForm({
         kondisi: unit.kondisi,
@@ -65,6 +91,54 @@ export default function Show({ unit, mutasi, ruangList, pegawaiList, kondisiList
         ruang_id: unit.ruang_id ?? '',
         pegawai_id: unit.pegawai_id ?? '',
     });
+
+    const buatItemsAwal = (): FormItemRentang[] =>
+        unitRentang.map((u) => ({
+            id: u.id,
+            nomor_register: u.nomor_register,
+            kondisi: u.kondisi,
+            ruang_id: u.ruang_id ?? '',
+            pegawai_id: u.pegawai_id ?? '',
+            keterangan: u.keterangan ?? '',
+            belumDisalurkan: !u.ruang_id && !u.pegawai_id,
+        }));
+
+    const [itemsForm, setItemsForm] = useState<FormItemRentang[]>(buatItemsAwal);
+    const [terapkanSemua, setTerapkanSemua] = useState({
+        kondisi: unit.kondisi,
+        ruang_id: '',
+        pegawai_id: '',
+        keterangan: '',
+    });
+    const [prosesMassal, setProsesMassal] = useState(false);
+    const [galatMassal, setGalatMassal] = useState<string | null>(null);
+
+    const bukaTutupEdit = () => {
+        setEditing((prev) => {
+            if (!prev) {
+                setItemsForm(buatItemsAwal());
+                setGalatMassal(null);
+            }
+            return !prev;
+        });
+    };
+
+    const ubahItem = (id: string, field: 'kondisi' | 'ruang_id' | 'pegawai_id' | 'keterangan', nilai: string) => {
+        setItemsForm((prev) => prev.map((item) => (item.id === id ? { ...item, [field]: nilai } : item)));
+    };
+
+    const terapkanKeSemuaUnit = () => {
+        setItemsForm((prev) =>
+            prev.map((item) => ({
+                ...item,
+                kondisi: terapkanSemua.kondisi || item.kondisi,
+                ruang_id: !item.belumDisalurkan && terapkanSemua.ruang_id !== '' ? terapkanSemua.ruang_id : item.ruang_id,
+                pegawai_id:
+                    !item.belumDisalurkan && terapkanSemua.pegawai_id !== '' ? terapkanSemua.pegawai_id : item.pegawai_id,
+                keterangan: terapkanSemua.keterangan !== '' ? terapkanSemua.keterangan : item.keterangan,
+            })),
+        );
+    };
 
     const [berkas, setBerkas] = useState<File | null>(null);
     const [unggah, setUnggah] = useState(false);
@@ -120,6 +194,30 @@ export default function Show({ unit, mutasi, ruangList, pegawaiList, kondisiList
 
     const simpan = (e: React.FormEvent) => {
         e.preventDefault();
+        if (banyakUnit) {
+            setProsesMassal(true);
+            setGalatMassal(null);
+            router.put(
+                `/pencatatan-bm/inventaris/${unit.id}/kondisi`,
+                {
+                    items: itemsForm.map((item) => ({
+                        id: item.id,
+                        kondisi: item.kondisi,
+                        ruang_id: item.belumDisalurkan ? null : item.ruang_id || null,
+                        pegawai_id: item.belumDisalurkan ? null : item.pegawai_id || null,
+                        keterangan: item.keterangan || null,
+                    })),
+                },
+                {
+                    preserveScroll: true,
+                    onSuccess: () => setEditing(false),
+                    onError: (errors) => setGalatMassal(Object.values(errors)[0] ?? 'Perubahan gagal disimpan.'),
+                    onFinish: () => setProsesMassal(false),
+                },
+            );
+            return;
+        }
+
         form.put(`/pencatatan-bm/inventaris/${unit.id}/kondisi`, {
             preserveScroll: true,
             onSuccess: () => setEditing(false),
@@ -146,7 +244,7 @@ export default function Show({ unit, mutasi, ruangList, pegawaiList, kondisiList
                         </Link>
                         <div>
                             <h1 className="text-xl font-bold text-slate-800">
-                                {unit.nama_barang ?? 'Unit Inventaris'} · {unit.nomor_register}
+                                {unit.nama_barang ?? 'Unit Inventaris'} · {banyakUnit ? `${rentangRegister} (${unitRentang.length} unit)` : unit.nomor_register}
                             </h1>
                             <p className="font-mono text-xs text-slate-500">{unit.kode_barang}</p>
                         </div>
@@ -160,7 +258,7 @@ export default function Show({ unit, mutasi, ruangList, pegawaiList, kondisiList
                         </a>
                         <button
                             type="button"
-                            onClick={() => setEditing((prev) => !prev)}
+                            onClick={bukaTutupEdit}
                             className="inline-flex items-center justify-center rounded-xl bg-blue-600 px-4 min-h-10 py-2 text-xs font-bold text-white hover:bg-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
                         >
                             {editing ? 'Batal' : 'Ubah Kondisi / Penempatan'}
@@ -169,7 +267,7 @@ export default function Show({ unit, mutasi, ruangList, pegawaiList, kondisiList
                 </header>
 
                 <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-                    <section className="rounded-2xl border border-slate-200 bg-white p-5 lg:col-span-2">
+                    <section className={`rounded-2xl border border-slate-200 bg-white p-5 ${editing && !banyakUnit ? 'lg:col-span-2' : 'lg:col-span-3'}`}>
                         <h2 className="mb-3 font-bold text-slate-800">Data Unit</h2>
                         <dl className="grid grid-cols-1 gap-3 text-sm sm:grid-cols-2">
                             <Baris label="Merk / Tipe" nilai={unit.merk_tipe} />
@@ -177,7 +275,7 @@ export default function Show({ unit, mutasi, ruangList, pegawaiList, kondisiList
                             <Baris label="Asal Perolehan" nilai={unit.asal_perolehan} />
                             <Baris label="No. Sertifikat" nilai={unit.no_sertifikat} />
                             <Baris label="Satuan" nilai={unit.satuan} />
-                            <Baris label="Tanggal Perolehan" nilai={unit.tanggal_perolehan} />
+                            <Baris label="Tanggal Perolehan" nilai={formatTanggalIndonesia(unit.tanggal_perolehan)} />
                             <Baris label="Nilai Perolehan" nilai={formatRupiah(unit.nilai_perolehan_unit)} />
                             <Baris label="No. SPK" nilai={unit.realisasi?.no_spk} />
                             <Baris label="No. BA" nilai={unit.realisasi?.ba_no} />
@@ -185,7 +283,7 @@ export default function Show({ unit, mutasi, ruangList, pegawaiList, kondisiList
                         {unit.keterangan && <p className="mt-4 text-xs text-slate-500">{unit.keterangan}</p>}
                     </section>
 
-                    {editing && (
+                    {editing && !banyakUnit && (
                         <section className="rounded-2xl border border-slate-200 bg-white p-5">
                             <h2 className="mb-3 font-bold text-slate-800">Perubahan</h2>
                             <form onSubmit={simpan} className="space-y-3">
@@ -267,12 +365,216 @@ export default function Show({ unit, mutasi, ruangList, pegawaiList, kondisiList
                     )}
                 </div>
 
+                {editing && banyakUnit && (
+                    <section className="rounded-2xl border border-slate-200 bg-white p-5">
+                        <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+                            <div>
+                                <h2 className="font-bold text-slate-800">
+                                    Ubah Kondisi / Penempatan ({itemsForm.length} Unit · Reg. {rentangRegister})
+                                </h2>
+                                <p className="text-xs text-slate-500">
+                                    Ubah per detail unit di bawah ini atau gunakan terapkan ke semua untuk menyamakan nilai sekaligus.
+                                </p>
+                            </div>
+                        </div>
+
+                        <div className="mb-4 rounded-xl border border-blue-100 bg-blue-50/50 p-3">
+                            <p className="mb-2 text-xs font-bold text-blue-900">Terapkan ke Semua Unit</p>
+                            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-5">
+                                <label className="block text-xs font-semibold text-slate-600">
+                                    Kondisi
+                                    <select
+                                        value={terapkanSemua.kondisi}
+                                        onChange={(e) => setTerapkanSemua((prev) => ({ ...prev, kondisi: e.target.value }))}
+                                        className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                                    >
+                                        {Object.entries(kondisiList).map(([kode, label]) => (
+                                            <option key={kode} value={kode}>
+                                                {label}
+                                            </option>
+                                        ))}
+                                    </select>
+                                </label>
+                                <label className="block text-xs font-semibold text-slate-600">
+                                    Ruang
+                                    <select
+                                        value={terapkanSemua.ruang_id}
+                                        onChange={(e) => setTerapkanSemua((prev) => ({ ...prev, ruang_id: e.target.value }))}
+                                        className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                                    >
+                                        <option value="">Biarkan per unit</option>
+                                        {ruangList.map((ruang) => (
+                                            <option key={ruang.id} value={ruang.id}>
+                                                {ruang.nama_ruang}
+                                            </option>
+                                        ))}
+                                    </select>
+                                </label>
+                                <label className="block text-xs font-semibold text-slate-600">
+                                    Penanggung Jawab
+                                    <select
+                                        value={terapkanSemua.pegawai_id}
+                                        onChange={(e) => setTerapkanSemua((prev) => ({ ...prev, pegawai_id: e.target.value }))}
+                                        className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                                    >
+                                        <option value="">Biarkan per unit</option>
+                                        {pegawaiList.map((pegawai) => (
+                                            <option key={pegawai.id} value={pegawai.id}>
+                                                {pegawai.nama_lengkap}
+                                            </option>
+                                        ))}
+                                    </select>
+                                </label>
+                                <label className="block text-xs font-semibold text-slate-600">
+                                    Keterangan
+                                    <input
+                                        type="text"
+                                        value={terapkanSemua.keterangan}
+                                        onChange={(e) => setTerapkanSemua((prev) => ({ ...prev, keterangan: e.target.value }))}
+                                        placeholder="Opsional"
+                                        className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                                    />
+                                </label>
+                                <div className="flex items-end">
+                                    <button
+                                        type="button"
+                                        onClick={terapkanKeSemuaUnit}
+                                        className="w-full rounded-xl border border-blue-200 bg-white px-3 min-h-10 py-2 text-xs font-bold text-blue-700 hover:bg-blue-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                                    >
+                                        Terapkan ke Semua
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+
+                        <form onSubmit={simpan} className="space-y-4">
+                            <ul className="divide-y divide-slate-100 rounded-xl border border-slate-200">
+                                {itemsForm.map((item) => (
+                                    <li key={item.id} className="p-3">
+                                        <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                                            <span className="font-mono text-xs font-bold text-slate-700">
+                                                Reg. {item.nomor_register}
+                                            </span>
+                                            {item.belumDisalurkan && (
+                                                <span className="rounded-full bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-800">
+                                                    Belum disalurkan (penempatan lewat menu Penyaluran)
+                                                </span>
+                                            )}
+                                        </div>
+                                        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
+                                            <label className="block text-xs font-semibold text-slate-600">
+                                                Kondisi
+                                                <select
+                                                    value={item.kondisi}
+                                                    onChange={(e) => ubahItem(item.id, 'kondisi', e.target.value)}
+                                                    className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                                                >
+                                                    {Object.entries(kondisiList).map(([kode, label]) => (
+                                                        <option key={kode} value={kode}>
+                                                            {label}
+                                                        </option>
+                                                    ))}
+                                                </select>
+                                            </label>
+                                            <label className="block text-xs font-semibold text-slate-600">
+                                                Ruang
+                                                <select
+                                                    value={item.ruang_id}
+                                                    onChange={(e) => ubahItem(item.id, 'ruang_id', e.target.value)}
+                                                    disabled={item.belumDisalurkan}
+                                                    className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 disabled:bg-slate-50 disabled:text-slate-500"
+                                                >
+                                                    <option value="">-</option>
+                                                    {ruangList.map((ruang) => (
+                                                        <option key={ruang.id} value={ruang.id}>
+                                                            {ruang.nama_ruang}
+                                                        </option>
+                                                    ))}
+                                                </select>
+                                            </label>
+                                            <label className="block text-xs font-semibold text-slate-600">
+                                                Penanggung Jawab
+                                                <select
+                                                    value={item.pegawai_id}
+                                                    onChange={(e) => ubahItem(item.id, 'pegawai_id', e.target.value)}
+                                                    disabled={item.belumDisalurkan}
+                                                    className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 disabled:bg-slate-50 disabled:text-slate-500"
+                                                >
+                                                    <option value="">-</option>
+                                                    {pegawaiList.map((pegawai) => (
+                                                        <option key={pegawai.id} value={pegawai.id}>
+                                                            {pegawai.nama_lengkap}
+                                                        </option>
+                                                    ))}
+                                                </select>
+                                            </label>
+                                            <label className="block text-xs font-semibold text-slate-600">
+                                                Keterangan
+                                                <input
+                                                    type="text"
+                                                    value={item.keterangan}
+                                                    onChange={(e) => ubahItem(item.id, 'keterangan', e.target.value)}
+                                                    className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                                                />
+                                            </label>
+                                        </div>
+                                    </li>
+                                ))}
+                            </ul>
+
+                            {galatMassal && <p className="text-xs text-rose-600">{galatMassal}</p>}
+
+                            <div className="flex justify-end gap-2">
+                                <button
+                                    type="button"
+                                    onClick={() => setEditing(false)}
+                                    className="rounded-xl px-4 min-h-10 py-2 text-xs font-bold text-slate-600 hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                                >
+                                    Batal
+                                </button>
+                                <button
+                                    type="submit"
+                                    disabled={prosesMassal}
+                                    className="rounded-xl bg-blue-600 px-5 min-h-11 py-2 text-xs font-bold text-white hover:bg-blue-700 disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                                >
+                                    {prosesMassal ? 'Menyimpan...' : `Simpan Semua (${itemsForm.length} Unit)`}
+                                </button>
+                            </div>
+                        </form>
+                    </section>
+                )}
+
                 <section className="rounded-2xl border border-slate-200 bg-white p-5">
                     <h2 className="mb-1 font-bold text-slate-800">Dokumen & Label</h2>
                     <p className="mb-3 text-xs text-slate-500">
                         Penandatangan diambil dari riwayat penugasan yang berlaku pada tanggal dokumen — isi tanggal lampau bila
                         dokumennya mundur.
                     </p>
+                    <div className="mb-4 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs text-slate-600">
+                        <p className="font-semibold text-slate-700">Alur pembuatan BAST &amp; Pakta Integritas:</p>
+                        <ol className="mt-1 list-decimal space-y-0.5 pl-4">
+                            <li>
+                                Salurkan unit dan tetapkan pegawai penanggung jawab melalui menu{' '}
+                                <Link href="/pencatatan-bm/penyaluran" className="font-semibold text-blue-600 hover:underline">
+                                    Buku Penyaluran
+                                </Link>
+                                .
+                            </li>
+                            <li>
+                                Tentukan <span className="font-semibold text-slate-700">Tanggal dokumen</span>, lalu klik{' '}
+                                <span className="font-semibold text-slate-700">Buat BAST</span> terlebih dahulu (1 BAST aktif mendasari
+                                1 Pakta Integritas).
+                            </li>
+                            <li>
+                                Setelah BAST terbit, klik <span className="font-semibold text-slate-700">Fakta Integritas</span> untuk
+                                mengunduh PDF dan menyimpannya di{' '}
+                                <Link href="/pencatatan-bm/berita-acara" className="font-semibold text-blue-600 hover:underline">
+                                    Rekapan BA
+                                </Link>
+                                .
+                            </li>
+                        </ol>
+                    </div>
                     <label className="mb-3 block w-44 text-xs font-semibold text-slate-600">
                         Tanggal dokumen
                         <input
@@ -321,16 +623,17 @@ export default function Show({ unit, mutasi, ruangList, pegawaiList, kondisiList
                         <img
                             src={`/pencatatan-bm/foto/${unit.foto_terbaru.id}`}
                             alt="Foto unit"
-                            className="mb-3 h-40 rounded-xl border border-slate-200 object-cover"
+                            className="mt-4 mb-3 h-40 rounded-xl border border-slate-200 object-cover"
                         />
                     )}
                     <form onSubmit={kirimFoto} className="mt-4 flex flex-wrap items-center gap-2">
                         <input
+                            id="foto-unit"
                             type="file"
                             accept="image/jpeg,image/png,image/webp"
                             onChange={(e) => setBerkas(e.target.files?.[0] ?? null)}
                             aria-label="Pilih foto unit"
-                            className="text-xs text-slate-600"
+                            className="block w-full max-w-xs cursor-pointer rounded-xl border border-slate-200 bg-slate-50 text-xs text-slate-600 file:mr-3 file:cursor-pointer file:border-0 file:border-r file:border-slate-200 file:bg-white file:px-3 file:py-2.5 file:text-xs file:font-bold file:text-slate-700 hover:file:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
                         />
                         <button
                             type="submit"
@@ -355,7 +658,10 @@ export default function Show({ unit, mutasi, ruangList, pegawaiList, kondisiList
                             {mutasi.map((item) => (
                                 <li key={item.id} className="px-5 py-3 text-sm">
                                     <div className="flex flex-wrap items-center justify-between gap-2">
-                                        <span className="font-semibold text-slate-700">{LABEL_JENIS[item.jenis] ?? item.jenis}</span>
+                                        <span className="font-semibold text-slate-700">
+                                            {LABEL_JENIS[item.jenis] ?? item.jenis}
+                                            {banyakUnit && item.unit?.nomor_register ? ` · Reg. ${item.unit.nomor_register}` : ''}
+                                        </span>
                                         <span className="text-xs text-slate-500">{formatTanggalTabel(item.tanggal)}</span>
                                     </div>
                                     <p className="mt-1 text-xs text-slate-500">

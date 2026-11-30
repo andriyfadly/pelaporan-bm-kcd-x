@@ -324,9 +324,17 @@ Ada dua jalur, keduanya bermuara ke daftar **Inventaris**:
 
 ### 7.8 Dokumen, label, dan BAST
 
-- **Detail unit** menyediakan Label PDF, QR, tombol **Buat BAST**, dan **Fakta
-  Integritas** (tombol fakta integritas aktif setelah unit punya penanggung
-  jawab).
+- **Detail unit** (`/pencatatan-bm/inventaris/{unit}`) menyediakan **Ubah
+  Kondisi / Penempatan** (untuk item > 1 langsung menampilkan semua detail unit
+  dalam rentang + tombol **Terapkan ke Semua**), unggah foto, Label PDF, QR,
+  tombol **Buat BAST**, dan **Fakta Integritas**.
+- **Alur BAST & Pakta Integritas**:
+  1. Salurkan unit dan tetapkan pegawai penanggung jawab melalui **Buku
+     Penyaluran**.
+  2. Tentukan **Tanggal dokumen**, lalu klik **Buat BAST** terlebih dahulu
+     (1 BAST aktif hanya dapat mendasari 1 Pakta Integritas).
+  3. Setelah BAST terbit, klik **Fakta Integritas** untuk mengunduh PDF dan
+     menyimpannya di **Rekapan BA**.
 - **Berita Acara** (`/pencatatan-bm/berita-acara`) untuk mengoreksi atau
   membatalkan nomor BAST. Nomor yang masih aktif tidak boleh duplikat; nomor
   yang sudah dibatalkan boleh dipakai lagi.
