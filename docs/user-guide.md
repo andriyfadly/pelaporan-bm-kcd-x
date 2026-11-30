@@ -281,6 +281,13 @@ Ada dua jalur, keduanya bermuara ke daftar **Inventaris**:
    Perolehan**, dan **Kondisi**.
 3. Klik **Simpan**. Volume 3 menghasilkan tiga unit dengan register berurutan.
 
+Setiap kolom menampilkan petunjuk abu-abu di dalam kotak isian, mis. `Contoh:
+Lenovo ThinkPad` pada Merek/Tipe, `1–500` pada Volume, dan `Otomatis` pada
+kolom yang terisi sendiri oleh sistem (nomor register, nomor surat). Petunjuk
+itu hilang begitu kolom mulai diketik dan **bukan** nilai bawaan — kolom yang
+wajib tetap harus diisi sendiri. Kolom tanggal tidak punya petunjuk karena
+memakai pemilih tanggal bawaan browser.
+
 ### 7.3 Impor Excel/CSV
 
 1. Pada form yang sama, klik **Unduh template** untuk mendapat berkas acuan.

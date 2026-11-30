@@ -122,7 +122,10 @@ bukan inventaris aktif.
 - **Data Barang Inventaris** (`/pencatatan-bm/inventaris`): konsol input barang —
   input manual, impor Excel/CSV 11 kolom, unduh template, edit, hapus, ubah
   kondisi massal, hapus semua data, filter tahun/sumber perolehan, dan pencarian
-  ber-debounce. Unit dengan atribut batch sama dan nomor register berurutan
+  ber-debounce. Setiap kolom isian memberi petunjuk format di dalam kotaknya
+  (`Contoh: Lenovo ThinkPad`, `1–500`, `Otomatis` untuk nilai dari server);
+  daftar lengkap dan pengecualiannya ada di `docs/design.md` §5. Unit dengan
+  atribut batch sama dan nomor register berurutan
   dikelompokkan menjadi **1 baris rentang** (mis. Vol `4`, No. Reg `001-004`).
   Nomor register pratinjau diambil dari `/pencatatan-bm/inventaris/register-berikutnya`
   tanpa menaikkan sequence. Halaman detail unit (`/pencatatan-bm/inventaris/{unit}`)

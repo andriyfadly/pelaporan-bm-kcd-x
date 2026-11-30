@@ -56,7 +56,7 @@ mem-parse Clover XML dan keluar `exit 1` bila ada satu file di bawah ambang.
   (`AcuanController::defaultBulan(?int)`, `DashboardController::bulanLapor(?int)`)
   agar deterministik tanpa mengunci jam sistem.
 
-## 3. Matriks Cakupan (95 Feature + 4 Unit, termasuk 37 file BHP)
+## 3. Matriks Cakupan (109 Feature + 4 Unit, termasuk 36 file BHP)
 
 | File | Menjamin |
 |------|----------|
@@ -85,9 +85,9 @@ mem-parse Clover XML dan keluar `exit 1` bila ada satu file di bawah ambang.
 | `KodeBarangTest` / `KodeBarangImportTest` | CRUD + leaf-search + import batas 20rb |
 | `MigrasiLegacyTest` | 77 sekolah, 717 acuan, 490 SPJ, 42 realisasi, 13 kunci, users, katalog |
 | `SekolahFlowFixTest` | Regresi alur sekolah |
-| Unit: `FortifyActionsTest`, `ModelRelationsTest`, `ProvidersTest` | Action reset/update, relasi & accessor `is_realisasi`, gate super_admin |
+| Unit: `FortifyActionsTest`, `ModelRelationsTest`, `ProvidersTest`, `TerbilangTest` | Action reset/update, relasi & accessor `is_realisasi`, gate super_admin, `Terbilang::angka`/tanggal, `RentangRegister` menggabung nomor berurutan |
 
-### Distribusi BHP (37 file, 490 kasus)
+### Distribusi BHP (36 file, 489 kasus)
 | File | Menjamin |
 |------|----------|
 | `BhpDomainBoundaryTest` | Pemisahan domain: tidak ada tabel/model/route BM yang tercampur BHP (dan sebaliknya); `sumber_dana` invalid di middleware → 422 (fail-closed), default BOS bila kosong, state sumber dana kembali setelah request, `availablePeriods` saldo awal hanya menampilkan periode sumber dana aktif |
@@ -154,9 +154,10 @@ mem-parse Clover XML dan keluar `exit 1` bila ada satu file di bawah ambang.
 | `MasterDataJabatanTest` | CRUD jabatan via HTTP, kode unik & format, jabatan terpakai dinonaktifkan bukan dihapus, isolasi sekolah 404, form pegawai tanpa field jabatan |
 | `MasterDataPenugasanHttpTest` | Simpan/akhiri/mutasi via HTTP, PLT menutup definitif, overlap jadi flash error, cross-tenant 404, permission granular |
 | `InventarisSnapshotPejabatTest` | Dokumen lampau memakai pejabat saat itu, dokumen baru memakai pejabat aktif, snapshot tidak berubah setelah master diedit, tanpa pejabat tetap bisa cetak, fakta integritas memakai jabatan per tanggal, kolom `jabatan`/`ruang` pegawai sudah hilang |
-| `Inventaris*Test` (15 file) | Alur inventaris: sinkronisasi, penyaluran/mutasi/pengembalian, pendaftaran manual & impor, dokumen/QR/label/BA, ekspor, koreksi, registrasi bersamaan, tenant isolation, permission |
+| `Inventaris*Test` (25 file) | Alur inventaris: sinkronisasi, penyaluran/mutasi/pengembalian, pendaftaran manual & impor, dokumen/QR/label/BA, ekspor, koreksi, registrasi bersamaan, tenant isolation, permission |
 | `InventarisPendaftaranTest` | Tambah barang manual (volume → N unit), impor CSV all-or-nothing, template, register per tahun, isolasi sekolah, permission |
 | `PencatatanBmHttpFlowTest` | Alur HTTP Pencatatan BM: halaman inventaris, tambah/ubah unit, validasi ruang & kondisi, penyaluran |
+| `PencatatanBmTanggalFormTest` | Tidak ada `new Date().toISOString().slice(0,10)` di halaman Pencatatan BM (UTC menggeser tanggal sehari di WIB sebelum 07:00), dan setiap halaman berform tanggal memakai `tanggalHariIni()` dari `@/Utils/format` |
 | `PencatatanBmUiKontrakTest` | Kontrak source halaman Pencatatan BM: tabel lebar punya daftar kartu mobile, paginator terender, permission prop dipakai, tanpa `confirm()`/overlay modal ad-hoc, dan setiap `<input>`/`<textarea>` non-`date`/`checkbox`/`radio`/`file`/`hidden` punya `placeholder` (pelanggaran dilaporkan sebagai `berkas:baris`) |
 | `MasterDataUiIntegrationTest` | Kontrak props controller ↔ halaman Inertia (controller berhenti mengirim prop yang dibaca TSX = halaman blank tanpa error PHP) |
 | `NonaktifUserTest` | User dinonaktifkan tidak dapat login / memakai sesi lama |
