@@ -17,6 +17,26 @@ Dokumentasi rute web, controller, middleware, dan format payload data aplikasi.
 
 ## 2. Ringkasan Endpoint
 
+Cakupan dokumen ini terhadap rute terdaftar (`php artisan route:list`, **313
+entri method+URI**):
+
+| Grup | Rute | Dokumentasi |
+|---|---|---|
+| `/distribusi-bhp` | 157 (61 flat + 48 `bos` + 48 `bopd`) | §2.H — tabel flat; 48×2 rute per-dana dinyatakan sebagai duplikat berprefix, permission sama |
+| `/pencatatan-bm` | 51 entri (44 path unik) | §2.3 + `docs/pencatatan-bm-peta.md` §2 (per halaman) |
+| `/pelaporan-bm` | 32 | §2.A–§2.E2 |
+| `/master-data` | 28 | §2.I |
+| `/admin` | 24 | §2.F2 |
+| **Subtotal domain aplikasi** | **292** | |
+| `kartu-barang` (publik) | 1 | `docs/pencatatan-bm-peta.md` §2.13 |
+| Vendor/kerangka | 20 | tidak didokumentasikan ulang: Fortify `user/*` (5), `login` (2), `ubah-password` (2), Sanctum `csrf-cookie`, `storage` (2), `logout`, `up`, `_boost`, `_inertia` (2), `dashboard`/`home` (redirect), dan `/` |
+
+Batas jujur: tabel §2.H mendaftar rute **flat**; 96 rute `bos`/`bopd` adalah
+padanan berprefix dengan controller & permission identik, bukan rute baru
+dengan perilaku berbeda.
+
+
+
 ### A. Dashboard (`app/Http/Controllers/PelaporanBm/DashboardController.php`)
 - **`GET /dashboard`**
   - Parameter: `bulan` (integer 1-12), `tahun` (integer)
@@ -147,6 +167,29 @@ permission granular.
 | POST | `/admin/kode-barang/import` | — | throttle 10/menit, maks 20.000 baris |
 | DELETE | `/admin/kode-barang/{kodeBarang}` | — | hapus satu kode |
 | GET | `/admin/log-error` | `viewLogViewer` | viewer `opcodesio/log-viewer` (super_admin + admin_kcd) |
+| GET | `/admin/log-error/{view?}` | `viewLogViewer` | `IndexController` — halaman viewer |
+| GET | `/admin/log-error/api/hosts` | `viewLogViewer` | `HostsController::index` — daftar host log |
+| GET | `/admin/log-error/api/logs` | `viewLogViewer` | `LogsController::index` — daftar berkas log |
+| GET | `/admin/log-error/api/folders` | `viewLogViewer` | `FoldersController::index` |
+| DELETE | `/admin/log-error/api/folders/{folderIdentifier}` | `viewLogViewer` | `FoldersController::delete` |
+| POST | `/admin/log-error/api/folders/{folderIdentifier}/clear-cache` | `viewLogViewer` | `FoldersController::clearCache` |
+| GET | `/admin/log-error/api/folders/{folderIdentifier}/download` | `viewLogViewer` | `FoldersController::download` |
+| GET | `/admin/log-error/api/folders/{folderIdentifier}/download/request` | `viewLogViewer` | `FoldersController::requestDownload` |
+| GET | `/admin/log-error/api/files` | `viewLogViewer` | `FilesController::index` |
+| DELETE | `/admin/log-error/api/files/{fileIdentifier}` | `viewLogViewer` | `FilesController::delete` |
+| POST | `/admin/log-error/api/files/{fileIdentifier}/clear-cache` | `viewLogViewer` | `FilesController::clearCache` |
+| GET | `/admin/log-error/api/files/{fileIdentifier}/download` | `viewLogViewer` | `FilesController::download` |
+| GET | `/admin/log-error/api/files/{fileIdentifier}/download/request` | `viewLogViewer` | `FilesController::requestDownload` |
+| POST | `/admin/log-error/api/clear-cache-all` | `viewLogViewer` | `FilesController::clearCacheAll` |
+| POST | `/admin/log-error/api/delete-multiple-files` | `viewLogViewer` | `FilesController::deleteMultipleFiles` |
+
+Catatan akurasi: baris di atas menulis gate `viewLogViewer`, tetapi route
+memakai middleware paket `Opcodes\LogViewer\Http\Middleware\AuthorizeLogViewer`;
+gate `viewLogViewer` didefinisikan `AppServiceProvider.php:43` sebagai
+`$user->can('lihat-log-aktivitas')`, jadi efektifnya sama dengan permission itu.
+Rute `/admin/log-error/api/*` berasal dari paket `opcodesio/log-viewer`; nama
+controller-nya sengaja tidak diberi namespace aplikasi. Total rute `admin/*`
+= **24** (`php artisan route:list --path=admin`).
 
 Fortify menyediakan `POST /logout`, `GET|POST /user/confirm-password`,
 `PUT /user/password`, `PUT /user/profile-information`,
@@ -254,11 +297,22 @@ Rute generic lintas domain (di luar `distribusi-bhp`). Dua kelompok:
 | PUT | `/master-data/penugasan/{penugasan}/akhiri` | `PenugasanPegawaiController::akhiri` | `kelola-penugasan-pegawai-bm` |
 | PUT | `/master-data/penugasan/{penugasan}/mutasi` | `PenugasanPegawaiController::mutasi` | `kelola-penugasan-pegawai-bm` |
 | GET/POST | `/master-data/ruang` | `RuangController::index`/`store` | `kelola-ruang-bm` |
+| POST | `/master-data/ruang/massal` | `RuangController::storeMassal` | `kelola-ruang-bm` — tambah banyak sekaligus |
+| POST | `/master-data/ruang/import` | `RuangController::import` | `kelola-ruang-bm` |
+| GET | `/master-data/ruang/template` | `RuangController::template` | `kelola-ruang-bm` — unduh template impor |
+| POST | `/master-data/ruang/hapus-semua` | `RuangController::destroySemua` | `kelola-ruang-bm` |
 | PUT/DELETE | `/master-data/ruang/{ruang}` | `RuangController::update`/`destroy` | `kelola-ruang-bm` |
 | GET/POST | `/master-data/pegawai` | `PegawaiController::index`/`store` | `kelola-pegawai-bm` |
+| POST | `/master-data/pegawai/massal` | `PegawaiController::storeMassal` | `kelola-pegawai-bm` — tambah banyak, `Jabatan` bebas disimpan sebagai penugasan |
+| POST | `/master-data/pegawai/import` | `PegawaiController::import` | `kelola-pegawai-bm` |
+| GET | `/master-data/pegawai/template` | `PegawaiController::template` | `kelola-pegawai-bm` — unduh template impor |
+| POST | `/master-data/pegawai/hapus-semua` | `PegawaiController::destroySemua` | `kelola-pegawai-bm` |
 | PUT/DELETE | `/master-data/pegawai/{pegawai}` | `PegawaiController::update`/`destroy` | `kelola-pegawai-bm` |
 | GET | `/master-data/profil-sekolah` | `ProfilSekolahController::edit` | `kelola-master-data-sekolah` |
 | PUT | `/master-data/profil-sekolah` | `ProfilSekolahController::update` | `kelola-master-data-sekolah` |
+| GET | `/master-data/kode-sekolah` | `KodeSekolahController::index` | `kelola-master-data-sekolah` — daftar lintas sekolah, hanya-baca |
+
+Total rute `/master-data` = **28** (`php artisan route:list --path=master-data`).
 
 Payload penting:
 
@@ -338,6 +392,10 @@ Payload penting:
 
 ## 3. Pencatatan BM — Inventaris Aset (`app/Http/Controllers/PencatatanBm/*`, prefix `/pencatatan-bm`)
 
+Tabel rute **per halaman** (termasuk pemetaan controller → halaman Inertia →
+template cetak, dan asal-usul file acuan) ada di
+`docs/pencatatan-bm-peta.md` §2. Bagian ini fokus pada kontrak payload.
+
 Sumber tunggal unit inventaris adalah `pelaporan_bm_realisasi` yang periodenya
 (`sekolah_id`, `bulan_realisasi`, `tahun`) berstatus `disetujui` di
 `pelaporan_bm_kunci_laporan`. Tidak ada jalur input unit manual.
@@ -352,7 +410,7 @@ bukan 403, agar UUID sekolah lain tidak membocorkan keberadaan data.
 | GET | `/pencatatan-bm` | `DashboardController::index` | `lihat-pencatatan-bm` |
 | GET | `/pencatatan-bm/kondisi/{kode}` | `DashboardController::rincian` | `lihat-pencatatan-bm` |
 | GET | `/pencatatan-bm/inventaris` | `InventarisController::index` | `lihat-pencatatan-bm` |
-| GET | `/pencatatan-bm/inventaris/register-berikutnya` | `InventarisController::nextRegister` | `kelola-inventaris-bm` |
+| GET | `/pencatatan-bm/inventaris/register-berikutnya` | `InventarisController::nextRegister` | `kelola-inventaris-bm` (parameter `kode_barang`, `tahun`, `volume`, `tanggal_perolehan`, `bulan_perolehan`; mensimulasikan penyisipan kronologis lalu mengembalikan `register` tunggal atau rentang `003`/`004-006` tanpa menaikkan sequence) |
 | GET | `/pencatatan-bm/inventaris/cari-kode-barang` | `InventarisController::cariKodeBarang` | `kelola-inventaris-bm` + `throttle:120,1` (JSON autocomplete kode leaf `master_data_kode_barang`) |
 | POST | `/pencatatan-bm/inventaris` | `PendaftaranInventarisController::store` | `kelola-inventaris-bm` |
 | PUT | `/pencatatan-bm/inventaris/{unit}` | `InventarisController::update` | `kelola-inventaris-bm` |
@@ -385,14 +443,14 @@ bukan 403, agar UUID sekolah lain tidak membocorkan keberadaan data.
 | GET | `/pencatatan-bm/penomoran/{jenis}` | `PenomoranController::pratinjau` | `cetak-inventaris-bm` |
 | GET | `/pencatatan-bm/buku-inventaris` | `DokumenInventarisController::halamanBukuInventaris` | `cetak-inventaris-bm` |
 | GET | `/pencatatan-bm/dokumen` | `DokumenInventarisController::index` | `cetak-inventaris-bm` |
-| GET | `/pencatatan-bm/dokumen/kir?ruang={id}` | `DokumenInventarisController::kir` | `cetak-inventaris-bm` |
-| GET | `/pencatatan-bm/dokumen/buku-inventaris?tahun=` | `DokumenInventarisController::bukuInventaris` | `cetak-inventaris-bm` |
-| GET | `/pencatatan-bm/dokumen/sensus?search=` | `DokumenInventarisController::sensus` | `cetak-inventaris-bm` |
+| GET | `/pencatatan-bm/dokumen/kir?ruang={id}` | `DokumenInventarisController::kir` | `cetak-inventaris-bm` (`stream()` inline, nama berkas `KIR_{ruang}.pdf`) |
+| GET | `/pencatatan-bm/dokumen/buku-inventaris?tahun=&tanggal=` | `DokumenInventarisController::bukuInventaris` | `cetak-inventaris-bm` (`stream()` inline; `tahun` kosong/`0` = semua tahun, `tanggal` = cutoff cetak) |
+| GET | `/pencatatan-bm/dokumen/sensus?search=` | `DokumenInventarisController::sensus` | `cetak-inventaris-bm` (`stream()` inline) |
 | POST | `/pencatatan-bm/dokumen/bast/{unit}` | `DokumenInventarisController::bast` | `cetak-inventaris-bm` |
 | POST | `/pencatatan-bm/dokumen/bast-baris` | `DokumenInventarisController::bastBaris` | `cetak-inventaris-bm` |
 | POST | `/pencatatan-bm/dokumen/fakta-integritas/{pegawai}` | `DokumenInventarisController::faktaIntegritas` | `cetak-inventaris-bm` |
-| POST | `/pencatatan-bm/dokumen/surat-pengembalian-pegawai/{pegawai}` | `DokumenInventarisController::suratPengembalianPegawai` | `cetak-inventaris-bm` |
-| GET | `/pencatatan-bm/dokumen/{dokumen}/pdf` | `DokumenInventarisController::pdf` | `cetak-inventaris-bm` |
+| POST | `/pencatatan-bm/dokumen/surat-pengembalian-pegawai/{pegawai}` | `DokumenInventarisController::suratPengembalianPegawai` | `cetak-inventaris-bm` (`stream()` inline; acuan `Output(..., 'I')`) |
+| GET | `/pencatatan-bm/dokumen/{dokumen}/pdf` | `DokumenInventarisController::pdf` | `cetak-inventaris-bm` (`download()` attachment — dokumen tersimpan berisi snapshot resmi) |
 | GET | `/pencatatan-bm/label-cetak?tahun=&ruang=` | `UnitInventarisController::cetakMassal` | `cetak-inventaris-bm` |
 | GET | `/pencatatan-bm/label/{unit}/qr` | `UnitInventarisController::qr` | `cetak-inventaris-bm` |
 | GET | `/pencatatan-bm/label/{unit}/pdf` | `UnitInventarisController::label` | `cetak-inventaris-bm` |

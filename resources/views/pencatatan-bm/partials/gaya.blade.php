@@ -5,7 +5,9 @@
 <style>
     @page { size: 215mm 330mm; margin: 10mm 22mm 20mm 22mm; }
     body { font-family: 'Times New Roman', 'Times', serif; font-size: 11pt; color: #000; margin: 0; line-height: 1.4; }
-    p { margin: 0 0 8px; text-align: justify; }
+    {{-- Acuan `bast_pdf.php:368`: paragraf tanpa margin bawah; jarak antar
+         paragraf murni berasal dari `line-height: 1.4`. --}}
+    p { margin: 0; text-align: justify; line-height: 1.4; }
     table.data { width: 100%; border-collapse: collapse; line-height: 1.2; }
     table.data td { padding: 1px 0; vertical-align: top; }
     table.rincian { margin-bottom: 8px; }

@@ -115,12 +115,18 @@ sinkronisasi → unit inventaris**, atau langsung **tambah manual/impor** oleh
 operator sekolah. SPJ/realisasi yang belum disetujui hanya sumber potensial,
 bukan inventaris aktif.
 
+Peta lengkap modul ini — 51 rute (44 path unik), 13 controller, 9 service,
+6 model, 13 halaman Inertia, 11 template cetak, dan asal-usul tiap file acuan
+`../pencatatan-bm-kcd-x` — ada di
+`docs/pencatatan-bm-peta.md`. Bagian ini menjelaskan **alur**; dokumen peta itu
+menjelaskan **struktur dan pemetaan**.
+
 - **Dashboard** (`/pencatatan-bm`): lima kartu seperti aplikasi acuan — Total
   Barang (Unit), Kondisi Baik, Rusak Ringan, Rusak Berat, dan Barang Hilang.
   Klik kartu kondisi membuka modal rincian (nama, merek, no reg, lokasi dan
   penerima terakhir) yang dimuat lazy lewat `/pencatatan-bm/kondisi/{kode}`.
 - **Data Barang Inventaris** (`/pencatatan-bm/inventaris`): konsol input barang —
-  input manual (termasuk unggah foto pratinjau), impor Excel/CSV 11 kolom, unduh
+  input manual (termasuk unggah foto pratinjau), impor Excel/CSV 9 kolom, unduh
   template, edit (termasuk ubah `Volume`, yang menambah/menghapus unit),
   ubah kondisi per baris lewat modal `EDIT KONDISI BARANG PER UNIT`, filter
   tahun/sumber perolehan, dan pencarian ber-debounce. Kolom dan label modal
@@ -132,7 +138,10 @@ bukan inventaris aktif.
   atribut batch sama dan nomor register berurutan
   dikelompokkan menjadi **1 baris rentang** (mis. Vol `4`, No. Reg `001-004`).
   Nomor register pratinjau diambil dari `/pencatatan-bm/inventaris/register-berikutnya`
-  tanpa menaikkan sequence. Halaman detail unit (`/pencatatan-bm/inventaris/{unit}`)
+  tanpa menaikkan sequence; endpoint itu mensimulasikan penyisipan kronologis
+  (tanggal perolehan dibandingkan dengan baris yang sudah ada) lalu menghitung
+  ulang nomor, sehingga baris bertanggal lebih awal menampilkan rentang
+  `002-004` dan bukan nomor urut sequence. Halaman detail unit (`/pencatatan-bm/inventaris/{unit}`)
   menampilkan tanggal perolehan format Indonesia (`formatTanggalIndonesia`),
   ubah kondisi/penempatan untuk 1 unit maupun seluruh detail unit dalam rentang
   register (dilengkapi tombol **Terapkan ke Semua**), panduan alur BAST → Pakta
@@ -178,19 +187,30 @@ bukan inventaris aktif.
 - **Kartu Inventaris Ruangan / Buku Inventaris / Labeling**: cetak langsung dari
   menu Pencatatan BM — KIR per ruang (13 kolom, opsi empat penanda tangan),
   **Buku Inventaris** 18 kolom melalui halaman filter `/pencatatan-bm/buku-inventaris`
-  (Tanggal Laporan, Tahun Perolehan unik terurut terbaru→terlama, Semester,
+  (Tanggal Laporan, Tahun Perolehan unik terurut terbaru→terlama,
   preview Penanda Tangan Kepala Sekolah, dan tombol **Generate Laporan PDF** via
-  tautan `<a>` native ke `/pencatatan-bm/dokumen/buku-inventaris`; template PDF
+  tautan `<a>` native `target="_blank"` ke `/pencatatan-bm/dokumen/buku-inventaris`
+  — server membalas `stream()` (inline), bukan berkas unduhan; template PDF
   `resources/views/pencatatan-bm/buku-inventaris.blade.php` memakai kertas F4
-  landscape `330×215mm`, font `Helvetica 7.5pt`, proporsi kolom persen penuh
-  `100%` tanpa `table-layout: fixed` agar DomPDF tidak membagi kolom sama lebar
-  maupun memotong kolom kanan, Title Case `merk_tipe`, serta footer `Halaman X`),
+  landscape `330×215mm`, font `Helvetica 7.5pt` (nilai acuan TCPDF, ditulis `pt`
+  karena DomPDF membaca `px` sebagai 1/96 inci — lihat `docs/design.md`
+  §3 Tipografi dokumen PDF), 18 kolom dengan lebar persen berjumlah tepat `100%`
+  tanpa `table-layout: fixed` agar DomPDF tidak membagi kolom sama lebar maupun
+  memotong kolom kanan, Title Case `merk_tipe`, blok tanda tangan yang tidak
+  pernah terpisah dari baris terakhir (`page-break-inside/-before: avoid`), serta
+  footer `Halaman X` italic 8 pt),
   dan label
   aset 2-up yang QR-nya mengarah ke halaman Kartu Barang publik
   (`/kartu-barang/{unit}`, dapat dipindai tanpa login).
-- **Data Pengguna Barang** (`/pencatatan-bm/pengguna`): aset per pegawai pemegang
-  beserta tanggal BAST terakhir, tombol cetak Sensus PDF, dan permohonan
-  pengembalian per pegawai.
+- **Data Pengguna Barang** (`/pencatatan-bm/pengguna`): satu baris per
+  **transaksi penyaluran** (bukan per unit) — register digabung sebagai rentang
+  (`001-004`), `VOL` = jumlah unit dalam batch, `Tgl`/`Bln`/`Thn` memakai angka
+  pengadaan mentah, `Keterangan` dibaca dari mutasi `penyaluran` (fallback ke
+  keterangan unit), dan `Waktu Penyaluran` diambil dari BAST yang memuat unit
+  tersebut (bukan hanya unit pertama dalam rentang). Grup diurutkan
+  `nama_penerima` A–Z tanpa peka huruf besar/kecil, baris dalam grup
+  `urut_salur DESC` lalu nomor register. Tombol cetak Sensus PDF dan permohonan
+  pengembalian per pegawai tetap ada.
 - **Sinkronisasi** (`/pencatatan-bm/sinkronisasi`, khusus `super_admin`): jalankan
   ulang per periode, lihat log, dan daftar unit yang perlu tinjau manual.
 
@@ -205,10 +225,9 @@ Ada dua jalur masuk yang bermuara ke tabel `inventaris_unit`:
    yang menyaring kode leaf dari `master_data_kode_barang` dan mengisi otomatis
    `kode_barang`, `nama_barang`, `satuan`, serta pratinjau nomor register — juga
    tersedia pada modal Edit) atau impor Excel/CSV. Kolom mengikuti
-   `template_import_inventaris.xlsx` aplikasi acuan
-   (11 kolom, Sumber Perolehan lebih dulu): Sumber Perolehan, Kode Barang, Nama
-   Barang, Merek/Type, Bahan, Tanggal, Bulan Perolehan, Tahun Perolehan, Satuan,
-   Volume, Harga Satuan. Impor bersifat all-or-nothing.
+   `template_import_inventaris.xlsx` aplikasi acuan (9 kolom, urutan acuan):
+   Kode Barang, Nama Barang, Merek / Type, Tanggal, Bulan Perolehan, Tahun
+   Perolehan, Satuan, Volume, Harga Satuan. Impor bersifat all-or-nothing.
 
 ### Penomoran & kode klasifikasi surat
 

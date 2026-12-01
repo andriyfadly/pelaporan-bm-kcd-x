@@ -343,6 +343,86 @@ class InventarisDokumenCetakTest extends TestCase
     }
 
     /**
+     * Acuan mencetak SELURUH `data_barang` sekolah tanpa filter status, dan
+     * cutoff tanggalnya dibangun dari kolom tahun/bulan/hari terpisah
+     * (`buku_inventaris_pdf.php:175-215`).
+     */
+    public function test_buku_inventaris_mencetak_unit_dikembalikan_dan_cutoff_tahun(): void
+    {
+        $kembali = $this->daftar('Barang Kembali', '2025-06-01');
+        $kembali->update([
+            'status' => InventarisUnit::STATUS_DIKEMBALIKAN,
+            'ruang_id' => null,
+            'pegawai_id' => null,
+        ]);
+
+        // Tanpa `tanggal_perolehan`, acuan memakai 1 Januari tahunnya; 2030 > 2026
+        // sehingga baris ini TIDAK boleh tercetak.
+        $tanpaTanggal = $this->daftar('Barang Tanpa Tanggal', '2030-01-01');
+        $tanpaTanggal->update(['tanggal_perolehan' => null, 'bulan_perolehan' => 0]);
+
+        $html = view('pencatatan-bm.buku-inventaris', [
+            'judul' => 'Buku Inventaris',
+            'tahun' => 0,
+            'units' => InventarisUnit::query()
+                ->whereIn('status', [InventarisUnit::STATUS_AKTIF, InventarisUnit::STATUS_DIKEMBALIKAN])
+                ->get()
+                ->filter(fn (InventarisUnit $unit): bool => ((int) $unit->tahun_perolehan * 10000
+                    + ((int) $unit->bulan_perolehan ?: 1) * 100
+                    + ($unit->tanggal_perolehan === null ? 1 : (int) $unit->tanggal_perolehan->day)) <= 20261231)
+                ->values(),
+            'sekolah' => $this->sekolah,
+            'pejabat' => ['kepala_sekolah' => null],
+            'labelJabatan' => ['kepala_sekolah' => 'Kepala Sekolah'],
+            'tanggal' => now(),
+        ])->render();
+
+        $this->assertStringContainsString('Barang Kembali', $html);
+        $this->assertStringNotContainsString('Barang Tanpa Tanggal', $html);
+    }
+
+    /**
+     * Satu baris Buku Inventaris = satu batch pengadaan: VOL adalah jumlah unit
+     * batch itu, bukan 1 per unit (`buku_inventaris_pdf.php:261`).
+     */
+    public function test_buku_inventaris_memakai_volume_batch_bukan_satu_per_unit(): void
+    {
+        app(PendaftaranInventarisService::class)->daftarkan($this->sekolah->id, [
+            'kode_barang' => '1.3.2.10.01.02.007',
+            'nama_barang' => 'Kursi',
+            'merk_tipe' => 'Chitose',
+            'volume' => 3,
+            'tanggal_perolehan' => '2026-02-02',
+        ]);
+
+        $html = view('pencatatan-bm.buku-inventaris', [
+            'judul' => 'Buku Inventaris',
+            'tahun' => 0,
+            'units' => InventarisUnit::query()->where('nama_barang', 'Kursi')->get(),
+            'sekolah' => $this->sekolah,
+            'pejabat' => ['kepala_sekolah' => null],
+            'labelJabatan' => ['kepala_sekolah' => 'Kepala Sekolah'],
+            'tanggal' => now(),
+        ])->render();
+
+        // Satu baris dengan VOL 3 dan register rentang.
+        $this->assertStringContainsString('001-003', $html);
+        $this->assertMatchesRegularExpression('/<td class="mid">3<\/td>/', $html);
+    }
+
+    private function daftar(string $nama, string $tanggal): InventarisUnit
+    {
+        $unit = app(PendaftaranInventarisService::class)->daftarkan($this->sekolah->id, [
+            'kode_barang' => '1.3.2.10.01.02.'.substr((string) crc32($nama), -3),
+            'nama_barang' => $nama,
+            'volume' => 1,
+            'tanggal_perolehan' => $tanggal,
+        ]);
+
+        return $unit[0];
+    }
+
+    /**
      * Acuan `buku_inventaris_pdf.php:127-128` mencetak `Halaman n/total` di
      * kaki setiap halaman. DomPDF tidak punya counter `pages`, jadi footer
      * dicetak dari PHP setelah render.

@@ -377,14 +377,23 @@ export default function Index({ units, filter, tahunList, asalList, kondisiList,
         );
     };
 
-    const pratinjauRegister = (kode: string, tanggal: string) => {
+    const pratinjauRegister = (kode: string, tanggal: string, volume: number) => {
         if (kode.trim() === '') {
             setRegisterPratinjau('');
             return;
         }
 
         const tahun = tanggal ? new Date(tanggal).getFullYear() : new Date().getFullYear();
-        fetch(`/pencatatan-bm/inventaris/register-berikutnya?kode_barang=${encodeURIComponent(kode)}&tahun=${tahun}`, {
+        const params = new URLSearchParams({
+            kode_barang: kode,
+            tahun: String(tahun),
+            volume: String(Math.max(1, volume || 1)),
+        });
+        if (tanggal) {
+            params.set('tanggal_perolehan', tanggal);
+        }
+
+        fetch(`/pencatatan-bm/inventaris/register-berikutnya?${params.toString()}`, {
             headers: { Accept: 'application/json' },
         })
             .then((r) => (r.ok ? r.json() : Promise.reject(new Error('gagal'))))
@@ -393,14 +402,23 @@ export default function Index({ units, filter, tahunList, asalList, kondisiList,
     };
 
     /** Acuan menghitung ulang `view_reg` saat kode/volume/tanggal edit berubah (`import_barang.php:873-890`). */
-    const pratinjauRegisterEdit = (kode: string, tanggal: string) => {
+    const pratinjauRegisterEdit = (kode: string, tanggal: string, volume: number) => {
         if (kode.trim() === '') {
             setRegisterPratinjauEdit('');
             return;
         }
 
         const tahun = tanggal ? new Date(tanggal).getFullYear() : new Date().getFullYear();
-        fetch(`/pencatatan-bm/inventaris/register-berikutnya?kode_barang=${encodeURIComponent(kode)}&tahun=${tahun}`, {
+        const params = new URLSearchParams({
+            kode_barang: kode,
+            tahun: String(tahun),
+            volume: String(Math.max(1, volume || 1)),
+        });
+        if (tanggal) {
+            params.set('tanggal_perolehan', tanggal);
+        }
+
+        fetch(`/pencatatan-bm/inventaris/register-berikutnya?${params.toString()}`, {
             headers: { Accept: 'application/json' },
         })
             .then((r) => (r.ok ? r.json() : Promise.reject(new Error('gagal'))))
@@ -929,7 +947,7 @@ export default function Index({ units, filter, tahunList, asalList, kondisiList,
                             error={form.errors.kode_barang}
                             onChange={(val) => {
                                 form.setData('kode_barang', val);
-                                pratinjauRegister(val, form.data.tanggal_perolehan);
+                                pratinjauRegister(val, form.data.tanggal_perolehan, form.data.volume);
                             }}
                             onSelect={(item) => {
                                 form.setData((prev) => ({
@@ -938,7 +956,7 @@ export default function Index({ units, filter, tahunList, asalList, kondisiList,
                                     nama_barang: item.uraian,
                                     satuan: prev.satuan.trim() === '' && item.satuan ? item.satuan : prev.satuan,
                                 }));
-                                pratinjauRegister(item.kode_barang, form.data.tanggal_perolehan);
+                                pratinjauRegister(item.kode_barang, form.data.tanggal_perolehan, form.data.volume);
                             }}
                         />
 
@@ -985,7 +1003,10 @@ export default function Index({ units, filter, tahunList, asalList, kondisiList,
                                 max={500}
                                 placeholder="1–500"
                                 value={form.data.volume}
-                                onChange={(e) => form.setData('volume', Number(e.target.value))}
+                                onChange={(e) => {
+                                    form.setData('volume', Number(e.target.value));
+                                    pratinjauRegister(form.data.kode_barang, form.data.tanggal_perolehan, Number(e.target.value));
+                                }}
                                 className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
                             />
                             {form.errors.volume && <p className="mt-1 text-xs text-rose-600">{form.errors.volume}</p>}
@@ -1061,7 +1082,7 @@ export default function Index({ units, filter, tahunList, asalList, kondisiList,
                                 value={form.data.tanggal_perolehan}
                                 onChange={(e) => {
                                     form.setData('tanggal_perolehan', e.target.value);
-                                    pratinjauRegister(form.data.kode_barang, e.target.value);
+                                    pratinjauRegister(form.data.kode_barang, e.target.value, form.data.volume);
                                 }}
                                 className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
                             />
@@ -1213,7 +1234,7 @@ export default function Index({ units, filter, tahunList, asalList, kondisiList,
                         error={edit.errors.kode_barang}
                         onChange={(val) => {
                             edit.setData('kode_barang', val);
-                            pratinjauRegisterEdit(val, edit.data.tanggal_perolehan);
+                            pratinjauRegisterEdit(val, edit.data.tanggal_perolehan, edit.data.volume);
                         }}
                         onSelect={(item) => {
                             edit.setData((prev) => ({
@@ -1222,7 +1243,7 @@ export default function Index({ units, filter, tahunList, asalList, kondisiList,
                                 nama_barang: item.uraian,
                                 satuan: prev.satuan.trim() === '' && item.satuan ? item.satuan : prev.satuan,
                             }));
-                            pratinjauRegisterEdit(item.kode_barang, edit.data.tanggal_perolehan);
+                            pratinjauRegisterEdit(item.kode_barang, edit.data.tanggal_perolehan, edit.data.volume);
                         }}
                     />
 
@@ -1274,7 +1295,7 @@ export default function Index({ units, filter, tahunList, asalList, kondisiList,
                                 value={edit.data.volume}
                                 onChange={(e) => {
                                     edit.setData('volume', Number(e.target.value));
-                                    pratinjauRegisterEdit(edit.data.kode_barang, edit.data.tanggal_perolehan);
+                                    pratinjauRegisterEdit(edit.data.kode_barang, edit.data.tanggal_perolehan, Number(e.target.value));
                                 }}
                                 className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
                             />
@@ -1338,7 +1359,7 @@ export default function Index({ units, filter, tahunList, asalList, kondisiList,
                                 value={edit.data.tanggal_perolehan}
                                 onChange={(e) => {
                                     edit.setData('tanggal_perolehan', e.target.value);
-                                    pratinjauRegisterEdit(edit.data.kode_barang, e.target.value);
+                                    pratinjauRegisterEdit(edit.data.kode_barang, e.target.value, edit.data.volume);
                                 }}
                                 className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
                             />

@@ -21,13 +21,16 @@ interface Props {
  * opsional), lalu buka PDF di tab baru.
  */
 export default function Index({ ruangList, pjPerRuang, canCetak }: Props) {
-    const [ruangId, setRuangId] = useState(ruangList[0]?.id ?? '');
+    // Acuan mulai dengan ruangan kosong dan nol centang
+    // (`kartu_inventaris_ruangan.php:353-380,428`): tombol baru aktif setelah
+    // ruangan dipilih dan minimal dua penanda tangan dicentang.
+    const [ruangId, setRuangId] = useState('');
     const opsiPj = pjPerRuang[ruangId] ?? [];
     const [tanggalKir, setTanggalKir] = useState(() => tanggalHariIni());
     const [penandaTangan, setPenandaTangan] = useState<Record<'show_ks' | 'show_wks' | 'show_pb', boolean>>({
-        show_ks: true,
-        show_wks: true,
-        show_pb: true,
+        show_ks: false,
+        show_wks: false,
+        show_pb: false,
     });
     const [showPj, setShowPj] = useState(false);
     const [penanggungJawab, setPenanggungJawab] = useState('');
@@ -204,11 +207,16 @@ export default function Index({ ruangList, pjPerRuang, canCetak }: Props) {
                                 disabled={!showPj || !ruangId}
                                 className="mt-2 min-h-10 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm disabled:bg-slate-50 disabled:text-slate-400"
                             >
-                                <option value="">-- Pilih Ruangan Terlebih Dahulu --</option>
+                                <option value="">-- Pilih Lokasi Dahulu --</option>
                                 {opsiPj.map((pegawai) => (
                                     <option key={pegawai.id} value={pegawai.id}>{pegawai.nama}</option>
                                 ))}
                             </select>
+                            {/* Acuan menampilkan status pemuatan di bawah select
+                                (`kartu_inventaris_ruangan.php:332-334`). */}
+                            <p className="mt-1 text-xs font-semibold text-rose-600" id="pj_status">
+                                Data akan dimuat otomatis.
+                            </p>
                         </div>
                     </div>
 

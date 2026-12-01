@@ -261,6 +261,80 @@ class PencatatanBmParityTest extends TestCase
     }
 
     /**
+     * Kartu Barang publik: baris identitas mengikuti `salur.php:139-160`
+     * (`Nama Barang`, `Type / Merk`, `Rekening Aset`, `Bulan Perolehan`,
+     * `Tahun Perolehan`, `Umur Ekonomis`). `Kondisi` dan `Lokasi / Ruang`
+     * sengaja tidak ada di acuan (tercatat §2), dan NIP tidak boleh tampil.
+     */
+    public function test_kartu_publik_memakai_identitas_acuan(): void
+    {
+        $blade = (string) file_get_contents(base_path('resources/views/pencatatan-bm/kartu-publik.blade.php'));
+
+        foreach ([
+            'Nama Barang',
+            'Type / Merk',
+            'Rekening Aset',
+            'Bulan Perolehan',
+            'Tahun Perolehan',
+            'Umur Ekonomis',
+            '<span class="lbl">Register</span>',
+        ] as $teks) {
+            $this->assertStringContainsString($teks, $blade, "Kartu publik harus memuat `{$teks}`.");
+        }
+
+        // Acuan tidak mencetak kondisi/lokasi di halaman publik, dan halaman ini
+        // terbuka tanpa login sehingga identitas pegawai tidak boleh muncul.
+        $this->assertStringNotContainsString('<th>Kondisi</th>', $blade);
+        $this->assertStringNotContainsString('Lokasi / Ruang', $blade);
+        $this->assertStringNotContainsString('nip', mb_strtolower($blade), 'Kartu publik tidak boleh memuat NIP.');
+    }
+
+    /**
+     * Varian sidebar mobile (`nav-pencatatan-user`) wajib memakai label dan
+     * urutan yang sama dengan desktop/acuan: `Data Import Barang` (bukan
+     * `Data Barang Inventaris`), dan `Labeling` sebelum `Kartu Inventaris
+     * Ruangan` (`index.php:314,326-327`).
+     */
+    public function test_sidebar_mobile_memakai_label_dan_urutan_acuan(): void
+    {
+        $isi = (string) file_get_contents(base_path('resources/js/Layouts/AppLayout.tsx'));
+
+        $awalUser = strpos($isi, 'id="nav-pencatatan-user"');
+        $this->assertNotFalse($awalUser);
+        $blokUser = substr($isi, (int) $awalUser, 16000);
+        $blokUser = (string) preg_replace(['/>\s+/', '/\s+</'], ['>', '<'], $blokUser);
+
+        $this->assertStringNotContainsString('Data Barang Inventaris', $blokUser);
+        $this->assertStringContainsString('Data Import Barang', $blokUser);
+
+        $labeling = strpos($blokUser, '>Labeling<');
+        $kir = strpos($blokUser, '>Kartu Inventaris Ruangan<');
+        $this->assertNotFalse($labeling);
+        $this->assertNotFalse($kir);
+        $this->assertLessThan($kir, $labeling, 'Sidebar mobile harus menaruh `Labeling` sebelum `Kartu Inventaris Ruangan`.');
+
+        // Desktop tetap sama.
+        $this->assertStringContainsString('Data Import Barang', $isi);
+    }
+
+    /**
+     * Urutan tombol bawah Buku Penyaluran: acuan menaruh `REKAP PENYALURAN PDF`
+     * lebih dulu, lalu `SIMPAN DATA` (`buku_salur.php:1133-1140`, wadah flex-row).
+     */
+    public function test_urutan_tombol_buku_penyaluran_mengikuti_acuan(): void
+    {
+        $isi = (string) file_get_contents(base_path('resources/js/Pages/PencatatanBm/Penyaluran/Index.tsx'));
+
+        // Kemunculan pertama `SIMPAN DATA` adalah teks peringatan
+        // (`:329`), jadi patokannya wajib elemen tombolnya.
+        $rekap = strpos($isi, 'REKAP PENYALURAN PDF');
+        $simpan = strpos($isi, '<Save className="h-4 w-4" /> SIMPAN DATA');
+        $this->assertNotFalse($rekap);
+        $this->assertNotFalse($simpan);
+        $this->assertLessThan($simpan, $rekap, '`REKAP PENYALURAN PDF` harus mendahului `SIMPAN DATA`.');
+    }
+
+    /**
      * Sidebar Pencatatan BM: label dan urutan menu mengikuti `index.php:299-340`.
      */
     public function test_sidebar_pencatatan_mengikuti_urutan_acuan(): void
@@ -364,7 +438,8 @@ class PencatatanBmParityTest extends TestCase
 
     /**
      * Header tabel Buku Inventaris dibandingkan langsung ke literal acuan
-     * `buku_inventaris_pdf.php:86-124`.
+     * `buku_inventaris_pdf.php:61-159`. Urutan diperiksa, bukan sekadar
+     * keberadaan: kolom yang berpindah posisi mengubah arti laporan.
      */
     public function test_header_buku_inventaris_sama_dengan_acuan(): void
     {
@@ -374,15 +449,184 @@ class PencatatanBmParityTest extends TestCase
 
         $blade = (string) file_get_contents(base_path('resources/views/pencatatan-bm/buku-inventaris.blade.php'));
 
-        $kolom = [
-            'NO', 'KODE BARANG', 'REG', 'SPESIFIKASI', 'BAHAN', 'ASAL PEROLEHAN',
-            'BLN', 'THN', 'UKURAN', 'SATUAN', 'KEADAAN', 'JUMLAH', 'KETERANGAN',
-            'NAMA BARANG', 'MERK/TYPE', 'NO SERI', 'B', 'RR', 'RB', 'Vol', 'HARGA (Rp)',
-        ];
+        // Urutan sel header tingkat-1 dan tingkat-2 persis seperti acuan.
+        $baris1 = ['NO', 'KODE BARANG', 'REG', 'SPESIFIKASI', 'BAHAN', 'ASAL PEROLEHAN', 'BLN', 'THN', 'UKURAN', 'SATUAN', 'KEADAAN', 'JUMLAH', 'KETERANGAN'];
+        $baris2 = ['NAMA BARANG', 'MERK/TYPE', 'NO SERI', 'B', 'RR', 'RB', 'Vol', 'HARGA (Rp)'];
 
-        foreach ($kolom as $teks) {
-            $this->assertStringContainsString($teks, $acuan, "Acuan tidak memuat header `{$teks}`.");
-            $this->assertStringContainsString($teks, $blade, "Blade tidak memuat header `{$teks}`.");
+        $this->assertUrut($baris1, $blade, 'header baris pertama blade');
+        $this->assertUrut($baris2, $blade, 'header baris kedua blade');
+
+        // Kolom acuan bertetangga: setiap header muncul setelah header sebelumnya.
+        foreach (array_merge($baris1, $baris2) as $teks) {
+            $this->assertStringContainsString(
+                "'{$teks}'",
+                $acuan,
+                "Acuan tidak memuat header `{$teks}`.",
+            );
+        }
+
+        // Acuan menulis `Vol` apa adanya (bukan `VOL`) di sub-header, sesuai
+        // literal `buku_inventaris_pdf.php:118`.
+        $this->assertStringContainsString('>Vol<', $blade, 'Sub-header `Vol` harus sama kapitalisasinya dengan acuan.');
+    }
+
+    /**
+     * Acuan menyisakan 75 mm sebelum blok tanda tangan pada baris terakhir
+     * (`buku_inventaris_pdf.php:212-222`) supaya tanda tangan tidak jatuh
+     * sendirian di halaman berikutnya. DomPDF tidak punya reserve-height, jadi
+     * padanannya `page-break-before: avoid` pada tabel tanda tangan — tanpa
+     * properti itu blok ttd bisa menjadi halaman berisi ttd saja.
+     */
+    public function test_tanda_tangan_buku_inventaris_tidak_terpisah_dari_baris_terakhir(): void
+    {
+        $blade = (string) file_get_contents(base_path('resources/views/pencatatan-bm/buku-inventaris.blade.php'));
+
+        $this->assertMatchesRegularExpression(
+            '/table\.ttd\s*\{[^}]*page-break-before:\s*avoid[^}]*\}/',
+            $blade,
+            'Tabel tanda tangan wajib `page-break-before: avoid` agar tidak menjadi halaman yatim.',
+        );
+        $this->assertMatchesRegularExpression(
+            '/table\.ttd\s*\{[^}]*page-break-inside:\s*avoid[^}]*\}/',
+            $blade,
+            'Blok tanda tangan sendiri tidak boleh terbelah dua halaman.',
+        );
+    }
+
+    /**
+     * Lebar 18 kolom acuan dinyatakan dalam mm pada F4 landscape 330 mm
+     * (`buku_inventaris_pdf.php:56-62`). Blade memakai persen; konversi harus
+     * menghasilkan proporsi yang sama persis, bukan sekadar "mirip".
+     */
+    public function test_lebar_kolom_buku_inventaris_sama_persis_dengan_acuan(): void
+    {
+        $mm = [8, 26, 15, 38, 38, 25, 15, 18, 10, 10, 14, 13, 8, 8, 8, 10, 26, 30];
+
+        $this->assertSame(320, array_sum($mm), 'Total lebar kolom acuan harus 320 mm (330 mm - margin 5 mm kiri/kanan).');
+
+        $blade = (string) file_get_contents(base_path('resources/views/pencatatan-bm/buku-inventaris.blade.php'));
+
+        preg_match_all('/<col style="width: ([0-9.]+)%;">/', $blade, $col);
+        $persen = array_map('floatval', $col[1]);
+
+        $this->assertCount(18, $persen, 'Blade harus punya 18 kolom seperti acuan.');
+
+        foreach ($mm as $i => $lebar) {
+            $harap = $lebar / 320 * 100;
+            $this->assertEqualsWithDelta(
+                $harap,
+                $persen[$i],
+                1e-9,
+                'Kolom ke-'.($i + 1)." harus {$lebar} mm (= {$harap}%), bukan {$persen[$i]}%.",
+            );
+        }
+    }
+
+    /**
+     * Acuan mencetak Sensus, KIR, dan kop surat lewat TCPDF, yang memperlakukan
+     * `Npx` sama dengan `Npt` (1/72 inci; `pixelsToUnits()` dengan
+     * `imgscale = 1`). DomPDF memakai 1/96 inci, jadi setiap ukuran `px` acuan
+     * harus muncul sebagai `pt` dengan angka yang sama — kalau tidak, teks
+     * tercetak 25% lebih kecil.
+     *
+     * @return array<string, array{0: string, 1: string, 2: array<int, string>}>
+     */
+    public static function tipografiAcuan(): array
+    {
+        return [
+            // cetak_sensus.php:69-81,116
+            'sensus' => ['cetak_sensus.php', 'resources/views/pencatatan-bm/sensus.blade.php', [
+                'font-size: 10pt; color: #000;',      // body
+                '.judul .b1 { font-size: 14pt;',      // judul
+                '.judul .b2 { font-size: 12pt;',      // subjudul
+                'border-collapse: collapse; font-size: 10pt;', // tabel
+                '.merk { color: #555; font-size: 9pt;',
+            ]],
+            // cetak_kir.php:183-186,339,353
+            'kir' => ['cetak_kir.php', 'resources/views/pencatatan-bm/kir.blade.php', [
+                'font-size: 9pt; color: #000;',       // body
+                '.info td { border: 0; padding: 2pt; font-size: 10pt;',
+                'table.main { width: 100%; font-size: 9pt;',
+                'table.ttd { width: 100%; text-align: center; font-size: 10pt; margin-top: 5pt;',
+                '.ttd-ruang { height: 50pt; }',
+            ]],
+            // bast_pdf.php:346-355
+            'kop' => ['bast_pdf.php', 'resources/views/pencatatan-bm/partials/kop.blade.php', [
+                '.kop-baris { font-size: 14pt; }',
+                '.kop-sekolah { font-size: 14pt; font-weight: bold; }',
+                '.kop-kontak { font-size: 10pt; }',
+                '.kop-kota { font-size: 10pt; font-weight: bold; }',
+            ]],
+        ];
+    }
+
+    /**
+     * @param  array<int, string>  $harap
+     */
+    #[DataProvider('tipografiAcuan')]
+    public function test_tipografi_pdf_sama_dengan_acuan(string $acuan, string $berkas, array $harap): void
+    {
+        $sumber = $this->bacaAcuan($acuan);
+        $this->assertNotSame('', $sumber, "Source acuan `{$acuan}` tidak terbaca.");
+
+        $blade = (string) file_get_contents(base_path($berkas));
+
+        foreach ($harap as $teks) {
+            $this->assertStringContainsString($teks, $blade, "`{$berkas}` harus memuat `{$teks}`.");
+        }
+
+        // Tidak boleh ada sisa ukuran font dalam `px`: DomPDF akan mengecilkannya.
+        preg_match_all('/font-size: ?([0-9.]+)px/', $blade, $px);
+        $this->assertSame([], $px[1], "`{$berkas}` masih memakai font-size px; acuan TCPDF memakai pt.");
+    }
+
+    /**
+     * Acuan membuang barang bertanggal setelah tanggal cetak, tetapi barang
+     * tanpa tanggal tetap tercetak sebagai tanggal 1 tahunnya
+     * (`buku_inventaris_pdf.php:180-190`). Tahun dropdown tidak memfilter
+     * status (`cetak_buku_inventaris.php:20-26`).
+     */
+    public function test_buku_inventaris_memakai_cutoff_dan_tahun_tanpa_filter_status(): void
+    {
+        $controller = (string) file_get_contents(base_path('app/Http/Controllers/PencatatanBm/DokumenInventarisController.php'));
+        $service = (string) file_get_contents(base_path('app/Services/PencatatanBm/DokumenInventarisService.php'));
+
+        $this->assertStringContainsString('STATUS_DIKEMBALIKAN', $controller, 'Unit dikembalikan harus ikut tercetak.');
+        $this->assertStringContainsString('kunciTanggal', $controller, 'Cutoff tanggal acuan memakai tahun/bulan/hari terpisah.');
+
+        $tahunList = substr($controller, (int) strpos($controller, 'halamanBukuInventaris'), 900);
+        $this->assertStringNotContainsString(
+            'STATUS_AKTIF',
+            $tahunList,
+            'Dropdown tahun tidak boleh memfilter status (acuan: SELECT DISTINCT tahun tanpa status).',
+        );
+
+        // Acuan membaca kop_surat hidup saat cetak, bukan pejabat pada tanggal laporan.
+        $this->assertStringContainsString("'pejabat' => \$this->pejabat(\$sekolah->id)", $service);
+
+        // Footer acuan italic (`SetFont('helvetica','I',8)`).
+        $this->assertStringContainsString("'Helvetica-Oblique'", $service);
+    }
+
+    /**
+     * `assertUrut` — setiap teks muncul dan posisinya naik.
+     *
+     * @param  array<int, string>  $daftar
+     */
+    private function assertUrut(array $daftar, string $sumber, string $konteks): void
+    {
+        $sebelum = -1;
+
+        foreach ($daftar as $teks) {
+            $posisi = strpos($sumber, '>'.$teks.'<');
+
+            if ($posisi === false) {
+                $posisi = strpos($sumber, $teks);
+            }
+
+            $this->assertNotFalse($posisi, "`{$teks}` tidak ditemukan pada {$konteks}.");
+            $this->assertGreaterThan($sebelum, $posisi, "`{$teks}` tidak berada setelah header sebelumnya pada {$konteks}.");
+            $sebelum = $posisi;
         }
     }
 

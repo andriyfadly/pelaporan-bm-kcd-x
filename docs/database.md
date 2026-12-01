@@ -379,7 +379,8 @@ menjadi `penyaluran`.
 
 ### `inventaris_dokumen`
 
-Dokumen cetak (`bast`, `fakta_integritas`, `surat_pengembalian`). `payload` JSON
+Dokumen cetak dengan empat `jenis`: `bast`, `fakta_integritas`, `pengembalian`,
+dan `surat_pengembalian` (`DokumenInventarisService::VIEW`). `payload` JSON
 berisi **snapshot** sekolah/unit/pegawai/pejabat/mutasi saat dokumen dibuat,
 sehingga cetak ulang tidak berubah setelah koreksi. `nomor_dibatalkan_pada`
 menandai nomor BA yang dibatalkan (dokumen tetap ada).

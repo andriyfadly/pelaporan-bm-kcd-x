@@ -76,6 +76,13 @@ class KodeBarangController extends Controller
             ? $this->parseXlsx($file->getRealPath())
             : $this->parseCsv($file->getRealPath());
 
+        // Acuan membedakan berkas tak terbaca dari berkas kosong: pesan galat
+        // `❌ Gagal membaca file Excel!` (`import_kode_barang.php:73`). Tanpa
+        // cabang ini berkas rusak dilaporkan sebagai impor sukses 0 baris.
+        if ($rows === []) {
+            return back()->with('error', 'Gagal membaca berkas: tidak ada baris yang bisa dibaca.');
+        }
+
         $dataRows = array_slice($rows, 1);
 
         // ponytail: batas 20000 baris per import (katalog legacy 12.938 kode), naikkan jika perlu

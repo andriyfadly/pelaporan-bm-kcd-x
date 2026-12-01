@@ -110,7 +110,7 @@
                 <tr>
                     <td>Pada tanggal</td>
                     <td>:</td>
-                    <td>{{ $tanggal?->translatedFormat('d F Y') ?? '-' }}</td>
+                    <td>{{ $tanggal?->translatedFormat('j F Y') ?? '-' }}</td>
                 </tr>
             </table>
             <div style="height: 6mm;"></div>

@@ -14,9 +14,11 @@ class PendaftaranInventarisRequest extends FormRequest
     }
 
     /**
-     * Kontrak impor 11 kolom (parser acuan `proses_import_langsung.php`):
-     * A Kode Barang, B Asal Perolehan, C Nama Barang, D Merek/Tipe, E Bahan,
-     * F Tanggal, G Bulan, H Tahun, I Satuan, J Volume, K Harga Satuan.
+     * Field form input manual/edit. Kontrak impor Excel ada di
+     * `PendaftaranInventarisController::HEADER_ACUAN` (9 kolom, urutan
+     * `template_import_inventaris.xlsx` acuan): Kode Barang, Nama Barang,
+     * Merek / Type, Tanggal, Bulan Perolehan, Tahun Perolehan, Satuan, Volume,
+     * Harga Satuan.
      *
      * @return array<string, mixed>
      */

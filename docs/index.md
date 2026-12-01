@@ -4,6 +4,10 @@ Sistem web Laravel 13 + Inertia React untuk pencatatan SPJ, alokasi realisasi,
 verifikasi, rekapan, dan pelaporan belanja modal sekolah di Cabang Dinas
 Pendidikan Wilayah X. Migrasi dari aplikasi legacy PHP (`legacy/`).
 
+Modul **Pencatatan BM (inventaris)** bermigrasi dari repo acuan terpisah,
+`../pencatatan-bm-kcd-x` (PHP native). `legacy/` hanya acuan modul Pelaporan BM.
+Peta lengkap rute, halaman, dan asal-usul tiap file: `docs/pencatatan-bm-peta.md`.
+
 Sejak versi ini, aplikasi juga memuat **domain Distribusi BHP** (Barang Habis
 Pakai) yang berdiri sendiri di bawah prefix `/distribusi-bhp`, terpisah dari
 Pelaporan BM. Lihat `docs/requirements/` untuk kontrak kedua domain.
@@ -26,6 +30,10 @@ Pelaporan BM. Lihat `docs/requirements/` untuk kontrak kedua domain.
 12. [Developer Guidelines](guidelines.md) — standar kode, testing, RBAC, relative-path.
 13. [Glosarium](glossary.md) — istilah BM, SPJ, kunci, log, BHP, dan inventaris.
 14. [Paritas Pencatatan BM](parity-pencatatan-bm.md) — matriks kolom/label/aksi per halaman terhadap aplikasi acuan.
+15. [Peta Legacy, Rute & Halaman Pencatatan BM](pencatatan-bm-peta.md) — daftar 51 rute (44 path unik), 13 controller, 9 service, 6 model, 13 halaman Inertia, 11 template cetak, pemetaan 38 file acuan (`../pencatatan-bm-kcd-x`) dan titik sentuh `legacy/`.
+
+Inventaris halaman Inertia seluruh aplikasi (55 file) ada di
+[docs/architecture.md §6.1](architecture.md#61-inventaris-halaman-inertia-55-file-tsx).
 
 ---
 

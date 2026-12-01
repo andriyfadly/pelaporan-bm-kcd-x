@@ -30,7 +30,7 @@
 <div class="judul-dokumen">
     <div class="judul-baris">BERITA ACARA PENYALURAN</div>
     <div class="judul-baris">BARANG MILIK DAERAH (BMD)</div>
-    <div>Nomor: {{ $dokumen->nomor ?? '.........' }}</div>
+    <div>Nomor: ..............{{ $dokumen->nomor }}</div>
 </div>
 
 <p style="margin-top: 5px;">

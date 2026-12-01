@@ -87,7 +87,9 @@ class DokumenInventarisService
             'tahun' => $tahun,
             'units' => $units,
             'sekolah' => $sekolah,
-            'pejabat' => $this->pejabat($sekolah->id, $tanggal),
+            // Acuan (`buku_inventaris_pdf.php:31-33`) membaca `kop_surat` hidup
+            // saat cetak, bukan pejabat pada tanggal laporan.
+            'pejabat' => $this->pejabat($sekolah->id),
             'labelJabatan' => $this->penugasan->labelPenandatangan((string) $sekolah->id),
             'tanggal' => Carbon::parse($tanggal ?? now()->toDateString()),
         ], self::F4_LANDSCAPE, 'landscape');
@@ -99,15 +101,16 @@ class DokumenInventarisService
 
         $canvas = $pdf->getDomPDF()->getCanvas();
         $teks = 'Halaman {PAGE_NUM}/{PAGE_COUNT}';
-        $lebar = $canvas->get_text_width($teks, 'Helvetica', 8);
+        $font = 'Helvetica-Oblique';
+        $lebar = $canvas->get_text_width($teks, $font, 8);
 
         $canvas->page_text(
             ($canvas->get_width() - $lebar) / 2,
-            // Margin bawah blade 14mm; baseline 28pt (≈9.9mm) menaruh teks di
-            // dalam band margin itu sehingga tidak menimpa baris terakhir.
-            $canvas->get_height() - 28,
+            // Acuan: sel tinggi 10 mm di `SetY(-15)` → teks berpusat ±20 mm
+            // dari tepi bawah (`buku_inventaris_pdf.php:127-128`).
+            $canvas->get_height() - 57,
             $teks,
-            'Helvetica',
+            $font,
             8,
             [0, 0, 0],
         );
@@ -166,7 +169,23 @@ class DokumenInventarisService
 
     public function unduh(Dokumen $dokumen): Response
     {
-        $pdf = $this->pdf($this->view($dokumen->jenis), [
+        return $this->render($dokumen)->download($this->namaFileDokumen($dokumen));
+    }
+
+    /**
+     * Cetak surat permohonan secara inline. Acuan memakai
+     * `Output(..., 'I')` (`surat_permohonan_kembali.php:304`) dan endpoint ini
+     * dipicu form native `target="_blank"`, bukan callback Inertia, jadi tidak
+     * ada risiko popup blocker seperti dokumen lain.
+     */
+    public function stream(Dokumen $dokumen): Response
+    {
+        return $this->render($dokumen)->stream($this->namaFileDokumen($dokumen));
+    }
+
+    private function render(Dokumen $dokumen)
+    {
+        return $this->pdf($this->view($dokumen->jenis), [
             'judul' => $this->judul($dokumen->jenis),
             'dokumen' => $dokumen,
             'payload' => $dokumen->payload,
@@ -175,8 +194,6 @@ class DokumenInventarisService
             'labelJabatan' => $dokumen->payload['labelJabatan']
                 ?? $this->penugasan->labelPenandatangan((string) $dokumen->sekolah_id),
         ], self::F4);
-
-        return $pdf->download($this->namaFileDokumen($dokumen));
     }
 
     /**
@@ -208,7 +225,10 @@ class DokumenInventarisService
 
     /**
      * Label satu unit dibuka lewat tautan GET `target="_blank"`, jadi dikirim
-     * inline seperti `Output(..., 'I')` acuan (`cetak_label.php:352`).
+     * inline agar browser menampilkannya di tab baru. Acuan sendiri mencetak
+     * label lewat `window.print()` atas HTML (`cetak_label.php:352`), bukan
+     * berkas PDF — bentuk PDF-nya tercatat sebagai deviasi di
+     * `docs/parity-pencatatan-bm.md` §2.
      */
     public function labelUnit(InventarisUnit $unit): Response
     {

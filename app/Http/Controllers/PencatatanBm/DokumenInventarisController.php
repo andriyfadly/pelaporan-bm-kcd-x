@@ -70,10 +70,11 @@ class DokumenInventarisController extends Controller
         $sekolahId = $this->resolveSekolahId($request);
         $isAdmin = ! $this->isSekolahUser($request->user());
 
+        // Acuan (`cetak_buku_inventaris.php:20-26`) mengambil tahun distinct
+        // tanpa filter status: unit yang sudah dikembalikan tetap punya tahun.
         $tahunList = $sekolahId !== null
             ? InventarisUnit::query()
                 ->where('sekolah_id', $sekolahId)
-                ->where('status', InventarisUnit::STATUS_AKTIF)
                 ->whereNotNull('tahun_perolehan')
                 ->where('tahun_perolehan', '>', 0)
                 ->distinct()
@@ -106,24 +107,62 @@ class DokumenInventarisController extends Controller
     public function bukuInventaris(Request $request): Response
     {
         $sekolahId = $this->resolveSekolahIdWajib($request);
-        $tahun = (int) ($request->input('tahun') ?: 0);
-        $tanggalCetak = (string) ($request->input('tanggal') ?: now()->toDateString());
+        $validated = $request->validate([
+            'tahun' => ['nullable', 'integer', 'min:0', 'max:2200'],
+            'tanggal' => ['nullable', 'date'],
+        ]);
+
+        $tahun = (int) ($validated['tahun'] ?? 0);
+        $tanggalCetak = (string) ($validated['tanggal'] ?? now()->toDateString());
+
+        // Acuan (`buku_inventaris_pdf.php:164-190`) memilih seluruh data_barang
+        // sekolah, tanpa filter status, diurutkan kronologis saja. Cutoff
+        // tanggalnya disusun dari kolom tahun/bulan/hari terpisah, jadi unit
+        // tanpa tanggal diperlakukan sebagai tanggal 1 pada tahunnya.
+        $batas = $this->kunciTanggal(
+            (int) substr($tanggalCetak, 0, 4),
+            (int) substr($tanggalCetak, 5, 2),
+            (int) substr($tanggalCetak, 8, 2),
+        );
+
+        $units = InventarisUnit::query()
+            ->where('sekolah_id', $sekolahId)
+            ->whereIn('status', [InventarisUnit::STATUS_AKTIF, InventarisUnit::STATUS_DIKEMBALIKAN])
+            ->when($tahun > 0, fn (Builder $q) => $q->where('tahun_perolehan', $tahun))
+            ->get()
+            ->filter(fn (InventarisUnit $unit): bool => $this->kunciTanggal(
+                (int) $unit->tahun_perolehan,
+                (int) $unit->bulan_perolehan,
+                $unit->tanggal_perolehan === null ? 0 : (int) $unit->tanggal_perolehan->day,
+            ) <= $batas)
+            ->sortBy(fn (InventarisUnit $unit): array => [
+                (int) $unit->tahun_perolehan,
+                (int) $unit->bulan_perolehan,
+                $unit->tanggal_perolehan === null ? 0 : (int) $unit->tanggal_perolehan->day,
+                (string) $unit->created_at,
+                (string) $unit->id,
+            ])
+            ->values();
 
         return $this->dokumen->bukuInventaris(
             $this->sekolah($sekolahId),
-            $this->unitScope($sekolahId)
-                ->when($tahun > 0, fn (Builder $q) => $q->where('tahun_perolehan', $tahun))
-                // Acuan (buku_inventaris_pdf.php) membuang barang bertanggal
-                // setelah tanggal cetak; barang tanpa tanggal tetap tercetak.
-                ->where(fn (Builder $q) => $q
-                    ->whereNull('tanggal_perolehan')
-                    ->orWhereDate('tanggal_perolehan', '<=', $tanggalCetak))
-                ->orderBy('tahun_perolehan')
-                ->orderBy('bulan_perolehan')
-                ->get(),
+            $units,
             $tahun,
             $tanggalCetak,
         );
+    }
+
+    /**
+     * Kunci `YYYYMMDD` dengan fallback acuan: tahun tidak valid → 1970,
+     * bulan/hari di luar rentang → 1.
+     */
+    private function kunciTanggal(int $tahun, int $bulan, int $hari): int
+    {
+        $tahun = $tahun > 0 ? $tahun : 1970;
+        $bulan = $bulan >= 1 && $bulan <= 12 ? $bulan : 1;
+        $hari = $hari >= 1 && $hari <= 31 ? $hari : 1;
+
+        return $tahun * 10000 + $bulan * 100 + $hari;
     }
 
     public function sensus(Request $request): Response
@@ -312,7 +351,9 @@ class DokumenInventarisController extends Controller
             return $this->dokumen->simpan($dokumen, 'pencatatan-bm.surat-pengembalian');
         });
 
-        return $this->dokumen->unduh($dokumen->fresh());
+        // Acuan mengirim PDF inline (`Output(..., 'I')`), dan form pemicunya
+        // native `target="_blank"` (bukan Inertia), jadi `stream()` aman.
+        return $this->dokumen->stream($dokumen->fresh());
     }
 
     /**

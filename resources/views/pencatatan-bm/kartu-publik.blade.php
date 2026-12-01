@@ -16,7 +16,6 @@
         }
     }
 
-    $labelKondisi = $kondisiList[$unit->kondisi] ?? $unit->kondisi ?? '-';
 @endphp
 <!DOCTYPE html>
 <html lang="id">
@@ -159,19 +158,21 @@
                 <span class="val">{{ $unit->kode_barang }}</span>
             </div>
             <div class="kode-item">
-                <span class="lbl">No. Register</span>
+                <span class="lbl">Register</span>
                 <span class="val">{{ $register }}</span>
             </div>
         </section>
 
         <section class="detail">
             <table>
+                {{-- Lima baris acuan (`salur.php:139-160`). Acuan tidak
+                     menampilkan kondisi maupun lokasi di halaman publik. --}}
                 <tr>
                     <th>Nama Barang</th>
                     <td>{{ $unit->nama_barang ?? '-' }}</td>
                 </tr>
                 <tr>
-                    <th>Merk / Tipe</th>
+                    <th>Type / Merk</th>
                     <td>{{ $unit->merk_tipe ?? '-' }}</td>
                 </tr>
                 <tr>
@@ -179,20 +180,16 @@
                     <td>{{ $rekeningAset ?: '-' }}</td>
                 </tr>
                 <tr>
-                    <th>Bulan / Tahun Perolehan</th>
-                    <td>{{ ($unit->bulan_perolehan ? $unit->bulan_perolehan.' / ' : '').$unit->tahun_perolehan }}</td>
+                    <th>Bulan Perolehan</th>
+                    <td>{{ $unit->bulan_perolehan ?: '-' }}</td>
+                </tr>
+                <tr>
+                    <th>Tahun Perolehan</th>
+                    <td>{{ $unit->tahun_perolehan ?: '-' }}</td>
                 </tr>
                 <tr>
                     <th>Umur Ekonomis</th>
                     <td>{{ $unit->katalog?->umur_ekonomis ? $unit->katalog->umur_ekonomis.' Tahun' : '-' }}</td>
-                </tr>
-                <tr>
-                    <th>Kondisi</th>
-                    <td>{{ $labelKondisi }}</td>
-                </tr>
-                <tr>
-                    <th>Lokasi / Ruang</th>
-                    <td>{{ $unit->ruang?->nama_ruang ?? 'Belum ditempatkan (Gudang)' }}</td>
                 </tr>
             </table>
         </section>

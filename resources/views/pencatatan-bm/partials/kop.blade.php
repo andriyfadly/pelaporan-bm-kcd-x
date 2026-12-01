@@ -47,11 +47,15 @@
     .kop-logo { width: 15%; text-align: center; }
     .kop-logo img { height: 22mm; }
     .kop-teks { width: 85%; text-align: center; line-height: 1.15; }
-    .kop-baris { font-size: 13.3px; }
-    .kop-sekolah { font-size: 13.3px; font-weight: bold; }
-    .kop-kontak { font-size: 9.5px; }
-    .kop-kota { font-size: 9.5px; font-weight: bold; }
-    /* Dua garis kop: tebal di atas, tipis di bawah. */
-    .kop-garis-atas { border-top: 2.1px solid #000; margin-top: 6px; }
-    .kop-garis-bawah { border-top: 0.8px solid #000; margin-top: 1px; margin-bottom: 12px; }
+    {{-- Acuan mencetak kop lewat TCPDF (`Npx` ≡ `Npt`): baris provinsi/dinas/
+         cabang 14 pt, nama sekolah 14 pt tebal, alamat + kota 10 pt
+         (`bast_pdf.php:346-355`). DomPDF membaca `px` sebagai 1/96 inci, jadi
+         nilai itu ditulis `pt` supaya ukurannya sama. --}}
+    .kop-baris { font-size: 14pt; }
+    .kop-sekolah { font-size: 14pt; font-weight: bold; }
+    .kop-kontak { font-size: 10pt; }
+    .kop-kota { font-size: 10pt; font-weight: bold; }
+    /* Dua garis kop: tebal di atas, tipis di bawah (TCPDF 2.1 px / 0.8 px ≡ pt). */
+    .kop-garis-atas { border-top: 2.1pt solid #000; margin-top: 6pt; }
+    .kop-garis-bawah { border-top: 0.8pt solid #000; margin-top: 1pt; margin-bottom: 12pt; }
 </style>

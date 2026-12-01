@@ -219,6 +219,9 @@ class InventarisDocumentTest extends TestCase
 
         $response->assertOk();
         $this->assertStringStartsWith('%PDF', $response->getContent());
+        // Acuan `surat_permohonan_kembali.php:304` memakai `Output(..., 'I')`,
+        // jadi berkas ini harus inline, bukan attachment.
+        $this->assertStringStartsWith('inline', (string) $response->headers->get('Content-Disposition'));
 
         $dokumen = Dokumen::where('jenis', 'surat_pengembalian')->firstOrFail();
         $this->assertSame('002/AR.03.05-CADISDIK.WIL-X', $dokumen->nomor);

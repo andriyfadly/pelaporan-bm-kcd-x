@@ -36,9 +36,9 @@ Browser (React SPA via Inertia)
   → Inertia page (props) | redirect flash | file .xlsx | 204 empty
 ```
 
-- Inertia: 1 layout `AppLayout.tsx` (sidebar role-based), 48 halaman di
-  `resources/js/Pages/` (Auth 2, Admin 3, PelaporanBm 12, PencatatanBm 8,
-  DistribusiBhp 18, MasterData 5, Error 1).
+- Inertia: 1 layout `AppLayout.tsx` (sidebar role-based), 55 halaman di
+  `resources/js/Pages/` (Auth 2, Admin 3, PelaporanBm 12, PencatatanBm 13,
+  DistribusiBhp 18, MasterData 6, Error 1).
 - Shared props (`HandleInertiaRequests`): `auth.user` (id, name, username,
   roles, permissions, sekolah), `flash`, `turnstileSiteKey`.
 - Flash `success`/`error` ditampilkan sebagai toast Sonner oleh listener
@@ -64,6 +64,11 @@ app/
     DistribusiBhp/            # Dashboard, Pengajuan, ReviewPengajuan, Barang,
                               # KodeRekening, Penyedia, Penerimaan, SaldoAwal,
                               # Dokumen, Laporan, Settings, Divisi
+    PencatatanBm/             # 13 controller: Dashboard, Inventaris,
+                              # PendaftaranInventaris, Penyaluran, Mutasi,
+                              # Pengembalian, DataPengguna, DokumenInventaris,
+                              # BeritaAcara, Penomoran, RekapPenyaluran,
+                              # Sync, UnitInventaris
   Listeners/CatatLoginLogout.php   # log login/logout (Event::listen di provider)
   Models/
     Master/{Sekolah,KodeBarang,Pegawai,Ruang,Jabatan,PenugasanPegawai}
@@ -72,6 +77,8 @@ app/
                               # Penerimaan(+Detail), Pengajuan(+Detail),
                               # Dokumen, BatchDokumen, NomorSequence,
                               # Settings, Divisi
+    PencatatanBm/            # InventarisUnit, Dokumen, Mutasi, Foto,
+                              # InventarisRegisterSequence, SyncLog
       Concerns/HasSumberDanaTable.php  # resolve tabel fisik per sumber dana
   Providers/ (AppServiceProvider: Gate super_admin + event auth; FortifyServiceProvider)
   Services/
@@ -79,6 +86,12 @@ app/
     DistribusiBhp/            # StokService, NomorDokumenService,
                               # DokumenService, LaporanService,
                               # SaldoAwalService, SettingsService
+    PencatatanBm/            # DokumenInventarisService, MutasiInventarisService,
+                              # PendaftaranInventarisService,
+                              # SinkronisasiInventarisService,
+                              # RegisterKronologisService,
+                              # NomorDokumenInventarisService, NomorDokumenGuard,
+                              # QrLabelService, SyncResult
   Support/DistribusiBhp/SumberDana.php  # pemetaan suffix → tabel bhp_{bos,bopd}_*
   Http/Middleware/SetSumberDanaBhp.php  # set/restore sumber dana aktif (fail-closed)
 bootstrap/app.php             # middleware alias role/permission, web group
@@ -91,6 +104,12 @@ public/
   icons/                      # apple-touch, PWA 72–512, mstile-150
   images/logolog.jpeg         # master logo (sumber semua ikon)
 resources/views/app.blade.php # <head> global: favicon, manifest, @inertia
+resources/views/pencatatan-bm/  # 11 PDF/HTML + 3 partial (kop, gaya, ttd)
+  buku-inventaris.blade.php, kir.blade.php, sensus.blade.php,
+  label.blade.php, bast.blade.php, fakta-integritas.blade.php,
+  berita-acara-pengembalian.blade.php, surat-pengembalian.blade.php,
+  rekap-penyaluran.blade.php, kartu-barang.blade.php, kartu-publik.blade.php
+  partials/{kop,gaya,ttd}.blade.php
 resources/views/distribusi-bhp/
   partials/kop-surat.blade.php           # kop surat reusable (logo, PEMDA JABAR, sekolah, kontak)
   nota-permintaan.blade.php              # PDF — portrait + kop, 6 kolom (nama, jumlah, satuan, keperluan, ket)
@@ -243,6 +262,79 @@ transaction sendiri agar caller (mis. `DokumenService`) dapat membungkus approve
 
 ## 6. Frontend
 
+### 6.1 Inventaris halaman Inertia (55 file `.tsx`)
+
+Halaman dirender controller lewat `Inertia::render('<Nama>')`; nama string itu
+adalah path di bawah `resources/js/Pages/`. Dua halaman tidak lewat
+`Inertia::render`: `Auth/Login.tsx` (`Fortify::loginView(fn () => inertia('Auth/Login'))`,
+`FortifyServiceProvider.php:56`) dan `Error.tsx` (halaman error bersama).
+
+| Halaman | Controller::method |
+|---|---|
+| **Auth (2)** | |
+| `Auth/Login` | `FortifyServiceProvider::loginView` |
+| `Auth/ChangePassword` | `PasswordExpiredController::edit` |
+| **Pelaporan BM (12)** | |
+| `PelaporanBm/Dashboard` | `DashboardController::index` |
+| `PelaporanBm/Spj/PilihBulan` | `SpjController::pilihBulan` |
+| `PelaporanBm/Spj/Index` | `SpjController::index` |
+| `PelaporanBm/Spj/FormSpk` | `SpjController::create` |
+| `PelaporanBm/Acuan/Index` | `AcuanController::index` |
+| `PelaporanBm/InputRealisasi/PilihBulan` | `InputRealisasiController::pilihBulan` |
+| `PelaporanBm/InputRealisasi/Index` | `InputRealisasiController::index` |
+| `PelaporanBm/InputRealisasi/Tambah` | `InputRealisasiController::tambah` |
+| `PelaporanBm/InputRealisasi/Edit` | `InputRealisasiController::edit` |
+| `PelaporanBm/Realisasi/Index` | `RealisasiController::index` |
+| `PelaporanBm/Rekapan/Index` | `RekapanController::index` |
+| `PelaporanBm/Cetak/Index` | `CetakController::show` |
+| **Pencatatan BM (13)** | |
+| `PencatatanBm/Dashboard` | `DashboardController::index` |
+| `PencatatanBm/Inventaris/Index` | `InventarisController::index` |
+| `PencatatanBm/Inventaris/Show` | `InventarisController::show` |
+| `PencatatanBm/Inventaris/Verifikasi` | `PendaftaranInventarisController::halamanVerifikasi` |
+| `PencatatanBm/Penyaluran/Index` | `PenyaluranController::index` |
+| `PencatatanBm/Mutasi/Index` | `MutasiController::index` |
+| `PencatatanBm/Pengembalian/Index` | `PengembalianController::index` |
+| `PencatatanBm/Pengguna/Index` | `DataPenggunaController::index` |
+| `PencatatanBm/Dokumen/Index` | `DokumenInventarisController::index` |
+| `PencatatanBm/BukuInventaris/Index` | `DokumenInventarisController::halamanBukuInventaris` |
+| `PencatatanBm/BeritaAcara/Index` | `BeritaAcaraController::index` |
+| `PencatatanBm/Label/Index` | `UnitInventarisController::halaman` |
+| `PencatatanBm/Sinkronisasi/Index` | `SyncController::index` |
+| **Master Data (6)** | |
+| `MasterData/ProfilSekolah/Edit` | `ProfilSekolahController::edit` |
+| `MasterData/Pegawai/Index` | `PegawaiController::index` |
+| `MasterData/Ruang/Index` | `RuangController::index` |
+| `MasterData/Jabatan/Index` | `JabatanController::index` |
+| `MasterData/Penugasan/Index` | `PenugasanPegawaiController::index` |
+| `MasterData/KodeSekolah/Index` | `KodeSekolahController::index` |
+| **Distribusi BHP (18)** | |
+| `DistribusiBhp/Dashboard` | `DashboardController::index` |
+| `DistribusiBhp/Pengajuan/Index` | `PengajuanController::index` |
+| `DistribusiBhp/Review/Index` | `ReviewPengajuanController::index` |
+| `DistribusiBhp/Penerimaan/Index` | `PenerimaanController::index` |
+| `DistribusiBhp/Penerimaan/LunasBayar` | `PenerimaanController::lunasBayar` |
+| `DistribusiBhp/SaldoAwal/Index` | `SaldoAwalController::index` |
+| `DistribusiBhp/Master/KodeRekening/Index` | `KodeRekeningController::index` |
+| `DistribusiBhp/Master/Penyedia/Index` | `PenyediaController::index` |
+| `DistribusiBhp/Master/Barang/Index` | `BarangController::index` |
+| `DistribusiBhp/Master/Barang/KelolaHarga` | `BarangController::hargaIndex` |
+| `DistribusiBhp/Dokumen/Show` | `DokumenController::show` |
+| `DistribusiBhp/Laporan/Index` | `LaporanController::index` |
+| `DistribusiBhp/Laporan/KartuPersediaan` | `LaporanController::kartuPersediaan` |
+| `DistribusiBhp/Laporan/DokumenList` | `LaporanController::kartuPersediaan` |
+| `DistribusiBhp/Laporan/BukuPengeluaran` | `LaporanController::bukuPengeluaranPage` |
+| `DistribusiBhp/Laporan/BukuPenerimaan` | `LaporanController::bukuPenerimaanPage` |
+| `DistribusiBhp/Divisi/Index` | `DivisiController::index` |
+| `DistribusiBhp/Settings/Edit` | `SettingsController::edit` |
+| **Admin (3)** | |
+| `Admin/User/Index` | `UserController::index` |
+| `Admin/KodeBarang/Index` | `KodeBarangController::index` |
+| `Admin/ActivityLog/Index` | `ActivityLogController::index` |
+| **Error (1)** | |
+| `Error` (`Error.tsx`) | halaman bersama (404/403/500) |
+
+
 - `AppLayout`: sidebar collapsible + mobile drawer, menu admin vs sekolah,
   link Log Aktivitas hanya super_admin; header status sekolah; logout confirm.
 - `BhpHtmlMenu` (`AppLayout.tsx`): section **Distribusi BHP** dengan dua grup
@@ -267,7 +359,7 @@ transaction sendiri agar caller (mis. `DokumenService`) dapat membungkus approve
 
 ## 7. Testing & Kualitas
 
-- 1137 test / 7498 assertions (115 file Feature+Unit, 36 di antaranya BHP):
+- 1180 test / 7811 assertions (116 file Feature+Unit, 36 di antaranya BHP):
   Feature per modul + Unit (Fortify, relasi, gate, rate limit). DB SQLite
   in-memory (`phpunit.xml`), seed `PeranDanHakAksesSeeder` per test.
 - Gate: `composer test` (cepat), `composer test-coverage` (Xdebug; total ≥ 80%

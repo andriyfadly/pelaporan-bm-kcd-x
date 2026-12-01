@@ -17,20 +17,24 @@
     <title>Label Aset — {{ $sekolah->nama_sekolah }}</title>
     <style>
         @page { size: 21.5cm 33cm portrait; margin: 0.7cm; }
+        {{-- Ukuran mengikuti `cetak_label.php:156-196` apa adanya: DomPDF dan
+             TCPDF sama-sama memperlakukan `px` sebagai 1/96 inci. --}}
         body { font-family: 'DejaVu Sans', sans-serif; font-size: 9px; color: #000; margin: 0; }
         table.label-row { width: 100%; border-collapse: collapse; page-break-inside: avoid; }
-        table.label-row td { width: 50%; vertical-align: top; padding: 0 4px 0 0; }
-        table.label-row td + td { padding: 0 0 0 4px; border-left: 1px dashed #000; }
-        .label-box { height: 80px; border: 1px solid #000; display: table; width: 100%; }
+        table.label-row td { width: 50%; vertical-align: top; padding: 4px; }
+        table.label-row td + td { border-left: 1px dashed #000; }
+        .label-box { height: 80px; border: 2px solid #000; display: table; width: 100%; overflow: hidden; }
         .label-box > div { display: table-cell; vertical-align: middle; }
-        .label-logo { width: 74px; text-align: center; }
-        .label-logo img { width: 68px; }
-        .label-isi { padding: 0 4px; }
-        .label-qr { width: 74px; text-align: center; }
-        .label-qr img { width: 68px; height: 68px; }
-        .kode1, .kode2 { font-size: 9px; margin: 0; }
-        .garis { border-top: 2px solid #000; margin: 2px 0; }
-        .uraian { font-size: 9px; }
+        .label-logo { width: 68px; text-align: center; border-right: 2px solid #000; }
+        .label-logo img { width: 90%; }
+        .label-isi { padding: 5px; text-align: center; }
+        .label-qr { width: 68px; text-align: center; border-left: 2px solid #000; }
+        .label-qr img { width: 90%; height: 90%; }
+        .kode1, .kode2 { font-size: 12px; margin: 0; }
+        {{-- Acuan: `.garis` melebar 105% agar menembus padding 5px kotak isi
+             dan menyambung ke garis tepi (`cetak_label.php:188`). --}}
+        .garis { border-top: 2px solid #000; width: 105%; margin: 3px 0; }
+        .uraian { font-size: 10px; line-height: 1.15; word-break: break-word; }
         .jarak { height: 6px; }
     </style>
 </head>

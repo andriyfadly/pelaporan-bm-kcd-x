@@ -936,6 +936,15 @@ export default function Index({ baris, ruangList, pegawaiList, bulanList, tahunL
                     <div className="w-full">
                         <WajibNote />
                     </div>
+                    {/* Urutan acuan: `REKAP PENYALURAN PDF` lalu `SIMPAN DATA`
+                        (`buku_salur.php:1133-1140`, wadah flex-row). */}
+                    <button
+                        type="button"
+                        onClick={() => setModalRekap(true)}
+                        className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-slate-300 px-4 py-2.5 text-sm font-bold text-slate-700"
+                    >
+                        <Download className="h-4 w-4" /> REKAP PENYALURAN PDF
+                    </button>
                     <button
                         type="button"
                         id="btnSave"
@@ -945,13 +954,6 @@ export default function Index({ baris, ruangList, pegawaiList, bulanList, tahunL
                         className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-bold text-white disabled:opacity-50"
                     >
                         <Save className="h-4 w-4" /> SIMPAN DATA
-                    </button>
-                    <button
-                        type="button"
-                        onClick={() => setModalRekap(true)}
-                        className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-slate-300 px-4 py-2.5 text-sm font-bold text-slate-700"
-                    >
-                        <Download className="h-4 w-4" /> REKAP PENYALURAN PDF
                     </button>
                 </section>
             </div>

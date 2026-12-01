@@ -223,10 +223,23 @@ class InventarisKonsolTest extends TestCase
 
     public function test_pratinjau_register_tidak_menaikkan_sequence(): void
     {
+        // Acuan menyisipkan baris baru SEBELUM baris pertama yang tanggalnya
+        // >= tanggal baru (`import_barang.php:197-205`), jadi tanggal sama
+        // menghasilkan nomor 001 dan tanggal lebih baru menghasilkan 002.
+        $this->actingAs($this->operator)
+            ->getJson(route('pencatatan-bm.inventaris.register-berikutnya', [
+                'kode_barang' => '1.3.2.10.01.02.002',
+                'tahun' => 2026,
+                'tanggal_perolehan' => '2026-03-10',
+            ]))
+            ->assertOk()
+            ->assertJson(['register' => '001']);
+
         $response = $this->actingAs($this->operator)
             ->getJson(route('pencatatan-bm.inventaris.register-berikutnya', [
                 'kode_barang' => '1.3.2.10.01.02.002',
                 'tahun' => 2026,
+                'tanggal_perolehan' => '2026-04-01',
             ]))
             ->assertOk();
 

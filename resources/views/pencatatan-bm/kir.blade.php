@@ -4,18 +4,22 @@
     <meta charset="utf-8">
     <title>{{ $judul }} — {{ $sekolah?->nama_sekolah }}</title>
     <style>
-        @page { size: 330mm 215mm; margin: 8mm 10mm; }
-        body { font-family: 'Times New Roman', 'Times', serif; font-size: 9px; color: #000; margin: 0; }
+        @page { size: 330mm 215mm; margin: 10mm; }
+        {{-- Acuan mencetak lewat TCPDF, yang memperlakukan `Npx` sama dengan
+             `Npt` (1/72 inci). DomPDF memakai 1/96 inci, jadi setiap `px` acuan
+             ditulis `pt` di sini agar ukuran tercetak identik
+             (`cetak_kir.php:183-186,339,353`). --}}
+        body { font-family: 'Times New Roman', 'Times', serif; font-size: 9pt; color: #000; margin: 0; }
         table { border-collapse: collapse; }
-        .info td { border: 0; padding: 1px 0; font-size: 10px; }
-        table.main { width: 100%; font-size: 8.5px; }
-        table.main th, table.main td { border: 1px solid #000; padding: 2px 3px; vertical-align: middle; line-height: 1.2; }
+        .info td { border: 0; padding: 2pt; font-size: 10pt; }
+        table.main { width: 100%; font-size: 9pt; }
+        table.main th, table.main td { border: 1px solid #000; padding: 5pt; vertical-align: middle; line-height: 1.2; }
         table.main th { text-align: center; font-weight: bold; }
         .mid { text-align: center; }
         .kosong { text-align: center; }
-        table.ttd { width: 100%; text-align: center; font-size: 10px; margin-top: 6px; }
+        table.ttd { width: 100%; text-align: center; font-size: 10pt; margin-top: 5pt; }
         table.ttd td { border: 0; vertical-align: top; }
-        .ttd-ruang { height: 50px; }
+        .ttd-ruang { height: 50pt; }
         .judul-dokumen { text-align: center; margin: 0 0 6px; }
         .judul-baris { font-weight: bold; }
     </style>
@@ -148,7 +152,7 @@
     <tr>
         <td style="width: 33%;">{{ $p1 && ($p1['ks'] ?? false) ? 'Mengetahui,' : '' }}</td>
         <td style="width: 33%;">{{ $p2 && ($p2['ks'] ?? false) ? 'Mengetahui,' : '' }}</td>
-        <td style="width: 33%;">{{ ucwords(mb_strtolower((string) ($sekolah?->kota_kab ?? ''))) }}, {{ $tanggalCetak->translatedFormat('d F Y') }}</td>
+        <td style="width: 33%;">{{ ucwords(mb_strtolower((string) ($sekolah?->kota_kab ?? ''))) }}, {{ $tanggalCetak->translatedFormat('j F Y') }}</td>
     </tr>
     <tr>
         <td>{{ $p1['label'] ?? '' }}</td>
@@ -157,9 +161,9 @@
     </tr>
     <tr><td colspan="3" class="ttd-ruang"></td></tr>
     <tr>
-        <td>@if($p1)<b>{{ $p1['nama'] ?? '...........................' }}</b><br>NIP. {{ $p1['nip'] ?: '...................' }}@endif</td>
-        <td>@if($p2)<b>{{ $p2['nama'] ?? '...........................' }}</b><br>NIP. {{ $p2['nip'] ?: '...................' }}@endif</td>
-        <td>@if($p3)<b>{{ $p3['nama'] ?? '...........................' }}</b><br>NIP. {{ $p3['nip'] ?: '...................' }}@endif</td>
+        <td>@if($p1)<b><u>{{ $p1['nama'] ?? '..........................' }}</u></b><br>NIP. {{ $p1['nip'] ?: '..........................' }}@endif</td>
+        <td>@if($p2)<b><u>{{ $p2['nama'] ?? '..........................' }}</u></b><br>NIP. {{ $p2['nip'] ?: '..........................' }}@endif</td>
+        <td>@if($p3)<b><u>{{ $p3['nama'] ?? '..........................' }}</u></b><br>NIP. {{ $p3['nip'] ?: '..........................' }}@endif</td>
     </tr>
 </table>
 </body>

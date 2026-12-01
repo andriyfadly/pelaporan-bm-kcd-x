@@ -49,18 +49,23 @@ memasang guard `pastikanBukanPembuat()` yang menolak approve/reject bila
 reviewer adalah pembuat pengajuan (defense-in-depth selain RBAC). Terverifikasi
 `BhpHttpFlowTest::test_operator_tidak_dapat_approve_pengajuan_sendiri`.
 
-### Pencatatan BM (8 permission)
+### Pencatatan BM (9 permission)
+
+`PeranDanHakAksesSeeder` memberi `admin_kcd` **seluruh** permission Pencatatan BM
+kecuali `sinkronisasi-inventaris-bm`; pembatasan datanya bukan di matriks ini
+melainkan di `resolveSekolahId`/`resolveSekolahIdWajib` (lintas sekolah, wajib
+memilih sekolah) dan di kepemilikan record untuk setiap mutasi.
 
 | Kemampuan | super_admin | admin_kcd | operator/bendahara |
 |-----------|:-----------:|:---------:|:------------------:|
 | Lihat modul (`lihat-pencatatan-bm`) | ✅ | ✅ (lintas sekolah) | ✅ (sekolah sendiri) |
-| Kelola unit inventaris (`kelola-inventaris-bm`) | ✅ | ❌ | ✅ (sekolah sendiri) |
-| Tambah/impor barang manual | ✅ | ❌ | ✅ (sekolah sendiri) — gate `kelola-inventaris-bm` |
-| Penyaluran pertama | ✅ | ❌ | ✅ (sekolah sendiri) — gate `mutasi-inventaris-bm` |
-| Kelola ruang / pegawai (`kelola-ruang-bm`, `kelola-pegawai-bm`) | ✅ | ❌ | ✅ (sekolah sendiri) |
-| Kelola jabatan / penugasan (`kelola-jabatan-bm`, `kelola-penugasan-pegawai-bm`) | ✅ | ❌ | ✅ (sekolah sendiri) |
-| Mutasi (`mutasi-inventaris-bm`) | ✅ | ❌ | ✅ (sekolah sendiri) |
-| Pengembalian (`proses-pengembalian-bm`) | ✅ | ❌ | ✅ (sekolah sendiri) |
+| Kelola unit inventaris (`kelola-inventaris-bm`) | ✅ | ✅ (lintas sekolah) | ✅ (sekolah sendiri) |
+| Tambah/impor barang manual | ✅ | ✅ — gate `kelola-inventaris-bm` | ✅ (sekolah sendiri) — gate `kelola-inventaris-bm` |
+| Penyaluran pertama | ✅ | ✅ — gate `mutasi-inventaris-bm` | ✅ (sekolah sendiri) — gate `mutasi-inventaris-bm` |
+| Kelola ruang / pegawai (`kelola-ruang-bm`, `kelola-pegawai-bm`) | ✅ | ✅ | ✅ (sekolah sendiri) |
+| Kelola jabatan / penugasan (`kelola-jabatan-bm`, `kelola-penugasan-pegawai-bm`) | ✅ | ✅ | ✅ (sekolah sendiri) |
+| Mutasi (`mutasi-inventaris-bm`) | ✅ | ✅ | ✅ (sekolah sendiri) |
+| Pengembalian (`proses-pengembalian-bm`) | ✅ | ✅ | ✅ (sekolah sendiri) |
 | Cetak/ekspor (`cetak-inventaris-bm`) | ✅ | ✅ | ✅ |
 | Sinkronisasi ulang (`sinkronisasi-inventaris-bm`) | ✅ | ❌ | ❌ |
 
@@ -239,5 +244,5 @@ Rute log error (`/admin/log-error` via opcodesio/log-viewer): `role:super_admin`
 - [ ] `TURNSTILE_ENABLED=true` + key valid; HTTPS + cookie secure
 - [ ] `composer audit` bersih; `npm audit` ditinjau
 - [ ] Backup DB terjadwal & pernah diuji restore
-- [x] Test regresi: `php artisan test --compact` (1137 test, 7498 assertion), `npx tsc --noEmit`, Pint
+- [x] Test regresi: `php artisan test --compact` (1180 test, 7811 assertion), `npx tsc --noEmit`, Pint
 - [ ] `composer test-coverage` tetap wajib dijalankan sebagai gate coverage sebelum merge

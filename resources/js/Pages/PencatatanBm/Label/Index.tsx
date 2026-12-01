@@ -201,6 +201,15 @@ export default function Index({ units, tahunList, filter, canCetak }: Props) {
                             {galat}
                         </p>
                     )}
+                    {/* Acuan menutup panel dengan `Kembali` (ke `index.php`)
+                        lalu `Cetak Label Terpilih` (`cetak_label.php:411-414`). */}
+                    <button
+                        type="button"
+                        onClick={() => router.get('/pencatatan-bm')}
+                        className="min-h-10 rounded-xl border border-slate-300 px-4 py-2.5 text-sm font-semibold text-slate-600"
+                    >
+                        Kembali
+                    </button>
                     <button
                         type="button"
                         onClick={cetak}

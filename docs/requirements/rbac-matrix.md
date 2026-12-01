@@ -32,18 +32,27 @@
 **5 role:** `super_admin`, `admin_kcd`, `operator_sekolah`,
 `bendahara_sekolah`, `operator_divisi`.
 
-**18 permission** (10 BM + 7 BHP + 1 master generic):
+**32 permission** (10 BM + 11 BHP + 1 master generic + 10 Pencatatan BM),
+persisnya di `PeranDanHakAksesSeeder::$hakAkses`
+(`database/seeders/PeranDanHakAksesSeeder.php`):
 
 ```text
-BM : lihat-laporan-bm, input-spj-bm, edit-spj-bm, hapus-spj-bm,
-     verifikasi-laporan-bm, kunci-laporan-bm, unduh-rekap-bm,
-     cetak-laporan-bm, kelola-user, lihat-log-aktivitas
-BHP: lihat-distribusi-bhp, kelola-master-bhp, kelola-penerimaan-bhp,
-     kelola-pengajuan-bhp, review-pengajuan-bhp, approve-pengajuan-bhp,
-     cetak-dokumen-bhp
-GEN: kelola-master-data-sekolah (pejabat + profil sekolah,
-     prefix /master-data — lintas domain, di luar BHP)
+BM  (10): lihat-laporan-bm, input-spj-bm, edit-spj-bm, hapus-spj-bm,
+          verifikasi-laporan-bm, kunci-laporan-bm, unduh-rekap-bm,
+          cetak-laporan-bm, kelola-user, lihat-log-aktivitas
+BHP (11): lihat-distribusi-bhp, kelola-master-bhp, assign-kode-rekening-bhp,
+          kelola-penerimaan-bhp, kelola-pengajuan-bhp, review-pengajuan-bhp,
+          approve-pengajuan-bhp, cetak-dokumen-bhp, kelola-divisi-bhp,
+          kelola-penyedia-bhp, kelola-barang-bhp
+GEN ( 1): kelola-master-data-sekolah (pejabat + profil sekolah,
+          prefix /master-data — lintas domain, di luar BHP)
+PCB (10): lihat-pencatatan-bm, kelola-inventaris-bm, kelola-ruang-bm,
+          kelola-pegawai-bm, kelola-jabatan-bm, kelola-penugasan-pegawai-bm,
+          mutasi-inventaris-bm, proses-pengembalian-bm, cetak-inventaris-bm,
+          sinkronisasi-inventaris-bm
 ```
+
+Matriks Pencatatan BM per role ada di `docs/security.md`.
 
 Pemetaan role → permission BHP:
 

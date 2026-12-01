@@ -25,10 +25,26 @@ paths:
 - Field yang divalidasi `required` di request/controller Pencatatan BM WAJIB ditandai `FieldLabel ... required` (`resources/js/Components/FieldLabel.tsx`), dan setiap form memuat satu `<WajibNote />`. Dilarang menulis ` *` di dalam teks label. Field bersyarat (`required_without:ruang_id` / `required_without:pegawai_id` pada `MutasiRequest`, radio mode Pengembalian) TIDAK diberi asterisk — beri teks petunjuk seperti `Pilih salah satu: Ruang Tujuan atau Penanggung Jawab.` Dijaga `tests/Feature/PencatatanBmUiKontrakTest::test_penanda_wajib_memakai_komponen_field_label` & `::test_halaman_berform_wajib_memakai_field_label`.
 
 ## Unduhan PDF & Link Non-Inertia
-- Menu sidebar **Buku Inventaris** mengarah ke halaman filter `/pencatatan-bm/buku-inventaris` (paritas `cetak_buku_inventaris.php`: Tanggal Laporan, Tahun Perolehan distinct DESC, Semester, preview Kepala Sekolah), bukan langsung mengunduh PDF.
+- Menu sidebar **Buku Inventaris** mengarah ke halaman filter `/pencatatan-bm/buku-inventaris` (paritas `cetak_buku_inventaris.php`: Tanggal Laporan, Tahun Perolehan distinct DESC, preview Kepala Sekolah), bukan langsung mengunduh PDF. Acuan hanya punya dua field itu — jangan menambah `Semester`.
 - Template PDF tabel lebar di DomPDF (seperti 18 kolom `resources/views/pencatatan-bm/buku-inventaris.blade.php` pada F4 landscape `330×215mm`, `Helvetica 7.5pt`) WAJIB memakai `width: 100%` tanpa `table-layout: fixed` dan lebar kolom dalam persen yang berjumlah tepat `100%` — `table-layout: fixed` membuat DomPDF membagi semua kolom sama lebar, sedangkan satuan `mm` menyebabkan padding/border meluber dan memotong kolom kanan.
-- Tautan langsung menuju endpoint `->download()` (seperti tombol **Generate Laporan PDF** di `/pencatatan-bm/buku-inventaris`) WAJIB memakai tag `<a>` native, **bukan** Inertia `<Link>`, agar browser langsung mengunduh berkas tanpa XHR Inertia.
+- Tombol **Generate Laporan PDF** di `/pencatatan-bm/buku-inventaris` WAJIB memakai tag `<a>` native (`href` + `target="_blank" rel="noopener"`), **bukan** Inertia `<Link>`, agar browser membuka `stream()` server langsung tanpa XHR Inertia.
 - Unduhan PDF setelah POST Inertia (`bukaPdfDokumen` di `resources/js/Utils/dokumen.ts`) WAJIB memicu klik elemen `<a>` dinamis, **bukan** `window.open(..., '_blank')` yang diblokir popup blocker browser pada callback async.
+
+## Tipografi PDF (DomPDF vs TCPDF acuan)
+- Acuan mencetak Sensus, KIR, dan kop surat lewat **TCPDF**; di sana `Npx` ≡ `Npt` (1/72 inci, `pixelsToUnits()` dengan `imgscale = 1`, terbukti `font-size:10px` → `Tf 10.000000`). DomPDF membaca `px` sebagai 1/96 inci (`vendor/dompdf/dompdf/src/Css/Style.php:1126`), jadi `10px` → 7,5 pt. **Salin angka acuan dan ganti satuannya ke `pt`** — jangan mengalikan `0,75`; hasilnya teks 25% lebih kecil dan itu bug, bukan selisih kosmetik.
+- Template yang di acuan dirender browser (label aset, `cetak_label.php`) tetap memakai `px` — di sana `px` benar-benar 1/96 inci.
+- Kop surat dipakai enam dokumen (`bast`, `berita-acara-pengembalian`, `fakta-integritas`, `kartu-barang`, `kir`, `surat-pengembalian`) lewat `resources/views/pencatatan-bm/partials/kop.blade.php`; mengubah ukurannya mengubah semua dokumen sekaligus. Nilai acuan `bast_pdf.php:346-355` = 14 pt (empat baris instansi) dan 10 pt (alamat/kota).
+- Paragraf dokumen bernarasi memakai `p { margin: 0 }` (`bast_pdf.php:368`); jarak antar paragraf berasal dari `line-height: 1.4`, bukan margin bawah tambahan.
+- Kontrak ini dijaga `tests/Feature/PencatatanBmParityTest::test_tipografi_pdf_sama_dengan_acuan`, yang juga menolak setiap sisa `font-size` dalam `px`.
+
+## Blok Tanda Tangan PDF
+- `table.ttd` pada `buku-inventaris.blade.php` WAJIB punya `page-break-inside: avoid` **dan** `page-break-before: avoid`. Tanpa `page-break-before: avoid`, DomPDF menghasilkan halaman berisi 0 baris data + tanda tangan saja (terbukti pada 60/100/120 baris); acuan mencegahnya dengan reserve 75 mm (`buku_inventaris_pdf.php:212-222`).
+- Lebar 18 kolom Buku Inventaris dihitung dari lebar mm acuan (`buku_inventaris_pdf.php:151-156`, total 320 mm) menjadi persen, bukan dari lebar kertas. Dijaga `test_lebar_kolom_buku_inventaris_sama_persis_dengan_acuan` dengan toleransi `1e-9`.
+
+## Peta Rute & Halaman
+- Rute, halaman Inertia, template cetak, dan asal-usul file acuan modul ini didaftar di `docs/pencatatan-bm-peta.md`. Menambah/menghapus rute, halaman, atau blade **wajib** memperbarui tabel di §1/§2/§3/§4 dokumen itu di commit yang sama — dokumen itu satu-satunya tempat menjawab "file acuan mana yang menjadi halaman ini".
+- Dua repo acuan berbeda peran: `../pencatatan-bm-kcd-x/` = acuan paritas Pencatatan BM; `legacy/` = acuan Pelaporan BM. Jangan memakai `legacy/` untuk membenarkan kolom/label inventaris.
+- Urutan route yang tidak boleh diubah: `/inventaris/register-berikutnya` dan `/inventaris/cari-kode-barang` sebelum `/inventaris/{unit}`; `/dokumen/{dokumen}/pdf` paling akhir di grup `dokumen`.
 
 ## Modal Fokus & Stabilitas Input
 - Di `resources/js/Components/Modal.tsx`, simpan `onClose` pada `useRef` sehingga `useEffect` pengelolaan keyboard/fokus hanya bergantung pada `[isOpen]` (jangan masukkan `onClose` ke dependency array karena parent re-render tiap ketikan akan memicu ulang efek dan mencuri fokus input).

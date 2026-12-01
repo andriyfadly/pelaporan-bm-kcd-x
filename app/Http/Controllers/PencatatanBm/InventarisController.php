@@ -174,7 +174,6 @@ class InventarisController extends Controller
 
         return view('pencatatan-bm.kartu-publik', [
             'unit' => $unit,
-            'kondisiList' => InventarisUnit::KONDISI,
         ]);
     }
 
@@ -462,7 +461,15 @@ class InventarisController extends Controller
         return back()->with('success', 'Data barang berhasil dihapus.');
     }
 
-    /** Pratinjau nomor register berikutnya (tidak menaikkan sequence). */
+    /**
+     * Pratinjau nomor register untuk satu baris baru (tidak menaikkan sequence).
+     *
+     * Acuan (`import_barang.php:176-215`) tidak memakai "nomor terakhir + 1":
+     * ia menyusun ulang seluruh baris tahun itu secara kronologis, menyisipkan
+     * baris baru pada posisinya, lalu membaca rentang register baris itu. Jadi
+     * menambah barang bertanggal lama menghasilkan nomor kecil, dan volume > 1
+     * menghasilkan rentang (`004-006`).
+     */
     public function nextRegister(Request $request): JsonResponse
     {
         $sekolahId = $this->resolveSekolahIdWajib($request);
@@ -470,19 +477,69 @@ class InventarisController extends Controller
         $validated = $request->validate([
             'kode_barang' => ['required', 'string', 'max:100'],
             'tahun' => ['nullable', 'integer', 'min:1900', 'max:2200'],
+            'volume' => ['nullable', 'integer', 'min:1', 'max:1000'],
+            'tanggal_perolehan' => ['nullable', 'date'],
+            'bulan_perolehan' => ['nullable', 'integer', 'min:1', 'max:12'],
         ]);
 
         $tahun = (int) ($validated['tahun'] ?? now()->year);
+        $volume = max(1, (int) ($validated['volume'] ?? 1));
+        $tanggal = $validated['tanggal_perolehan'] ?? null;
+        $bulan = (int) ($validated['bulan_perolehan'] ?? ($tanggal ? (int) substr($tanggal, 5, 2) : 0));
+        $hari = $tanggal ? (int) substr($tanggal, 8, 2) : 0;
 
-        $berikutnya = InventarisRegisterSequence::query()
+        // Urutan acuan: tahun, bulan, tanggal, id.
+        $baris = InventarisUnit::query()
             ->where('sekolah_id', $sekolahId)
             ->where('kode_barang', $validated['kode_barang'])
-            ->where('tahun', $tahun)
-            ->value('next_number') ?? 1;
+            ->where('tahun_perolehan', $tahun)
+            ->whereNotIn('status', [
+                InventarisUnit::STATUS_DIHAPUS_MANUAL,
+                InventarisUnit::STATUS_DIHAPUS_KOREKSI,
+            ])
+            ->orderBy('bulan_perolehan')
+            ->orderBy('tanggal_perolehan')
+            ->orderBy('created_at')
+            ->orderBy('id')
+            ->get(['bulan_perolehan', 'tanggal_perolehan'])
+            ->map(fn (InventarisUnit $unit): array => [
+                (int) $unit->bulan_perolehan,
+                $unit->tanggal_perolehan === null ? 0 : (int) $unit->tanggal_perolehan->day,
+                false,
+            ])
+            ->all();
 
-        return response()->json([
-            'register' => str_pad((string) $berikutnya, 3, '0', STR_PAD_LEFT),
-        ]);
+        // Baris baru disisipkan sebelum baris pertama yang tanggalnya >= dirinya
+        // (`import_barang.php:197-205`).
+        $posisi = count($baris);
+        foreach ($baris as $i => [$bulanLama, $tanggalLama]) {
+            if ($bulan < $bulanLama
+                || ($bulan === $bulanLama && $hari <= $tanggalLama)) {
+                $posisi = $i;
+                break;
+            }
+        }
+
+        array_splice($baris, $posisi, 0, [[$bulan, $hari, true]]);
+
+        $mulai = 1;
+        foreach ($baris as $item) {
+            if (! $item[2]) {
+                $mulai++;
+
+                continue;
+            }
+
+            $akhir = $mulai + $volume - 1;
+
+            return response()->json([
+                'register' => $volume > 1
+                    ? str_pad((string) $mulai, 3, '0', STR_PAD_LEFT).'-'.str_pad((string) $akhir, 3, '0', STR_PAD_LEFT)
+                    : str_pad((string) $mulai, 3, '0', STR_PAD_LEFT),
+            ]);
+        }
+
+        return response()->json(['register' => '001']);
     }
 
     /** Pencarian referensi kode & uraian barang untuk autocomplete input/edit inventaris. */

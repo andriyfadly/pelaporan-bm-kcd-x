@@ -143,7 +143,14 @@ export default function Index({ kelompok, filter, canCetak }: Props) {
                                                     <td className="px-4 py-3 text-slate-600">{item.ruang ?? '-'}</td>
                                                     <td className="px-4 py-3 text-slate-600">{item.volume} {item.satuan ?? 'Unit'}</td>
                                                     <td className="px-4 py-3 text-slate-600">
-                                                        {item.tanggal_perolehan ? item.tanggal_perolehan.split('-').reverse().join(' / ') : '-'}
+                                                        {/* Acuan mencetak angka mentah `tgl / bln / thn`
+                                                            (`data_pengguna.php:203`), tanpa nol depan. */}
+                                                        {item.tanggal_perolehan
+                                                            ? (() => {
+                                                                  const [tahun, bulan, hari] = item.tanggal_perolehan.slice(0, 10).split('-');
+                                                                  return `${Number(hari)} / ${Number(bulan)} / ${tahun}`;
+                                                              })()
+                                                            : '-'}
                                                     </td>
                                                     <td className="px-4 py-3 text-slate-600">{tanggalIndonesia(item.tanggal_bast)}</td>
                                                     <td className="px-4 py-3 text-slate-600">{item.keterangan ?? '-'}</td>

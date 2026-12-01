@@ -45,6 +45,25 @@ Header kartu dan tombol utama memakai warna primer biru solid (`bg-blue-600`, ho
 - Label seksi: `text-[11px] font-bold uppercase tracking-wider text-slate-400`.
 - Isi tabel: `text-sm`; submenu `text-[13.5px]`; meta `text-xs`/`text-[11px]`.
 
+### Tipografi dokumen PDF
+
+Dokumen cetak tidak memakai `text-*` Tailwind; satuannya milimeter dan point.
+
+- Acuan `pencatatan-bm-kcd-x` mencetak sebagian dokumen lewat **TCPDF** (Sensus,
+  KIR, kop surat) dan sebagian lewat **HTML browser** (label aset). TCPDF
+  mengubah `Npx` menjadi `Npt` (1/72 inci, `pixelsToUnits()` dengan
+  `imgscale = 1`), sedangkan DomPDF membaca `px` sebagai 1/96 inci
+  (`vendor/dompdf/dompdf/src/Css/Style.php:1126`). Karena itu nilai acuan
+  TCPDF **wajib ditulis `pt` dengan angka yang sama** di Blade; menulisnya
+  sebagai `px` atau mengalikannya `0.75` membuat teks tercetak 25% lebih kecil.
+- Template yang berasal dari HTML browser acuan (label aset) tetap memakai `px`.
+- Kontrak ini dijaga `tests/Feature/PencatatanBmParityTest.php`
+  (`test_tipografi_pdf_sama_dengan_acuan`), yang mencocokkan nilai `pt` eksak
+  untuk Sensus/KIR/kop lalu menggagalkan setiap sisa `font-size` dalam `px`.
+- Tabel lebar DomPDF tetap memakai lebar kolom persen berjumlah tepat `100%`
+  tanpa `table-layout: fixed`; nilai mm acuan dikonversi ke persen dari total
+  lebar acuan (320 mm untuk Buku Inventaris), bukan dari lebar kertas.
+
 ## 4. Layout
 
 ```text
@@ -353,6 +372,13 @@ sudah dinaikkan ke `slate-500`. Jangan turunkan lagi saat mengubah halaman.
 - Notifikasi: toast Sonner (`<Toaster richColors position="top-right" closeButton>`) dipicu dari `flash.success`/`flash.error` via event `router.on('success')` di `app.tsx` — tampil sekali per kunjungan, tanpa notifikasi real-time.
 - Bahasa tunggal Indonesia; format angka/tanggal id-ID hardcode.
 - Avatar = inisial huruf (tanpa foto profil).
+- PDF: DomPDF hanya mendukung satu margin `@page` (tanpa `@page :first` dan
+  tanpa counter `pages` bawaan). Acuan Buku Inventaris memakai margin atas
+  55 mm di halaman pertama dan 26 mm di halaman lanjutan
+  (`buku_inventaris_pdf.php:145,220`); di sini hanya jarak sebelum tabel
+  halaman pertama yang bisa didekati (margin 10 mm + spacer 3 mm), dan footer
+  `Halaman n/N` digambar lewat `page_text()` setelah `render()`. Sisanya batas
+  renderer, bukan pilihan desain; detail di `docs/parity-pencatatan-bm.md` §2.
 
 ## 10. Checklist Desain untuk Kontributor
 

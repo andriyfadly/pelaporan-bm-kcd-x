@@ -127,6 +127,7 @@ class KodeBarangImportTest extends TestCase
 
         $this->actingAs($this->admin())
             ->post(route('admin.kode-barang.import'), ['file' => $file])
+            ->assertSessionHas('error')
             ->assertRedirect();
 
         $this->assertDatabaseCount('master_data_kode_barang', 0);

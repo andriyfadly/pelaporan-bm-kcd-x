@@ -354,10 +354,17 @@ dan Penanggung Jawab tidak bertanda bintang karena cukup salah satu yang diisi
   cetak Buku Inventaris: pilih **Tanggal Laporan** dan **Tahun Perolehan** (atau
   Semua Tahun), periksa preview penanda tangan **Kepala Sekolah**, lalu klik
   **Generate Laporan PDF**. Berkas terbuka di tab baru dengan footer
-  `Halaman n/N`.
+  `Halaman n/N`. Barang yang tanggal perolehannya sesudah **Tanggal Laporan**
+  tidak ikut tercetak, dan barang berstatus **dikembalikan** tetap muncul.
 - **Dokumen** (`/pencatatan-bm/dokumen`) mendaftar dokumen tersimpan dan
   menyediakan cetak langsung: KIR per ruang, Buku Inventaris per tahun, dan
   Sensus Aset per tahun.
+- **Data Pengguna Barang** (`/pencatatan-bm/pengguna`) menampilkan satu baris per
+  transaksi penyaluran: nomor register sebagai rentang (`001-004`), `VOL` sebesar
+  jumlah unit batch, tanggal pengadaan, `Keterangan` dari histori penyaluran,
+  serta **Waktu Penyaluran** dari BAST yang memuat unit tersebut. Dari sini
+  pegawai pemegang aset bisa dicetak Sensus PDF-nya atau dimintakan Surat
+  Permohonan Pengembalian.
 - Tanggal dokumen bisa diisi mundur; penandatangan mengikuti pejabat yang
   menjabat pada tanggal tersebut.
 

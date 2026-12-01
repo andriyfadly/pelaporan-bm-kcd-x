@@ -1053,7 +1053,7 @@ export default function AppLayout({ title = 'Dashboard', children }: Props) {
                                                         : 'text-slate-500 hover:text-[#2563eb] hover:bg-slate-50 font-medium'
                                                     }`}
                                             >
-                                                Data Barang Inventaris
+                                                Data Import Barang
                                             </Link>
                                             {canCetakInventaris && (
                                             <Link
@@ -1077,17 +1077,6 @@ export default function AppLayout({ title = 'Dashboard', children }: Props) {
                                             </Link>
                                             {canCetakInventaris && (
                                             <Link
-                                                href="/pencatatan-bm/dokumen"
-                                                className={`block px-3 py-2 text-[13.5px] rounded-lg transition ${currentPath === '/pencatatan-bm/dokumen'
-                                                        ? 'text-[#2563eb] font-bold bg-blue-50/50'
-                                                        : 'text-slate-500 hover:text-[#2563eb] hover:bg-slate-50 font-medium'
-                                                    }`}
-                                            >
-                                                Kartu Inventaris Ruangan
-                                            </Link>
-                                            )}
-                                            {canCetakInventaris && (
-                                            <Link
                                                 href="/pencatatan-bm/label"
                                                 className={`block px-3 py-2 text-[13.5px] rounded-lg transition ${currentPath.startsWith('/pencatatan-bm/label')
                                                         ? 'text-[#2563eb] font-bold bg-blue-50/50'
@@ -1095,6 +1084,17 @@ export default function AppLayout({ title = 'Dashboard', children }: Props) {
                                                     }`}
                                             >
                                                 Labeling
+                                            </Link>
+                                            )}
+                                            {canCetakInventaris && (
+                                            <Link
+                                                href="/pencatatan-bm/dokumen"
+                                                className={`block px-3 py-2 text-[13.5px] rounded-lg transition ${currentPath === '/pencatatan-bm/dokumen'
+                                                        ? 'text-[#2563eb] font-bold bg-blue-50/50'
+                                                        : 'text-slate-500 hover:text-[#2563eb] hover:bg-slate-50 font-medium'
+                                                    }`}
+                                            >
+                                                Kartu Inventaris Ruangan
                                             </Link>
                                             )}
                                             <Link

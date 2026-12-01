@@ -4,7 +4,7 @@
     <meta charset="utf-8">
     <title>{{ $judul }} — {{ $sekolah->nama_sekolah }}</title>
     <style>
-        @page { size: 330mm 215mm; margin: 10mm 5mm 14mm 5mm; }
+        @page { size: 330mm 215mm; margin: 10mm 5mm 15mm 5mm; }
         body { font-family: Helvetica, Arial, sans-serif; font-size: 7.5pt; color: #000; margin: 0; }
         table { border-collapse: collapse; }
         .judul { text-align: center; line-height: 1.25; }
@@ -15,8 +15,8 @@
         table.main thead { display: table-header-group; }
         table.main tr { page-break-inside: avoid; }
         table.main th, table.main td {
-            border: 0.75pt solid #000;
-            padding: 1.5mm 1mm;
+            border: 0.57pt solid #000;
+            padding: 1mm 0.5mm;
             vertical-align: middle;
             word-wrap: break-word;
             overflow-wrap: break-word;
@@ -26,10 +26,9 @@
         table.main thead tr.head-sub th { height: 7mm; }
         table.main tbody td { font-size: 7.5pt; line-height: 1.25; height: 10mm; }
         .mid { text-align: center; }
-        .num { text-align: right; }
-        .kosong { text-align: center; padding: 4mm; }
-        table.ttd { width: 100%; text-align: center; font-size: 9pt; margin-top: 8mm; page-break-inside: avoid; }
+        table.ttd { width: 100%; text-align: center; font-size: 9pt; margin-top: 8mm; page-break-inside: avoid; page-break-before: avoid; }
         table.ttd td { border: 0; vertical-align: top; }
+        .ttd-nama { font-weight: bold; text-decoration: underline; }
         .ttd-ruang { height: 18mm; }
     </style>
 </head>
@@ -37,22 +36,13 @@
 @php
     $kepala = $pejabat['kepala_sekolah'] ?? null;
 
-    // Satu baris per kelompok barang; register digabung jadi rentang.
+    // Acuan (`buku_inventaris_pdf.php:196-290`) mencetak satu baris per baris
+    // `data_barang` (satu batch pengadaan). Batch = atribut pengadaan + waktu
+    // dibentuk, sebab dua entri manual berisi barang yang benar-benar sama pun
+    // tercetak sebagai dua baris terpisah dengan register masing-masing.
     $baris = $units
-        ->groupBy(fn ($unit): string => implode('|', [
-            $unit->kode_barang,
-            $unit->nama_barang,
-            $unit->merk_tipe,
-            $unit->no_sertifikat,
-            $unit->bahan,
-            $unit->asal_perolehan,
-            $unit->bulan_perolehan,
-            $unit->tahun_perolehan,
-            $unit->ukuran_bangunan,
-            $unit->satuan,
-            $unit->harga_satuan,
-            $unit->keterangan,
-        ]))
+        ->groupBy(fn ($unit): string => \App\Support\PencatatanBm\KelompokPengadaan::kunci($unit)
+            .'|'.($unit->created_at?->format('Y-m-d H:i:s') ?? ''))
         ->map(function ($kelompok): array {
             $b = $kelompok->where('kondisi', 'B')->count();
             $rr = $kelompok->where('kondisi', 'RR')->count();
@@ -72,6 +62,13 @@
                 'vol' => $vol,
             ];
         })
+        ->sortBy(fn (array $item): array => [
+            (int) $item['unit']->tahun_perolehan,
+            (int) $item['unit']->bulan_perolehan,
+            (int) ($item['unit']->tanggal_perolehan?->day ?? 0),
+            (string) $item['unit']->created_at,
+            (string) $item['unit']->id,
+        ])
         ->values();
 @endphp
 
@@ -90,6 +87,13 @@
         <td colspan="2">PROVINSI : JAWA BARAT</td>
     </tr>
 </table>
+
+{{-- Acuan memakai margin atas 55 mm di halaman pertama lalu 26 mm di halaman
+     lanjutan (`buku_inventaris_pdf.php:145,220`), dan `SetY(12)` untuk header
+     tabel halaman lanjutan (`:78-80`). DomPDF hanya punya satu margin `@page`
+     dan tidak mendukung `@page :first`, jadi satu-satunya bagian yang bisa
+     didekati adalah jarak sebelum tabel di halaman 1. --}}
+<div style="height: 3mm;"></div>
 
 <table class="main">
     <colgroup>
@@ -140,31 +144,29 @@
     </tr>
     </thead>
     <tbody>
-    @forelse($baris as $i => $item)
+    @foreach($baris as $i => $item)
         @php($unit = $item['unit'])
         <tr>
             <td class="mid">{{ $i + 1 }}</td>
             <td class="mid">{{ $unit->kode_barang }}</td>
             <td class="mid">{{ $item['reg'] }}</td>
-            <td>{{ $unit->nama_barang ?? '-' }}</td>
-            <td>{{ $unit->merk_tipe ? ucwords(mb_strtolower($unit->merk_tipe)) : '-' }}</td>
-            <td class="mid">{{ $unit->no_sertifikat ?: '-' }}</td>
-            <td class="mid">{{ $unit->bahan ?: '-' }}</td>
-            <td class="mid">{{ $unit->asal_perolehan ?: '-' }}</td>
-            <td class="mid">{{ $unit->bulan_perolehan ?? '-' }}</td>
+            <td>{{ $unit->nama_barang }}</td>
+            <td>{{ $unit->merk_tipe ? ucwords(mb_strtolower($unit->merk_tipe)) : '' }}</td>
+            <td class="mid">{{ $unit->no_sertifikat }}</td>
+            <td class="mid">{{ $unit->bahan }}</td>
+            <td class="mid">{{ $unit->asal_perolehan }}</td>
+            <td class="mid">{{ $unit->bulan_perolehan }}</td>
             <td class="mid">{{ $unit->tahun_perolehan }}</td>
-            <td class="mid">{{ $unit->ukuran_bangunan ?: '-' }}</td>
-            <td class="mid">{{ $unit->satuan ?: '-' }}</td>
+            <td class="mid">{{ $unit->ukuran_bangunan }}</td>
+            <td class="mid">{{ $unit->satuan }}</td>
             <td class="mid">{{ $item['B'] ?: '' }}</td>
             <td class="mid">{{ $item['RR'] ?: '' }}</td>
             <td class="mid">{{ $item['RB'] ?: '' }}</td>
             <td class="mid">{{ $item['vol'] }}</td>
-            <td class="num">{{ number_format((float) $unit->harga_satuan, 0, ',', '.') }}</td>
-            <td>{{ $unit->keterangan ?: '' }}</td>
+            <td>{{ number_format((float) $unit->harga_satuan, 0, ',', '.') }}</td>
+            <td>{{ $unit->keterangan }}</td>
         </tr>
-    @empty
-        <tr><td colspan="18" class="kosong">Data barang tidak ditemukan.</td></tr>
-    @endforelse
+    @endforeach
     </tbody>
 </table>
 
@@ -172,12 +174,12 @@
     <tr>
         <td style="width: 68.75%;"></td>
         <td style="width: 31.25%;">
-            {{ ucwords(mb_strtolower((string) ($sekolah->kota_kab ?: 'Cirebon'))) }}, {{ $tanggal->translatedFormat('d F Y') }}<br>
+            {{ ucwords(mb_strtolower((string) ($sekolah->kota_kab ?: 'Cirebon'))) }}, {{ $tanggal->translatedFormat('j F Y') }}<br>
             Mengetahui,<br>
             {{ $labelJabatan['kepala_sekolah'] }}
             <div class="ttd-ruang"></div>
-            <b>{{ $kepala['nama'] ?? '...........................' }}</b><br>
-            NIP. {{ ($kepala['nip'] ?? null) ?: '...................' }}
+            <span class="ttd-nama">{{ $kepala['nama'] ?? '..........................' }}</span><br>
+            NIP. {{ ($kepala['nip'] ?? null) ?: '..........................' }}
         </td>
     </tr>
 </table>

@@ -83,6 +83,10 @@
 |---------|--------------------|
 | Unit inventaris | Satu baris `inventaris_unit` = satu barang fisik bernomor register |
 | Register | Nomor urut 3 digit per `(sekolah, kode barang, tahun perolehan)`; **diulang dari 001 tiap tahun** |
+| Rentang register | Gabungan nomor berurutan milik satu batch pengadaan, ditulis `001-004` (`RentangRegister::dari`); dipakai Data Barang Inventaris, Data Pengguna, dan dokumen cetak |
+| Batch pengadaan | Unit yang berbagi atribut pengadaan identik — `KelompokPengadaan::kunci` = `kode_barang`, `tahun/bulan/tanggal perolehan`, `harga_satuan`, `nama_barang`, `merk_tipe`, `asal_perolehan`. Menentukan `VOL` dan register rentang. Entri manual dengan atribut identik pada detik yang sama tidak bisa dibedakan tanpa kolom batch |
+| VOL (volume) | Jumlah unit dalam satu batch pengadaan — bukan jumlah baris tabel |
+| Waktu penyaluran | Tanggal BAST yang memuat unit tersebut di `payload.units[]` dokumen `bast` (bukan hanya `inventaris_unit_id` unit pertama rentang) |
 | Tahun perolehan | Tahun yang menjadi bucket register; wajib terisi, diambil dari tanggal perolehan |
 | Jalur masuk unit | `sinkronisasi` (dari realisasi disetujui) atau `manual/impor` (`realisasi_id` NULL) |
 | Penyaluran | Penempatan **pertama** unit ke ruang/penerima. Setelah itu jalurnya mutasi |

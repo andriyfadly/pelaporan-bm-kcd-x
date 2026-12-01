@@ -3,7 +3,7 @@
 > Gate: `composer test-coverage` (Xdebug, line coverage ≥ 80%) wajib hijau
 > sebelum merge. Gate memeriksa dua level: total ≥ 80% (flag `--min` phpunit)
 > **dan** tiap file ≥ 80% (script `tests/coverage-per-file.php` atas Clover XML).
-> Status terakhir: 1137 passed / 7498 assertions (111 file Feature + 4 file Unit,
+> Status terakhir: 1180 passed / 7811 assertions (112 file Feature + 4 file Unit,
 > **36** di antaranya domain Distribusi BHP — termasuk hari kerja, profil
 > sekolah, penandatangan PDF, sweep rute, dan kontrak UI). Coverage gate tetap
 > wajib dijalankan sebelum merge.
@@ -56,7 +56,7 @@ mem-parse Clover XML dan keluar `exit 1` bila ada satu file di bawah ambang.
   (`AcuanController::defaultBulan(?int)`, `DashboardController::bulanLapor(?int)`)
   agar deterministik tanpa mengunci jam sistem.
 
-## 3. Matriks Cakupan (109 Feature + 4 Unit, termasuk 36 file BHP)
+## 3. Matriks Cakupan (112 Feature + 4 Unit, termasuk 36 file BHP)
 
 | File | Menjamin |
 |------|----------|
@@ -155,11 +155,11 @@ mem-parse Clover XML dan keluar `exit 1` bila ada satu file di bawah ambang.
 | `MasterDataJabatanTest` | CRUD jabatan via HTTP, kode unik & format, jabatan terpakai dinonaktifkan bukan dihapus, isolasi sekolah 404, form pegawai tanpa field jabatan |
 | `MasterDataPenugasanHttpTest` | Simpan/akhiri/mutasi via HTTP, PLT menutup definitif, overlap jadi flash error, cross-tenant 404, permission granular |
 | `InventarisSnapshotPejabatTest` | Dokumen lampau memakai pejabat saat itu, dokumen baru memakai pejabat aktif, snapshot tidak berubah setelah master diedit, tanpa pejabat tetap bisa cetak, fakta integritas memakai jabatan per tanggal, kolom `jabatan`/`ruang` pegawai sudah hilang |
-| `Inventaris*Test` (25 file) | Alur inventaris: sinkronisasi, penyaluran/mutasi/pengembalian, pendaftaran manual & impor, dokumen/QR/label/BA, ekspor, koreksi, registrasi bersamaan, tenant isolation, permission |
+| `Inventaris*Test` (26 file) | Alur inventaris: sinkronisasi, penyaluran/mutasi/pengembalian, pendaftaran manual & impor, dokumen/QR/label/BA, ekspor, koreksi, registrasi bersamaan, tenant isolation, permission, paritas dokumen cetak |
 | `InventarisPendaftaranTest` | Tambah barang manual (volume → N unit), impor CSV all-or-nothing, template, register per tahun, isolasi sekolah, permission |
 | `PencatatanBmHttpFlowTest` | Alur HTTP Pencatatan BM: halaman inventaris, tambah/ubah unit, validasi ruang & kondisi, penyaluran |
 | `PencatatanBmTanggalFormTest` | Tidak ada `new Date().toISOString().slice(0,10)` di halaman Pencatatan BM (UTC menggeser tanggal sehari di WIB sebelum 07:00), dan setiap halaman berform tanggal memakai `tanggalHariIni()` dari `@/Utils/format` |
-| `PencatatanBmParityTest` | Kontrak paritas Pencatatan BM terhadap aplikasi acuan: `<thead>` halaman, label form/modal, teks tombol, urutan menu sidebar, dan susunan kartu dashboard dibandingkan dengan daftar literal dari source acuan (`docs/parity-pencatatan-bm.md`). |
+| `PencatatanBmParityTest` | Kontrak paritas Pencatatan BM terhadap aplikasi acuan: `<thead>` halaman, label form/modal, teks tombol, urutan menu sidebar, dan susunan kartu dashboard dibandingkan dengan daftar literal dari source acuan (`docs/parity-pencatatan-bm.md`). Termasuk asersi terukur yang tidak bisa lolos dari salinan literal: lebar 18 kolom Buku Inventaris dikonversi dari mm acuan dengan toleransi `1e-9`, `page-break-inside/-before: avoid` pada blok tanda tangan, `test_tipografi_pdf_sama_dengan_acuan` (data provider Sensus/KIR/kop) yang memastikan setiap ukuran acuan muncul sebagai `pt` dengan angka yang sama lalu menolak sisa `font-size` dalam `px`, identitas Kartu Barang publik (`test_kartu_publik_memakai_identitas_acuan`), urutan tombol Buku Penyaluran, dan sidebar mobile (`Data Import Barang`, `Labeling` sebelum `Kartu Inventaris Ruangan`). |
 | `PencatatanBmUiKontrakTest` | Kontrak source halaman Pencatatan BM: tabel lebar punya daftar kartu mobile, paginator terender, permission prop dipakai, tanpa `confirm()`/overlay modal ad-hoc, setiap `<input>`/`<textarea>` non-`date`/`checkbox`/`radio`/`file`/`hidden` punya `placeholder` (pelanggaran dilaporkan sebagai `berkas:baris`), dan penanda field wajib hanya lewat `FieldLabel` + `<WajibNote />` (tanpa teks ` *` di label) |
 | `KodeSekolahHalamanTest` | Halaman Kode Sekolah (`kode_sekolah.php`): lima kolom, urutan nama sekolah, pencarian nama/kode sub pengguna, ringkasan total/ditampilkan/kota |
 | `MasterDataUiIntegrationTest` | Kontrak props controller ↔ halaman Inertia (controller berhenti mengirim prop yang dibaca TSX = halaman blank tanpa error PHP) |
