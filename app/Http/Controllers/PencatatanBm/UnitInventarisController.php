@@ -69,7 +69,7 @@ class UnitInventarisController extends Controller
             Storage::disk('public')->delete($berkasLama->path);
         }
 
-        return back()->with('success', 'Foto unit diunggah.');
+        return back()->with('success', 'Foto berhasil diupload!');
     }
 
     public function foto(Foto $foto): StreamedResponse
@@ -111,9 +111,10 @@ class UnitInventarisController extends Controller
             ->when($tahun > 0, fn ($q) => $q->where('tahun_perolehan', $tahun))
             ->when($search !== '', fn ($q) => $this->whereAnyLike(
                 $q,
-                ['nama_barang', 'merk_tipe', 'kode_barang', 'nomor_register'],
+                ['nama_barang', 'merk_tipe'],
                 $search,
             ))
+            ->orderBy('nama_barang')
             ->orderBy('kode_barang')
             ->orderBy('nomor_register')
             ->limit(500)

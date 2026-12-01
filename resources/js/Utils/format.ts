@@ -7,6 +7,13 @@ export function getNamaBulan(bulan: number): string {
     return BULAN_LIST[bulan - 1] ?? `Bulan ${bulan}`;
 }
 
+/** Angka ribuan tanpa prefiks, untuk input rupiah yang diformat saat diketik. */
+export function formatAngka(value: number | string | null | undefined): string {
+    const num = Number(value) || 0;
+
+    return num === 0 ? '' : num.toLocaleString('id-ID');
+}
+
 export function formatRupiah(value: number | string | null | undefined): string {
     const num = Number(value) || 0;
     return `Rp ${num.toLocaleString('id-ID')}`;

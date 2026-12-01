@@ -103,18 +103,18 @@ class PencatatanBmHttpFlowTest extends TestCase
             ->get(route('pencatatan-bm.inventaris.index', ['search' => 'Laptop']))
             ->assertOk()
             // Dua unit hasil sinkronisasi tampil sebagai satu baris rentang register.
-            ->assertInertia(fn ($page) => $page->has('units.data', 1)->where('filter.search', 'Laptop'));
+            ->assertInertia(fn ($page) => $page->has('units', 1)->where('filter.search', 'Laptop'));
 
         // Filter konsol inventaris: tahun perolehan dan sumber perolehan.
         $this->actingAs($this->operator)
             ->get(route('pencatatan-bm.inventaris.index', ['tahun' => 2026]))
             ->assertOk()
-            ->assertInertia(fn ($page) => $page->has('units.data', 1)->where('filter.tahun', '2026'));
+            ->assertInertia(fn ($page) => $page->has('units', 1)->where('filter.tahun', '2026'));
 
         $this->actingAs($this->operator)
             ->get(route('pencatatan-bm.inventaris.index', ['tahun' => 1999]))
             ->assertOk()
-            ->assertInertia(fn ($page) => $page->has('units.data', 0));
+            ->assertInertia(fn ($page) => $page->has('units', 0));
     }
 
     public function test_detail_unit_menampilkan_data_dan_riwayat(): void

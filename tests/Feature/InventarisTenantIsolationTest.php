@@ -87,8 +87,8 @@ class InventarisTenantIsolationTest extends TestCase
             ->get(route('pencatatan-bm.inventaris.index'))
             ->assertOk()
             ->assertInertia(fn ($page) => $page
-                ->has('units.data', 1)
-                ->where('units.data.0.sekolah_id', $a->id));
+                ->has('units', 1)
+                ->where('units.0.sekolah_id', $a->id));
     }
 
     public function test_operator_tidak_bisa_membaca_detail_unit_sekolah_lain(): void
@@ -157,6 +157,6 @@ class InventarisTenantIsolationTest extends TestCase
         $this->actingAs($this->user($a, 'operator_sekolah', 'op_a'))
             ->get(route('pencatatan-bm.inventaris.index', ['sekolah_id' => $b->id]))
             ->assertOk()
-            ->assertInertia(fn ($page) => $page->has('units.data', 0));
+            ->assertInertia(fn ($page) => $page->has('units', 0));
     }
 }

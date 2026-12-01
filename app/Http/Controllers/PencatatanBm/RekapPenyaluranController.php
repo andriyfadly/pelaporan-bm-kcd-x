@@ -112,39 +112,47 @@ class RekapPenyaluranController extends Controller
         // ber-jenis penyaluran, bukan kolom keterangan aset.
         $keterangan = $this->keteranganPenyaluran($units);
 
-        // Acuan mencetak satu baris per penyaluran; unit tanpa ruang/pegawai
-        // muncul sebagai baris blok di bawah, bukan satu baris per unit.
-        $baris = $units
-            ->filter(fn (InventarisUnit $unit): bool => $unit->ruang_id !== null || $unit->pegawai_id !== null)
-            ->map(fn (InventarisUnit $unit): array => [
-                'kode_barang' => $unit->kode_barang,
-                'nama_barang' => $unit->nama_barang,
-                // Acuan mencetak merek dengan `ucwords(strtolower(...))`
-                // (`buku_salur_pdf.php:187`).
-                'merk_tipe' => ucwords(mb_strtolower(trim((string) $unit->merk_tipe))),
-                // Acuan mencetak kolom TGL sebagai nomor hari, bukan tanggal penuh
-                // (`buku_salur_pdf.php:230`).
-                'tanggal_perolehan' => $unit->tanggal_perolehan?->day,
-                'bulan_perolehan' => $unit->bulan_perolehan,
-                'tahun_perolehan' => $unit->tahun_perolehan,
-                'volume' => 1,
-                'volume_pengadaan' => $volumePengadaan[KelompokPengadaan::kunci($unit)] ?? 1,
-                'satuan' => $unit->satuan,
-                'harga_satuan' => (float) $unit->harga_satuan,
-                'lokasi' => $unit->ruang?->nama_ruang,
-                // Acuan menormalkan nama penerima lewat `formatNamaGelar()`:
-                // Title Case + ejaan gelar (`buku_salur_pdf.php:14-21,228`).
-                'penerima' => NormalisasiTeks::namaPegawai((string) $unit->pegawai?->nama_lengkap),
-                'nomor_register' => $unit->nomor_register,
-                'keterangan' => $keterangan[$unit->id] ?? '',
-                'disalurkan' => true,
-                '_lokasi' => mb_strtoupper(trim((string) $unit->ruang?->nama_ruang)),
-                '_sort_key' => (int) $unit->nomor_register,
-            ])->values()->all();
+        // Acuan mencetak baris tersalurkan lalu baris blok "belum disalurkan"
+        // untuk batch yang sama, bukan menggumpalkan semua blok di akhir
+        // (`buku_salur_pdf.php:245-300`).
+        $baris = [];
 
-        // Sisa batch yang belum disalurkan dicetak per blok register berurutan,
-        // dengan LOKASI/PENERIMA '-' dan keterangan tetap.
         foreach ($perBatch as $kelompok) {
+            $tersalur = $kelompok
+                ->filter(fn (InventarisUnit $unit): bool => $unit->ruang_id !== null || $unit->pegawai_id !== null)
+                ->sortBy(fn (InventarisUnit $unit): int => (int) $unit->nomor_register)
+                ->values();
+
+            foreach ($tersalur as $unit) {
+                $baris[] = [
+                    'kode_barang' => $unit->kode_barang,
+                    'nama_barang' => $unit->nama_barang,
+                    // Acuan mencetak merek dengan `ucwords(strtolower(...))`
+                    // (`buku_salur_pdf.php:187`).
+                    'merk_tipe' => ucwords(mb_strtolower(trim((string) $unit->merk_tipe))),
+                    // Acuan mencetak kolom TGL sebagai nomor hari, bukan tanggal penuh
+                    // (`buku_salur_pdf.php:230`).
+                    'tanggal_perolehan' => $unit->tanggal_perolehan?->day,
+                    'bulan_perolehan' => $unit->bulan_perolehan,
+                    'tahun_perolehan' => $unit->tahun_perolehan,
+                    'volume' => 1,
+                    'volume_pengadaan' => $volumePengadaan[KelompokPengadaan::kunci($unit)] ?? 1,
+                    'satuan' => $unit->satuan,
+                    'harga_satuan' => (float) $unit->harga_satuan,
+                    'lokasi' => $unit->ruang?->nama_ruang,
+                    // Acuan menormalkan nama penerima lewat `formatNamaGelar()`:
+                    // Title Case + ejaan gelar (`buku_salur_pdf.php:14-21,228`).
+                    'penerima' => NormalisasiTeks::namaPegawai((string) $unit->pegawai?->nama_lengkap),
+                    'nomor_register' => $unit->nomor_register,
+                    'keterangan' => $keterangan[$unit->id] ?? '',
+                    'disalurkan' => true,
+                    '_lokasi' => mb_strtoupper(trim((string) $unit->ruang?->nama_ruang)),
+                    '_sort_key' => (int) $unit->nomor_register,
+                ];
+            }
+
+            // Sisa batch ini yang belum disalurkan, per blok register berurutan,
+            // dengan LOKASI/PENERIMA '-' dan keterangan tetap.
             $sisa = $kelompok
                 ->filter(fn (InventarisUnit $unit): bool => $unit->ruang_id === null && $unit->pegawai_id === null)
                 ->sortBy(fn (InventarisUnit $unit): int => (int) $unit->nomor_register)

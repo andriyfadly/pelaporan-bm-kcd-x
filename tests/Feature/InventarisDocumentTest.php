@@ -276,7 +276,7 @@ class InventarisDocumentTest extends TestCase
             ->get(route('pencatatan-bm.inventaris.index'))
             ->assertOk()
             ->assertInertia(fn ($page) => $page
-                ->where('units.data.0.foto_terbaru.id', $terbaru->id));
+                ->where('units.0.foto_terbaru.id', $terbaru->id));
     }
 
     /**

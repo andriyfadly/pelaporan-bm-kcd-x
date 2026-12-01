@@ -289,7 +289,7 @@ class InventarisPendaftaranTest extends TestCase
                 ]],
             ])
             ->assertRedirect(route('pencatatan-bm.inventaris.index'))
-            ->assertSessionHas('success', 'Berhasil mengimpor 1 unit inventaris.');
+            ->assertSessionHas('success', 'Berhasil! Seluruh 1 data barang sukses disimpan ke database.');
 
         $unit = InventarisUnit::firstOrFail();
         $this->assertSame('Logam', $unit->bahan);
@@ -433,6 +433,7 @@ class InventarisPendaftaranTest extends TestCase
 
         $response->assertOk();
         $response->assertHeader('content-type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+        $response->assertDownload('template_import_inventaris.xlsx');
 
         // Header harus sama dengan urutan yang dibaca parser impor, kalau tidak
         // berkas yang diunduh operator akan masuk ke kolom yang salah.

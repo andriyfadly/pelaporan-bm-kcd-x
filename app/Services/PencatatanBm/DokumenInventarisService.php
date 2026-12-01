@@ -184,7 +184,7 @@ class DokumenInventarisService
      *
      * @param  Collection<int, InventarisUnit>  $units
      */
-    public function labelMassal(Sekolah $sekolah, Collection $units, ?string $namaBerkas = null): Response
+    public function labelMassal(Sekolah $sekolah, Collection $units, ?string $namaBerkas = null, bool $inline = false): Response
     {
         // Uraian diambil dari katalog kode barang (sumber nama resmi aset);
         // fallback ke nama barang yang tersimpan di unit.
@@ -206,13 +206,28 @@ class DokumenInventarisService
         ])->download($namaBerkas ?? $this->namaFile('Label_Aset', (string) $sekolah->nama_sekolah));
     }
 
+    /**
+     * Label satu unit dibuka lewat tautan GET `target="_blank"`, jadi dikirim
+     * inline seperti `Output(..., 'I')` acuan (`cetak_label.php:352`).
+     */
     public function labelUnit(InventarisUnit $unit): Response
     {
-        return $this->labelMassal(
-            $unit->sekolah()->firstOrFail(),
-            collect([$unit]),
-            $this->namaFile('Label_Aset', (string) $unit->nomor_register),
-        );
+        $namaBerkas = $this->namaFile('Label_Aset', (string) $unit->nomor_register);
+
+        $katalog = KodeBarang::query()
+            ->where('kode_barang', $unit->kode_barang)
+            ->value('uraian');
+
+        return $this->pdf('pencatatan-bm.label', [
+            'sekolah' => $unit->sekolah()->firstOrFail(),
+            'units' => collect([$unit]),
+            'label' => [
+                $unit->id => [
+                    'uraian' => $katalog ?? ($unit->nama_barang ?? '-'),
+                    'qr' => $this->qr->svg($unit),
+                ],
+            ],
+        ])->stream($namaBerkas);
     }
 
     /**
@@ -466,7 +481,8 @@ class DokumenInventarisService
             default => $this->judul($dokumen->jenis),
         };
 
-        $unit = $dokumen->payload['unit'] ?? null;
+        $unit = $dokumen->payload['unit']
+            ?? ($dokumen->payload['units'][0] ?? null);
 
         if (is_array($unit) && isset($unit['nama_barang'], $unit['nomor_register'])) {
             return $this->namaFile($prefiks, trim((string) $unit['nama_barang']).'_'.(string) $unit['nomor_register']);

@@ -4,7 +4,7 @@
 --}}
 <table class="ttd">
     <tr>
-        <td class="ttd-kolom" style="width: 50%;">
+        <td class="ttd-kolom" style="width: 45%;">
             <div class="ttd-label">{{ $kiri['label'] ?? '' }}</div>
             <div class="ttd-ruang"></div>
             <div class="ttd-nama">{{ $kiri['nama'] ?? '-' }}</div>
@@ -22,7 +22,7 @@
 <style>
     table.ttd { width: 100%; border-collapse: collapse; margin-top: 6px; }
     table.ttd td { vertical-align: top; padding: 0; }
-    .ttd-kolom { text-align: left; }
+    .ttd-kolom { text-align: center; }
     .ttd-jarak { width: 10%; }
     .ttd-label { font-weight: bold; }
     .ttd-ruang { height: 22mm; }

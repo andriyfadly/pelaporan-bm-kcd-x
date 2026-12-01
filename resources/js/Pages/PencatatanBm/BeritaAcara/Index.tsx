@@ -31,7 +31,6 @@ export default function Index({ daftar, kodeBast, total, search, canCetak }: Pro
     const [editTarget, setEditTarget] = useState<BarisBa | null>(null);
     const [urut, setUrut] = useState('');
     const [batalTarget, setBatalTarget] = useState<BarisBa | null>(null);
-    const [alasan, setAlasan] = useState('');
     const [proses, setProses] = useState(false);
     const [cari, setCari] = useState(search);
     const [errorNomor, setErrorNomor] = useState<string | null>(null);
@@ -77,7 +76,6 @@ export default function Index({ daftar, kodeBast, total, search, canCetak }: Pro
         }
 
         router.delete(`/pencatatan-bm/berita-acara/${batalTarget.id}`, {
-            data: { alasan },
             preserveScroll: true,
             onSuccess: () => setBatalTarget(null),
         });
@@ -90,21 +88,18 @@ export default function Index({ daftar, kodeBast, total, search, canCetak }: Pro
             <div className="space-y-5">
                 <header>
                     <h1 className="text-xl font-bold text-slate-800">Rekapan Berita Acara (BAST)</h1>
-                    <p className="text-sm text-slate-500">Daftar rekapan nomor surat BAST otomatis dan unduh laporan Excel.</p>
+                    <p className="text-sm text-slate-500">Kelola nomor urut surat, status penyelesaian berkas, dan unduh laporan Excel.</p>
                 </header>
 
                 <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
                     <div className="flex flex-wrap items-center gap-2 border-b border-slate-100 p-4">
-                        <span className="rounded-full bg-blue-50 px-2.5 py-1 text-xs font-bold uppercase text-blue-700">
-                            {total} Total BA
-                        </span>
                         <SearchInput
                             value={cari}
                             onChange={cariServer}
                             debounceMs={350}
                             placeholder="Cari nama penerima..."
                             ariaLabel="Cari berita acara"
-                            className="ml-auto w-full sm:w-72"
+                            className="w-full sm:w-72"
                         />
                         {canCetak && (
                             <a
@@ -114,6 +109,9 @@ export default function Index({ daftar, kodeBast, total, search, canCetak }: Pro
                                 <Download className="h-3.5 w-3.5" /> Export ke Excel (.xlsx)
                             </a>
                         )}
+                        <span className="ml-auto rounded-full bg-blue-50 px-2.5 py-1 text-xs font-bold uppercase text-blue-700">
+                            {total} Total BA
+                        </span>
                     </div>
 
                     {daftarTampil.length === 0 ? (
@@ -191,7 +189,7 @@ export default function Index({ daftar, kodeBast, total, search, canCetak }: Pro
                                     {daftarTampil.map((item, index) => (
                                         <tr key={item.id} className="border-b border-slate-50 last:border-0">
                                             <td className="px-4 py-3 text-slate-500">{index + 1}</td>
-                                            <td className="px-4 py-3 font-mono text-xs text-slate-700">{item.no_urut || '-'}</td>
+                                            <td className="px-4 py-3 font-mono text-xs text-slate-700">{item.no_urut || '[Belum Diisi]'}</td>
                                             <td className="px-4 py-3 font-mono text-xs text-slate-700">{item.nomor ?? '-'}</td>
                                             <td className="px-4 py-3 text-slate-700">{item.nama_barang}</td>
                                             <td className="px-4 py-3 font-mono text-xs text-slate-600">{item.no_reg}</td>
@@ -202,7 +200,7 @@ export default function Index({ daftar, kodeBast, total, search, canCetak }: Pro
                                                 <div className="flex items-center justify-end gap-1">
                                                     {!canCetak ? (
                                                         <span className="text-xs text-slate-500">-</span>
-                                                    ) : item.dibatalkan ? (
+                                                    ) : item.dibatalkan && item.nomor ? (
                                                         <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-bold text-slate-500">Selesai</span>
                                                     ) : (
                                                         <>
@@ -285,15 +283,6 @@ export default function Index({ daftar, kodeBast, total, search, canCetak }: Pro
                 <p className="text-sm text-slate-600">
                     Apakah Anda yakin ingin membatalkan dan mengosongkan kembali nomor urut dokumen ini?
                 </p>
-                <FieldLabel label="Alasan pembatalan" required className="mt-3 block text-xs font-semibold text-slate-600">
-                    <input
-                        value={alasan}
-                        onChange={(e) => setAlasan(e.target.value)}
-                        placeholder="Alasan pembatalan"
-                        required
-                        className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
-                    />
-                </FieldLabel>
                 <div className="mt-4 flex justify-end gap-2">
                     <button type="button" onClick={() => setBatalTarget(null)} className="rounded-xl border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-600">
                         Batal

@@ -46,8 +46,15 @@ class PengembalianController extends Controller
             ->when($sekolahId, fn (Builder $q) => $q->where('sekolah_id', $sekolahId))
             ->where('status', InventarisUnit::STATUS_AKTIF)
             ->where(fn (Builder $q) => $q->whereNotNull('ruang_id')->orWhereNotNull('pegawai_id'))
-            ->orderBy('kode_barang')
-            ->orderBy('tahun_perolehan')
+            // Acuan mengurutkan daftar dari penyaluran terbaru
+            // (`pengembalian.php:66`); padanannya waktu baris penyaluran dibuat.
+            ->orderByDesc(
+                Mutasi::select('created_at')
+                    ->whereColumn('inventaris_unit_id', 'inventaris_unit.id')
+                    ->where('jenis', 'penyaluran')
+                    ->latest('created_at')
+                    ->limit(1)
+            )
             ->orderBy('nomor_register')
             ->get()
             // Acuan hanya menampilkan penyaluran yang sudah punya BAST aktif.

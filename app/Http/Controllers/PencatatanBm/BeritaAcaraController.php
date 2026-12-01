@@ -82,13 +82,14 @@ class BeritaAcaraController extends Controller
                 ['payload->nama_format', 'payload->penerima->nama'],
                 $search,
             ))
-            ->latest('created_at')
+            ->orderBy('tanggal')
+            ->orderBy('nomor')
             ->limit(100)
             ->get(['id', 'nomor', 'tanggal', 'nomor_dibatalkan_pada', 'payload', 'created_at'])
             ->map(function (Dokumen $dokumen): array {
                 $payload = $dokumen->payload ?? [];
                 $unit = $payload['units'][0] ?? $payload['unit'] ?? [];
-                $labelPenerima = ['B' => 'Baik', 'RR' => 'Rusak Ringan', 'RB' => 'Rusak Berat', 'H' => 'Hilang'];
+                $labelPenerima = ['B' => 'Baik', 'RR' => 'Rusak Ringan', 'RB' => 'Rusak Berat'];
                 $nomor = (string) $dokumen->nomor;
 
                 return [
@@ -133,8 +134,10 @@ class BeritaAcaraController extends Controller
         $this->pastikanSekolahSendiri($request, $dokumen->sekolah_id);
         abort_unless($dokumen->jenis === 'bast', 404);
 
+        // Acuan mengosongkan nomor tanpa meminta alasan (`rekapan_ba.php:39-58`);
+        // alasan tetap dicatat bila dikirim, untuk jejak audit.
         $validated = $request->validate([
-            'alasan' => ['required', 'string', 'max:500'],
+            'alasan' => ['nullable', 'string', 'max:500'],
         ]);
 
         $dokumen->update([
@@ -142,7 +145,7 @@ class BeritaAcaraController extends Controller
             'nomor_dibatalkan_pada' => now(),
             'payload' => array_merge($dokumen->payload ?? [], [
                 'pembatalan' => [
-                    'alasan' => $validated['alasan'],
+                    'alasan' => $validated['alasan'] ?? null,
                     'oleh' => $request->user()->name,
                     'pada' => now()->toIso8601String(),
                     // Serial disimpan supaya penomoran otomatis berikutnya tidak

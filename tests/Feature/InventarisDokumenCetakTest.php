@@ -476,7 +476,11 @@ class InventarisDokumenCetakTest extends TestCase
         $this->assertStringStartsWith('attachment;', (string) $response->headers->get('content-disposition'));
     }
 
-    public function test_rekap_penyaluran_tanpa_data_memakai_enam_belas_kolom(): void
+    /**
+     * Acuan tidak mencetak baris kosong: tanpa data, tabel hanya berisi header
+     * 16 kolom (`buku_salur_pdf.php:340-356`).
+     */
+    public function test_rekap_penyaluran_tanpa_data_tanpa_baris_kosong(): void
     {
         InventarisUnit::query()->delete();
 
@@ -489,7 +493,8 @@ class InventarisDokumenCetakTest extends TestCase
             'labelJabatan' => [],
         ])->render();
 
-        $this->assertStringContainsString('colspan="16"', $html);
+        $this->assertStringNotContainsString('colspan="16"', $html);
+        $this->assertStringContainsString('NO. REG', $html);
     }
 
     public function test_rekap_penyaluran_urut_ruang_tetap_menghasilkan_pdf(): void

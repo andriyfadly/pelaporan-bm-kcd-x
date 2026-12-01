@@ -187,7 +187,7 @@ export default function Index({ baris, riwayatRingkas, riwayat, kondisiList, nom
                 <header className="flex flex-wrap items-start gap-3">
                     <div className="mr-auto">
                         <h1 className="text-xl font-bold text-slate-800">Pengembalian Barang</h1>
-                        <p className="text-sm text-slate-500">Daftar barang yang sedang disalurkan beserta riwayat pengembalian.</p>
+                        <p className="text-sm text-slate-500">Kelola pengembalian barang inventaris yang telah disalurkan</p>
                     </div>
                     <button
                         type="button"
@@ -362,10 +362,11 @@ export default function Index({ baris, riwayatRingkas, riwayat, kondisiList, nom
                                 <table className="w-full min-w-[720px] text-sm">
                                     <thead>
                                         <tr className="border-b border-slate-100 text-left text-xs uppercase tracking-wide text-slate-500">
-                                            <th className="px-3 py-2">Nomor Surat</th>
+                                            {riwayatPenuh && <th className="px-3 py-2">No</th>}
                                             <th className="px-3 py-2">{riwayatPenuh ? 'Tanggal Kembali' : 'Tanggal'}</th>
                                             <th className="px-3 py-2">Kode / No. Reg</th>
                                             <th className="px-3 py-2">Nama Barang</th>
+                                            {riwayatPenuh && <th className="px-3 py-2">Merk &amp; Tipe</th>}
                                             <th className="px-3 py-2">Thn Pengadaan</th>
                                             <th className="px-3 py-2">Eks Penerima</th>
                                             <th className="px-3 py-2">Volume</th>
@@ -373,9 +374,9 @@ export default function Index({ baris, riwayatRingkas, riwayat, kondisiList, nom
                                         </tr>
                                     </thead>
                                     <tbody>
-                                        {riwayatTampil.map((item) => (
+                                        {riwayatTampil.map((item, index) => (
                                             <tr key={item.id} className="border-b border-slate-50 last:border-0">
-                                                <td className="px-3 py-2 font-mono text-xs text-slate-700">{item.nomor ?? '-'}</td>
+                                                {riwayatPenuh && <td className="px-3 py-2 text-slate-500">{index + 1}</td>}
                                                 <td className="whitespace-nowrap px-3 py-2 text-slate-600">
                                                     {riwayatPenuh ? waktuWib(item.waktu) : tanggalSingkat(item.tanggal)}
                                                 </td>
@@ -384,6 +385,7 @@ export default function Index({ baris, riwayatRingkas, riwayat, kondisiList, nom
                                                     <p className="text-xs text-slate-500">Reg: {item.nomor_register ?? '-'}</p>
                                                 </td>
                                                 <td className="px-3 py-2 text-slate-700">{item.nama_barang ?? '-'}</td>
+                                                {riwayatPenuh && <td className="px-3 py-2 text-slate-600">{item.merk_tipe ?? '-'}</td>}
                                                 <td className="px-3 py-2 text-slate-600">{item.tahun_perolehan ?? '-'}</td>
                                                 <td className="px-3 py-2 text-slate-600">{item.asal_pegawai ?? '-'}</td>
                                                 <td className="px-3 py-2 text-slate-600">{item.volume}</td>
@@ -439,6 +441,9 @@ export default function Index({ baris, riwayatRingkas, riwayat, kondisiList, nom
                         <div className="mt-4 space-y-3">
                             <WajibNote />
 
+                            {/* Acuan hanya menampilkan metode untuk baris paket
+                                (register rentang) — `pengembalian.php:373-381`. */}
+                            {(target?.nomor_register ?? '').includes('-') ? (
                             <div>
                                 <label htmlFor="modal-jenis-kembali" className="block text-xs font-bold text-slate-600">
                                     Metode Pengembalian:
@@ -452,7 +457,11 @@ export default function Index({ baris, riwayatRingkas, riwayat, kondisiList, nom
                                     <option value="semua">Kembalikan Semua Unit Sekaligus</option>
                                     <option value="sebagian">Kembalikan Sebagian Unit Saja (Spesifik)</option>
                                 </select>
+                                <p className="mt-1 text-xs text-slate-500">
+                                    Wajib berada di dalam rentang: {target?.nomor_register}
+                                </p>
                             </div>
+                            ) : null}
 
                             {mode === 'sebagian' && (
                                 <div>

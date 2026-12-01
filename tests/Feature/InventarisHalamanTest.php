@@ -88,9 +88,9 @@ class InventarisHalamanTest extends TestCase
             ->get(route('pencatatan-bm.inventaris.index', ['search' => 'Kursi Siswa']))
             ->assertOk()
             ->assertInertia(fn ($page) => $page
-                ->has('units.data', 1)
-                ->where('units.data.0.nomor_register', '001-004')
-                ->where('units.data.0.volume', 4));
+                ->has('units', 1)
+                ->where('units.0.nomor_register', '001-004')
+                ->where('units.0.volume', 4));
     }
 
     public function test_detail_inventaris_dan_ubah_kondisi_penempatan_mencakup_semua_unit_dalam_rentang(): void

@@ -112,7 +112,7 @@ export default function Verifikasi({ items }: Props) {
                             </p>
                         </div>
                         <Link
-                            href="/pencatatan-bm/inventaris"
+                            href="/pencatatan-bm/inventaris-import/batalkan"
                             className="inline-flex min-h-10 items-center rounded-full bg-white px-4 text-xs font-bold text-rose-600"
                         >
                             Batalkan

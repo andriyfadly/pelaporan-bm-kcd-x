@@ -120,7 +120,7 @@ class InventarisKonsolTest extends TestCase
         $this->actingAs($this->operator)
             ->get(route('pencatatan-bm.inventaris.index'))
             ->assertOk()
-            ->assertInertia(fn ($page) => $page->has('units.data', 0));
+            ->assertInertia(fn ($page) => $page->has('units', 0));
     }
 
     public function test_kondisi_per_baris_mengubah_semua_unit_dan_mencatat_koreksi(): void

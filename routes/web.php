@@ -347,6 +347,8 @@ Route::middleware(['auth'])->group(function () {
                     ->middleware('throttle:10,1')->name('inventaris.import');
                 Route::get('/inventaris-import/verifikasi', [PencatatanPendaftaranController::class, 'halamanVerifikasi'])
                     ->name('inventaris.verifikasi');
+                Route::get('/inventaris-import/batalkan', [PencatatanPendaftaranController::class, 'batalkanVerifikasi'])
+                    ->name('inventaris.verifikasi.batalkan');
                 Route::post('/inventaris-import/simpan', [PencatatanPendaftaranController::class, 'simpanVerifikasi'])
                     ->middleware('throttle:10,1')->name('inventaris.import.simpan');
                 Route::get('/inventaris-template', [PencatatanPendaftaranController::class, 'template'])

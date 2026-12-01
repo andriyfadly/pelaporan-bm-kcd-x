@@ -50,8 +50,9 @@ class PencatatanBmUiKontrakTest extends TestCase
     /** @return array<string, array{0: string}> */
     public static function halamanBerpaginator(): array
     {
+        // Inventaris tidak berpaginator: acuan merender semua baris dalam satu
+        // wadah bergulir (`import_barang.php:437`).
         return [
-            'inventaris' => ['Inventaris/Index.tsx'],
             'mutasi' => ['Mutasi/Index.tsx'],
         ];
     }

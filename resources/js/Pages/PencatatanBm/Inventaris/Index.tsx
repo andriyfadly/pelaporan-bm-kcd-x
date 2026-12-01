@@ -1,13 +1,13 @@
 import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
 import { useEffect, useRef, useState } from 'react';
 import AppLayout from '@/Layouts/AppLayout';
-import Pagination from '@/Components/Pagination';
+
 import SearchInput from '@/Components/SearchInput';
 import EmptyState from '@/Components/EmptyState';
 import Modal from '@/Components/Modal';
 import ConfirmDialog from '@/Components/ConfirmDialog';
 import FieldLabel, { WajibNote } from '@/Components/FieldLabel';
-import { formatRupiah, tanggalHariIni } from '@/Utils/format';
+import { formatAngka, formatRupiah, tanggalHariIni } from '@/Utils/format';
 import { Download, Pencil, Plus, ShieldCheck, Trash2, Upload } from 'lucide-react';
 
 interface UnitDetailItem {
@@ -43,11 +43,8 @@ interface UnitItem {
 }
 
 interface Props {
-    units: {
-        data: UnitItem[];
-        links: { url: string | null; label: string; active: boolean }[];
-        total: number;
-    };
+    /** Acuan merender seluruh baris dalam satu wadah bergulir, tanpa paginasi. */
+    units: UnitItem[];
     filter: { search: string; tahun: string; asal: string };
     tahunList: number[];
     asalList: string[];
@@ -322,13 +319,13 @@ export default function Index({ units, filter, tahunList, asalList, kondisiList,
     const [hapus, setHapus] = useState<UnitItem | null>(null);
     const [berkasImpor, setBerkasImpor] = useState<File | null>(null);
     const [registerPratinjau, setRegisterPratinjau] = useState('');
+    const [registerPratinjauEdit, setRegisterPratinjauEdit] = useState('');
     const [fotoPratinjau, setFotoPratinjau] = useState<string | null>(null);
 
     const [kondisiUnit, setKondisiUnit] = useState<UnitItem | null>(null);
     const [kondisiPerUnit, setKondisiPerUnit] = useState<Record<string, string>>({});
     const [kondisiSemuaUnit, setKondisiSemuaUnit] = useState('');
     const [halamanKondisi, setHalamanKondisi] = useState(1);
-    const [galatKondisiUnit, setGalatKondisiUnit] = useState('');
     const [fotoProses, setFotoProses] = useState<string | null>(null);
     const [galatFoto, setGalatFoto] = useState<Record<string, string>>({});
 
@@ -393,6 +390,22 @@ export default function Index({ units, filter, tahunList, asalList, kondisiList,
             .then((r) => (r.ok ? r.json() : Promise.reject(new Error('gagal'))))
             .then((data: { register: string }) => setRegisterPratinjau(data.register))
             .catch(() => setRegisterPratinjau(''));
+    };
+
+    /** Acuan menghitung ulang `view_reg` saat kode/volume/tanggal edit berubah (`import_barang.php:873-890`). */
+    const pratinjauRegisterEdit = (kode: string, tanggal: string) => {
+        if (kode.trim() === '') {
+            setRegisterPratinjauEdit('');
+            return;
+        }
+
+        const tahun = tanggal ? new Date(tanggal).getFullYear() : new Date().getFullYear();
+        fetch(`/pencatatan-bm/inventaris/register-berikutnya?kode_barang=${encodeURIComponent(kode)}&tahun=${tahun}`, {
+            headers: { Accept: 'application/json' },
+        })
+            .then((r) => (r.ok ? r.json() : Promise.reject(new Error('gagal'))))
+            .then((data: { register: string }) => setRegisterPratinjauEdit(data.register))
+            .catch(() => setRegisterPratinjauEdit(''));
     };
 
     const pilihFotoInput = (berkas: File | null) => {
@@ -480,11 +493,13 @@ export default function Index({ units, filter, tahunList, asalList, kondisiList,
             volume: unit.volume,
             unit_ids: unit.unit_ids,
         });
+        setRegisterPratinjauEdit(unit.nomor_register);
         setModalEdit(unit);
     };
 
     const tutupEdit = () => {
         setModalEdit(null);
+        setRegisterPratinjauEdit('');
         edit.reset();
         edit.clearErrors();
     };
@@ -500,7 +515,6 @@ export default function Index({ units, filter, tahunList, asalList, kondisiList,
         setKondisiPerUnit(awal);
         setKondisiSemuaUnit('');
         setHalamanKondisi(1);
-        setGalatKondisiUnit('');
     };
 
     const pilihKondisiSemuaUnit = (kode: string) => {
@@ -524,15 +538,6 @@ export default function Index({ units, filter, tahunList, asalList, kondisiList,
             return;
         }
 
-        const belumDipilih = kondisiUnit.unit_detail.some((d) => !(kondisiPerUnit[d.id] ?? ''));
-
-        if (belumDipilih) {
-            setGalatKondisiUnit('Pilih kondisi untuk semua unit terlebih dahulu.');
-
-            return;
-        }
-
-        setGalatKondisiUnit('');
         router.put(
             `/pencatatan-bm/inventaris/${kondisiUnit.id}/kondisi`,
             {
@@ -646,12 +651,13 @@ export default function Index({ units, filter, tahunList, asalList, kondisiList,
                         />
                     </div>
 
-                    {units.data.length === 0 ? (
+                    {units.length === 0 && (
                         <EmptyState title="Data barang tidak ditemukan..." description="Ubah filter atau tambahkan barang baru." />
-                    ) : (
+                    )}
+                    {units.length > 0 && (
                         <>
                         <ul className="divide-y divide-slate-100 md:hidden">
-                            {units.data.map((unit, index) => (
+                            {units.map((unit, index) => (
                                 <li key={unit.id} className="space-y-3 p-4">
                                     <div className="flex items-start justify-between gap-2">
                                         <div className="min-w-0">
@@ -679,7 +685,7 @@ export default function Index({ units, filter, tahunList, asalList, kondisiList,
                                         <dt className="text-slate-500">Sumber</dt>
                                         <dd className="text-right text-slate-700">{unit.asal_perolehan ?? '-'}</dd>
                                         <dt className="text-slate-500">Volume</dt>
-                                        <dd className="text-right text-slate-700">{unit.volume} {unit.satuan ?? 'Unit'}</dd>
+                                        <dd className="text-right text-slate-700">{`${unit.volume} ${unit.satuan ?? ''}`.trim()}</dd>
                                         <dt className="text-slate-500">Harga Satuan</dt>
                                         <dd className="text-right text-slate-700">{formatRupiah(unit.harga_satuan)}</dd>
                                         <dt className="text-slate-500">Kondisi</dt>
@@ -740,10 +746,11 @@ export default function Index({ units, filter, tahunList, asalList, kondisiList,
                             ))}
                         </ul>
 
-                        <div className="hidden md:block overflow-x-auto">
+                        <div className="hidden md:block max-h-[600px] overflow-auto">
                             <table className="w-full min-w-[1080px] text-sm">
+                                {/* Acuan menempelkan header saat daftar digulir (`import_barang.php:438`). */}
                                 <thead>
-                                    <tr className="border-b border-slate-100 text-left text-xs uppercase tracking-wide text-slate-500">
+                                    <tr className="sticky top-0 z-10 border-b border-slate-100 bg-slate-50 text-left text-xs uppercase tracking-wide text-slate-500">
                                         <th className="px-4 py-3">No</th>
                                         <th className="px-4 py-3">No. Reg</th>
                                         <th className="px-4 py-3">Foto Barang</th>
@@ -757,10 +764,10 @@ export default function Index({ units, filter, tahunList, asalList, kondisiList,
                                     </tr>
                                 </thead>
                                 <tbody>
-                                    {units.data.map((unit, index) => (
+                                    {units.map((unit, index) => (
                                         <tr key={unit.id} className="border-b border-slate-50 last:border-0 hover:bg-slate-50/60">
                                             <td className="px-4 py-3 text-slate-500">{index + 1}</td>
-                                            <td className="whitespace-nowrap px-4 py-3 font-mono text-xs font-bold text-slate-700">{unit.nomor_register}</td>
+                                            <td className="whitespace-nowrap px-4 py-3 font-mono text-xs font-bold text-slate-700">{unit.nomor_register || '-'}</td>
                                             <td className="px-4 py-3">
                                                 {unit.foto_terbaru ? (
                                                     <img
@@ -769,7 +776,13 @@ export default function Index({ units, filter, tahunList, asalList, kondisiList,
                                                         className="h-16 w-20 rounded-lg border border-slate-200 object-cover"
                                                     />
                                                 ) : (
-                                                    <span className="text-xs text-slate-500">Belum ada foto</span>
+                                                    // Acuan menampilkan `upload/no-photo.png` lalu jatuh ke
+                                                    // placeholder yang sama saat berkas tidak ada.
+                                                    <img
+                                                        src="https://placehold.co/100x100?text=Barang"
+                                                        alt="Belum ada foto"
+                                                        className="h-16 w-20 rounded-lg border border-slate-200 object-cover"
+                                                    />
                                                 )}
                                                 {canKelola && (
                                                     <label className="mt-1 block cursor-pointer text-xs font-bold text-blue-600 hover:underline">
@@ -798,7 +811,7 @@ export default function Index({ units, filter, tahunList, asalList, kondisiList,
                                                 {unit.tanggal_perolehan ? unit.tanggal_perolehan.split('-').reverse().join('/') : '-'}
                                             </td>
                                             <td className="px-4 py-3 text-slate-600">{unit.asal_perolehan ?? '-'}</td>
-                                            <td className="whitespace-nowrap px-4 py-3 text-slate-600">{unit.volume} {unit.satuan ?? 'Unit'}</td>
+                                            <td className="whitespace-nowrap px-4 py-3 text-slate-600">{`${unit.volume} ${unit.satuan ?? ''}`.trim()}</td>
                                             <td className="whitespace-nowrap px-4 py-3 text-right text-slate-600">{formatRupiah(unit.harga_satuan)}</td>
                                             <td className="px-4 py-3">
                                                 <KondisiBadge unit={unit} />
@@ -847,12 +860,6 @@ export default function Index({ units, filter, tahunList, asalList, kondisiList,
                         </div>
                         </>
                     )}
-
-                    {units.data.length > 0 && (
-                        <div className="px-4 pb-4">
-                            <Pagination links={units.links} total={units.total} />
-                        </div>
-                    )}
                 </section>
 
             </div>
@@ -866,6 +873,8 @@ export default function Index({ units, filter, tahunList, asalList, kondisiList,
                     <WajibNote />
 
                     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                        <p className="text-xs font-extrabold uppercase tracking-wide text-blue-900 sm:col-span-2">Informasi Sistem</p>
+
                         <div className="sm:col-span-2">
                             <p className="block text-xs font-semibold text-slate-600">Preview Foto</p>
                             <div className="mt-1 flex items-center justify-center rounded-xl border border-dashed border-slate-300 bg-slate-50 p-2">
@@ -909,6 +918,8 @@ export default function Index({ units, filter, tahunList, asalList, kondisiList,
                             />
                         </label>
 
+                        <p className="text-xs font-extrabold uppercase tracking-wide text-blue-900 sm:col-span-2">Data Utama</p>
+
                         <KodeBarangAutocomplete
                             id="input-kode-barang"
                             label="Kode Barang / Cari Nama Barang"
@@ -944,8 +955,7 @@ export default function Index({ units, filter, tahunList, asalList, kondisiList,
                             />
                         </label>
 
-                        <label htmlFor="input-merk-tipe" className="block text-xs font-semibold text-slate-600">
-                            Merek / Type
+                        <FieldLabel htmlFor="input-merk-tipe" label="Merek / Type" required>
                             <input
                                 id="input-merk-tipe"
                                 type="text"
@@ -954,10 +964,9 @@ export default function Index({ units, filter, tahunList, asalList, kondisiList,
                                 onChange={(e) => form.setData('merk_tipe', e.target.value)}
                                 className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
                             />
-                        </label>
+                        </FieldLabel>
 
-                        <label htmlFor="input-bahan" className="block text-xs font-semibold text-slate-600">
-                            Bahan / Material
+                        <FieldLabel htmlFor="input-bahan" label="Bahan / Material" required>
                             <input
                                 id="input-bahan"
                                 type="text"
@@ -966,7 +975,7 @@ export default function Index({ units, filter, tahunList, asalList, kondisiList,
                                 onChange={(e) => form.setData('bahan', e.target.value)}
                                 className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
                             />
-                        </label>
+                        </FieldLabel>
 
                         <FieldLabel htmlFor="input-volume" label="Volume" required>
                             <input
@@ -982,8 +991,7 @@ export default function Index({ units, filter, tahunList, asalList, kondisiList,
                             {form.errors.volume && <p className="mt-1 text-xs text-rose-600">{form.errors.volume}</p>}
                         </FieldLabel>
 
-                        <label htmlFor="input-satuan" className="block text-xs font-semibold text-slate-600">
-                            Satuan
+                        <FieldLabel htmlFor="input-satuan" label="Satuan" required>
                             <input
                                 id="input-satuan"
                                 type="text"
@@ -992,7 +1000,7 @@ export default function Index({ units, filter, tahunList, asalList, kondisiList,
                                 placeholder="Unit"
                                 className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
                             />
-                        </label>
+                        </FieldLabel>
 
                         <label htmlFor="input-kondisi" className="block text-xs font-semibold text-slate-600">
                             Keadaan Barang
@@ -1008,18 +1016,17 @@ export default function Index({ units, filter, tahunList, asalList, kondisiList,
                             </select>
                         </label>
 
-                        <label htmlFor="input-harga-satuan" className="block text-xs font-semibold text-slate-600">
-                            Harga Satuan (Rp)
+                        <FieldLabel htmlFor="input-harga-satuan" label="Harga Satuan (Rp)" required>
                             <input
                                 id="input-harga-satuan"
-                                type="number"
-                                min={0}
-                                placeholder="Contoh: 9000000"
-                                value={form.data.harga_satuan}
-                                onChange={(e) => form.setData('harga_satuan', Number(e.target.value))}
+                                type="text"
+                                inputMode="numeric"
+                                placeholder="Contoh: 9.000.000"
+                                value={formatAngka(form.data.harga_satuan)}
+                                onChange={(e) => form.setData('harga_satuan', Number(e.target.value.replace(/[^0-9]/g, '') || 0))}
                                 className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
                             />
-                        </label>
+                        </FieldLabel>
 
                         <label htmlFor="input-keterangan" className="block text-xs font-semibold text-slate-600 sm:col-span-2">
                             Keterangan
@@ -1032,6 +1039,8 @@ export default function Index({ units, filter, tahunList, asalList, kondisiList,
                                 className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
                             />
                         </label>
+
+                        <p className="text-xs font-extrabold uppercase tracking-wide text-blue-900 sm:col-span-2">Data Perolehan</p>
 
                         <label htmlFor="input-asal-perolehan" className="block text-xs font-semibold text-slate-600">
                             Asal Usul Perolehan
@@ -1081,7 +1090,9 @@ export default function Index({ units, filter, tahunList, asalList, kondisiList,
                 <form onSubmit={simpanKondisiUnit} className="space-y-3">
                     <div>
                         <p className="font-bold text-slate-800">
-                            {kondisiUnit?.nama_barang ?? '-'} - {kondisiUnit?.merk_tipe ?? '-'}
+                            {kondisiUnit?.merk_tipe
+                                ? `${kondisiUnit.nama_barang ?? '-'} - ${kondisiUnit.merk_tipe}`
+                                : (kondisiUnit?.nama_barang ?? '-')}
                         </p>
                         <p className="text-sm text-slate-500">Silakan tentukan kondisi fisik untuk setiap unit item:</p>
                     </div>
@@ -1115,9 +1126,6 @@ export default function Index({ units, filter, tahunList, asalList, kondisiList,
                                     aria-label={`Kondisi unit ${unit.nomor_register}`}
                                     className="w-40 rounded-lg border border-slate-300 px-2 py-1.5 text-xs font-bold"
                                 >
-                                    {(kondisiPerUnit[unit.id] ?? '') === '' && (
-                                        <option value="" disabled>Belum ditentukan</option>
-                                    )}
                                     {Object.entries(kondisiList).map(([kode, label]) => (
                                         <option key={kode} value={kode}>{`${kode} (${label})`}</option>
                                     ))}
@@ -1149,8 +1157,6 @@ export default function Index({ units, filter, tahunList, asalList, kondisiList,
                         </nav>
                     )}
 
-                    {galatKondisiUnit && <p className="text-xs text-rose-600">{galatKondisiUnit}</p>}
-
                     <div className="flex justify-end gap-2 pt-1">
                         <button
                             type="button"
@@ -1179,7 +1185,7 @@ export default function Index({ units, filter, tahunList, asalList, kondisiList,
                             id="edit-register"
                             readOnly
                             placeholder="Otomatis"
-                            value={modalEdit?.nomor_register ?? ''}
+                            value={registerPratinjauEdit || (modalEdit?.nomor_register ?? '')}
                             className="mt-1 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 font-mono text-sm text-slate-500"
                         />
                     </label>
@@ -1196,6 +1202,8 @@ export default function Index({ units, filter, tahunList, asalList, kondisiList,
                         />
                     </label>
 
+                    <p className="text-xs font-extrabold uppercase tracking-wide text-blue-900">Data Utama</p>
+
                     <KodeBarangAutocomplete
                         id="edit-kode-barang"
                         label="Kode Barang / Cari Nama Barang"
@@ -1203,7 +1211,10 @@ export default function Index({ units, filter, tahunList, asalList, kondisiList,
                         value={edit.data.kode_barang}
                         placeholder="Ketik kode baru atau nama barang baru untuk merubah..."
                         error={edit.errors.kode_barang}
-                        onChange={(val) => edit.setData('kode_barang', val)}
+                        onChange={(val) => {
+                            edit.setData('kode_barang', val);
+                            pratinjauRegisterEdit(val, edit.data.tanggal_perolehan);
+                        }}
                         onSelect={(item) => {
                             edit.setData((prev) => ({
                                 ...prev,
@@ -1211,6 +1222,7 @@ export default function Index({ units, filter, tahunList, asalList, kondisiList,
                                 nama_barang: item.uraian,
                                 satuan: prev.satuan.trim() === '' && item.satuan ? item.satuan : prev.satuan,
                             }));
+                            pratinjauRegisterEdit(item.kode_barang, edit.data.tanggal_perolehan);
                         }}
                     />
 
@@ -1260,7 +1272,10 @@ export default function Index({ units, filter, tahunList, asalList, kondisiList,
                                 max={500}
                                 placeholder="1–500"
                                 value={edit.data.volume}
-                                onChange={(e) => edit.setData('volume', Number(e.target.value))}
+                                onChange={(e) => {
+                                    edit.setData('volume', Number(e.target.value));
+                                    pratinjauRegisterEdit(edit.data.kode_barang, edit.data.tanggal_perolehan);
+                                }}
                                 className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
                             />
                             {edit.errors.volume && <p className="mt-1 text-xs text-rose-600">{edit.errors.volume}</p>}
@@ -1278,18 +1293,17 @@ export default function Index({ units, filter, tahunList, asalList, kondisiList,
                             />
                         </label>
 
-                        <label htmlFor="edit-harga-satuan" className="block text-xs font-semibold text-slate-600">
-                            Harga Satuan (Rp)
+                        <FieldLabel htmlFor="edit-harga-satuan" label="Harga Satuan (Rp)" required>
                             <input
                                 id="edit-harga-satuan"
-                                type="number"
-                                min={0}
-                                placeholder="Contoh: 9000000"
-                                value={edit.data.harga_satuan}
-                                onChange={(e) => edit.setData('harga_satuan', Number(e.target.value))}
+                                type="text"
+                                inputMode="numeric"
+                                placeholder="Contoh: 9.000.000"
+                                value={formatAngka(edit.data.harga_satuan)}
+                                onChange={(e) => edit.setData('harga_satuan', Number(e.target.value.replace(/[^0-9]/g, '') || 0))}
                                 className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
                             />
-                        </label>
+                        </FieldLabel>
 
                         <label htmlFor="edit-keterangan" className="block text-xs font-semibold text-slate-600 sm:col-span-2">
                             Keterangan
@@ -1302,6 +1316,8 @@ export default function Index({ units, filter, tahunList, asalList, kondisiList,
                                 className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
                             />
                         </label>
+
+                        <p className="text-xs font-extrabold uppercase tracking-wide text-blue-900 sm:col-span-2">Data Perolehan (Bisa Diubah)</p>
 
                         <label htmlFor="edit-asal-perolehan" className="block text-xs font-semibold text-slate-600">
                             Asal Usul Perolehan
@@ -1320,7 +1336,10 @@ export default function Index({ units, filter, tahunList, asalList, kondisiList,
                                 id="edit-tanggal-perolehan"
                                 type="date"
                                 value={edit.data.tanggal_perolehan}
-                                onChange={(e) => edit.setData('tanggal_perolehan', e.target.value)}
+                                onChange={(e) => {
+                                    edit.setData('tanggal_perolehan', e.target.value);
+                                    pratinjauRegisterEdit(edit.data.kode_barang, e.target.value);
+                                }}
                                 className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
                             />
                         </FieldLabel>
@@ -1340,7 +1359,7 @@ export default function Index({ units, filter, tahunList, asalList, kondisiList,
             <ConfirmDialog
                 isOpen={hapus !== null}
                 title="Hapus Data?"
-                message={`Data barang ${hapus?.nama_barang ?? ''} akan dihapus permanen dan tidak dapat dikembalikan.`}
+                message="Data barang ini akan dihapus permanen dan tidak dapat dikembalikan."
                 confirmText="Ya, Hapus"
                 onConfirm={konfirmasiHapus}
                 onClose={() => setHapus(null)}

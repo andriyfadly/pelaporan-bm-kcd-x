@@ -75,11 +75,7 @@ class PendaftaranInventarisController extends Controller
             $unit[0]->update(['foto_path' => $foto->path]);
         }
 
-        return back()->with('success', sprintf(
-            '%d unit inventaris terdaftar dengan register %s.',
-            count($unit),
-            $unit[0]->nomor_register,
-        ));
+        return back()->with('success', 'Data Barang Berhasil Ditambahkan!');
     }
 
     /** Tahap unggah: parse berkas, simpan hasil ke session, arahkan ke verifikasi. */
@@ -179,6 +175,14 @@ class PendaftaranInventarisController extends Controller
         ]);
     }
 
+    /** Tombol `Batalkan` acuan: buang baris yang menunggu verifikasi. */
+    public function batalkanVerifikasi(): RedirectResponse
+    {
+        session()->forget(self::SESSION_IMPOR);
+
+        return redirect()->route('pencatatan-bm.inventaris.index');
+    }
+
     /** Tahap simpan: validasi isian wajib verifikasi lalu tulis satu transaksi. */
     public function simpanVerifikasi(Request $request): RedirectResponse
     {
@@ -228,7 +232,7 @@ class PendaftaranInventarisController extends Controller
         session()->forget(self::SESSION_IMPOR);
 
         return redirect()->route('pencatatan-bm.inventaris.index')
-            ->with('success', "Berhasil mengimpor {$jumlahUnit} unit inventaris.");
+            ->with('success', "Berhasil! Seluruh {$jumlahUnit} data barang sukses disimpan ke database.");
     }
 
     /**
@@ -400,7 +404,7 @@ class PendaftaranInventarisController extends Controller
                 (float) ($kode->harga_standar ?? 0),
             ]);
 
-        return Excel::download(new InventarisTemplateExport($contoh), 'template-import-inventaris.xlsx');
+        return Excel::download(new InventarisTemplateExport($contoh), 'template_import_inventaris.xlsx');
     }
 
     /**

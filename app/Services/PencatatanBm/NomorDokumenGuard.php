@@ -38,7 +38,7 @@ class NomorDokumenGuard
 
         if ($query->exists()) {
             throw ValidationException::withMessages([
-                'nomor' => "Nomor {$nomor} sudah pernah dipakai untuk dokumen {$jenis}.",
+                'nomor' => "Peringatan: Nomor urut {$serial} sudah pernah di-inputkan sebelumnya pada dokumen lain!",
             ]);
         }
     }

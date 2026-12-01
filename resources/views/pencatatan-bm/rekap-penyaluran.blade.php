@@ -33,24 +33,24 @@
         <th rowspan="2" style="width: 28mm;">KODE BARANG</th>
         <th colspan="6">PENGADAAN</th>
         <th colspan="4">PENYALURAN</th>
-        <th rowspan="2" style="width: 15mm;">NO. REG</th>
-        <th rowspan="2" style="width: 45mm;">KETERANGAN</th>
+        <th rowspan="2" style="width: 18mm;">NO. REG</th>
+        <th rowspan="2" style="width: 31mm;">KETERANGAN</th>
     </tr>
     <tr>
-        <th style="width: 10mm;">TGL</th>
+        <th style="width: 8mm;">TGL</th>
         <th style="width: 8mm;">BLN</th>
-        <th style="width: 8mm;">THN</th>
-        <th style="width: 8mm;">Vol</th>
-        <th style="width: 10mm;">SATUAN</th>
-        <th style="width: 15mm;">HARGA SATUAN</th>
+        <th style="width: 10mm;">THN</th>
+        <th style="width: 10mm;">Vol</th>
+        <th style="width: 15mm;">SATUAN</th>
+        <th style="width: 27mm;">HARGA SATUAN</th>
         <th style="width: 27mm;">LOKASI</th>
-        <th style="width: 8mm;">Vol</th>
-        <th style="width: 10mm;">SATUAN</th>
-        <th style="width: 27mm;">NAMA PENERIMA</th>
+        <th style="width: 10mm;">Vol</th>
+        <th style="width: 15mm;">SATUAN</th>
+        <th style="width: 45mm;">NAMA PENERIMA</th>
     </tr>
     </thead>
     <tbody>
-    @forelse($rincian as $i => $item)
+    @foreach($rincian as $i => $item)
         <tr>
             <td class="mid">{{ $i + 1 }}</td>
             <td>{{ $item['nama_barang'] ?? '-' }}</td>
@@ -69,9 +69,7 @@
             <td class="mid">{{ $item['nomor_register'] }}</td>
             <td>{{ $item['disalurkan'] ? ($item['keterangan'] ?: '') : 'Belum Disalurkan / Dikembalikan' }}</td>
         </tr>
-    @empty
-        <tr><td colspan="16" class="kosong">Data barang tidak ditemukan.</td></tr>
-    @endforelse
+    @endforeach
     </tbody>
 </table>
 

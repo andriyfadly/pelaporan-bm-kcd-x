@@ -22,7 +22,6 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -61,27 +60,20 @@ class InventarisController extends Controller
             ->whereIn('status', $this->statusTampil())
             ->when($search, fn (Builder $q) => $this->whereAnyLike(
                 $q,
-                ['nama_barang', 'kode_barang', 'nomor_register', 'merk_tipe'],
+                ['nama_barang', 'kode_barang', 'merk_tipe'],
                 $search,
             ))
             ->when($tahun !== '', fn (Builder $q) => $q->where('tahun_perolehan', (int) $tahun))
-            ->when($asal !== '', fn (Builder $q) => $q->where('asal_perolehan', $asal))
+            ->when($asal !== '', fn (Builder $q) => $q->whereRaw('LOWER(asal_perolehan) = ?', [mb_strtolower($asal)]))
             ->orderBy('tahun_perolehan')
             ->orderBy('bulan_perolehan')
             ->orderBy('tanggal_perolehan')
-            ->orderBy('nomor_register')
+            ->orderBy('id')
             ->get();
 
-        $kelompok = $this->susunKelompokRentang($semuaUnit);
-        $perHalaman = 25;
-        $halaman = max(1, $request->integer('page', 1));
-        $units = new LengthAwarePaginator(
-            $kelompok->forPage($halaman, $perHalaman)->values(),
-            $kelompok->count(),
-            $perHalaman,
-            $halaman,
-            ['path' => $request->url(), 'query' => $request->query()],
-        );
+        // Acuan merender seluruh baris sekaligus di dalam wadah bergulir
+        // (`import_barang.php:437,543-630`), tanpa paginasi.
+        $units = $this->susunKelompokRentang($semuaUnit);
 
         return Inertia::render('PencatatanBm/Inventaris/Index', [
             'units' => $units,
@@ -89,6 +81,8 @@ class InventarisController extends Controller
             'tahunList' => InventarisUnit::query()
                 ->when($sekolahId, fn (Builder $q) => $q->where('sekolah_id', $sekolahId))
                 ->whereIn('status', $this->statusTampil())
+                ->whereNotNull('tahun_perolehan')
+                ->where('tahun_perolehan', '!=', 0)
                 ->distinct()
                 ->orderByDesc('tahun_perolehan')
                 ->pluck('tahun_perolehan'),
@@ -96,6 +90,7 @@ class InventarisController extends Controller
                 ->when($sekolahId, fn (Builder $q) => $q->where('sekolah_id', $sekolahId))
                 ->whereIn('status', $this->statusTampil())
                 ->whereNotNull('asal_perolehan')
+                ->where('asal_perolehan', '!=', '')
                 ->distinct()
                 ->orderBy('asal_perolehan')
                 ->pluck('asal_perolehan'),
@@ -352,7 +347,7 @@ class InventarisController extends Controller
             app(UnitInventarisController::class)->storeFoto($request, $unit->fresh());
         }
 
-        return back()->with('success', 'Data barang berhasil diperbarui.');
+        return back()->with('success', 'Data Berhasil Diperbarui!');
     }
 
     /**
