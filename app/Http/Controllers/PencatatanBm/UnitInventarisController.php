@@ -13,7 +13,10 @@ use App\Services\PencatatanBm\DokumenInventarisService;
 use App\Services\PencatatanBm\QrLabelService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Storage;
 use Inertia\Inertia;
 use Inertia\Response as InertiaResponse;
 use Symfony\Component\HttpFoundation\Response;
@@ -40,17 +43,31 @@ class UnitInventarisController extends Controller
         $berkas = $request->file('foto');
         $path = $berkas->store("inventaris/foto/{$unit->sekolah_id}", 'public');
 
-        $foto = Foto::create([
-            'sekolah_id' => $unit->sekolah_id,
-            'inventaris_unit_id' => $unit->id,
-            'path' => (string) $path,
-            'mime' => (string) $berkas->getMimeType(),
-            'size' => (int) $berkas->getSize(),
-            'checksum' => hash_file('sha256', $berkas->getRealPath()) ?: '',
-            'uploaded_by' => $request->user()->id,
-        ]);
+        // Acuan menyimpan satu foto per baris barang (`data_barang.foto`):
+        // unggahan baru menggantikan yang lama, bukan menambah riwayat.
+        $lama = DB::transaction(function () use ($unit, $berkas, $path, $request): Collection {
+            $lama = Foto::where('inventaris_unit_id', $unit->id)->get();
 
-        $unit->update(['foto_path' => $foto->path]);
+            Foto::where('inventaris_unit_id', $unit->id)->delete();
+
+            $foto = Foto::create([
+                'sekolah_id' => $unit->sekolah_id,
+                'inventaris_unit_id' => $unit->id,
+                'path' => (string) $path,
+                'mime' => (string) $berkas->getMimeType(),
+                'size' => (int) $berkas->getSize(),
+                'checksum' => hash_file('sha256', $berkas->getRealPath()) ?: '',
+                'uploaded_by' => $request->user()->id,
+            ]);
+
+            $unit->update(['foto_path' => $foto->path]);
+
+            return $lama;
+        });
+
+        foreach ($lama as $berkasLama) {
+            Storage::disk('public')->delete($berkasLama->path);
+        }
 
         return back()->with('success', 'Foto unit diunggah.');
     }

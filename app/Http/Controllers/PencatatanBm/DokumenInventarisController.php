@@ -360,7 +360,7 @@ class DokumenInventarisController extends Controller
         // BAST masih mewakili penitipan saat ini, bukan sekadar unit pernah masuk.
         $snapshotUnits = $this->snapshotUnits($units, $tanggal);
 
-        $dokumen = DB::transaction(function () use ($request, $sekolahId, $tanggal, $validated, $penerima, $snapshotUnits): Dokumen {
+        $dokumen = DB::transaction(function () use ($request, $sekolahId, $tanggal, $validated, $penerima, $snapshotUnits, $pertama): Dokumen {
             Sekolah::whereKey($sekolahId)->lockForUpdate()->firstOrFail();
             $nomor = $validated['nomor'] ?? $this->nomor->berikutnya($sekolahId, 'bast');
             $this->guard->pastikanTersedia($sekolahId, 'bast', $nomor);
@@ -371,6 +371,9 @@ class DokumenInventarisController extends Controller
                 'nomor' => $nomor,
                 'tanggal' => $tanggal,
                 'inventaris_pegawai_id' => $penerima?->id,
+                // Baris Buku Penyaluran = satu unit; tautan ini yang dipakai
+                // panel riwayat BAST per baris (`PenyaluranController::riwayat`).
+                'inventaris_unit_id' => $pertama->id,
                 'payload' => [
                     'sekolah' => $this->snapshotSekolah(Sekolah::find($sekolahId)),
                     'units' => $snapshotUnits,

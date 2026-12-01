@@ -88,6 +88,7 @@ class InventarisDocumentTest extends TestCase
                 'baris' => [[
                     'unit_ids' => [$this->unit->id],
                     'ruang_id' => $ruang->id,
+                    'pegawai_id' => Pegawai::firstOrFail()->id,
                     'tanggal' => '2026-03-10',
                 ]],
             ])
@@ -269,13 +270,44 @@ class InventarisDocumentTest extends TestCase
                 ->assertRedirect();
         }
 
-        $terbaru = Foto::query()->latest('created_at')->latest('id')->firstOrFail();
+        $terbaru = Foto::query()->firstOrFail();
 
         $this->actingAs($this->operator)
             ->get(route('pencatatan-bm.inventaris.index'))
             ->assertOk()
             ->assertInertia(fn ($page) => $page
                 ->where('units.data.0.foto_terbaru.id', $terbaru->id));
+    }
+
+    /**
+     * Acuan menyimpan satu foto per baris barang (`data_barang.foto`), jadi
+     * unggahan kedua menggantikan yang pertama beserta berkas fisiknya.
+     */
+    public function test_unggah_foto_kedua_menggantikan_yang_pertama(): void
+    {
+        Storage::fake('public');
+
+        $this->actingAs($this->operator)
+            ->post(route('pencatatan-bm.inventaris.foto', $this->unit), [
+                'foto' => UploadedFile::fake()->image('pertama.jpg', 400, 300),
+            ])
+            ->assertRedirect();
+
+        $pertama = Foto::firstOrFail();
+
+        $this->actingAs($this->operator)
+            ->post(route('pencatatan-bm.inventaris.foto', $this->unit), [
+                'foto' => UploadedFile::fake()->image('kedua.jpg', 400, 300),
+            ])
+            ->assertRedirect();
+
+        $this->assertSame(1, Foto::where('inventaris_unit_id', $this->unit->id)->count());
+
+        $kedua = Foto::firstOrFail();
+        $this->assertNotSame($pertama->id, $kedua->id);
+        $this->assertSame($kedua->path, $this->unit->fresh()->foto_path);
+        Storage::disk('public')->assertExists($kedua->path);
+        Storage::disk('public')->assertMissing($pertama->path);
     }
 
     public function test_upload_foto_valid_tersimpan_dengan_metadata(): void

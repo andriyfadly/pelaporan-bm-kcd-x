@@ -74,7 +74,7 @@ class DokumenInventarisService
                 'tanggal' => Carbon::parse($tanggal),
                 'penanggung_jawab' => $pj,
             ],
-        ], self::F4_LANDSCAPE, 'landscape')->download($this->namaFile('KIR', $ruang->nama_ruang));
+        ], self::F4_LANDSCAPE, 'landscape')->stream($this->namaFile('KIR', (string) $ruang->nama_ruang));
     }
 
     /**
@@ -82,7 +82,7 @@ class DokumenInventarisService
      */
     public function bukuInventaris(Sekolah $sekolah, Collection $units, int $tahun, ?string $tanggal = null): Response
     {
-        return $this->pdf('pencatatan-bm.buku-inventaris', [
+        $pdf = $this->pdf('pencatatan-bm.buku-inventaris', [
             'judul' => 'Buku Inventaris',
             'tahun' => $tahun,
             'units' => $units,
@@ -90,8 +90,29 @@ class DokumenInventarisService
             'pejabat' => $this->pejabat($sekolah->id, $tanggal),
             'labelJabatan' => $this->penugasan->labelPenandatangan((string) $sekolah->id),
             'tanggal' => Carbon::parse($tanggal ?? now()->toDateString()),
-        ], self::F4_LANDSCAPE, 'landscape')
-            ->download($this->namaFile('Buku-Inventaris', $tahun > 0 ? (string) $tahun : 'Semua'));
+        ], self::F4_LANDSCAPE, 'landscape');
+
+        // Footer `Halaman n/N` dicetak setelah render: counter `pages` DomPDF
+        // tidak pernah terisi, dan `page_text()` sebelum render hanya mengenai
+        // halaman pertama karena `get_page_count()` masih 1 saat itu.
+        $pdf->render();
+
+        $canvas = $pdf->getDomPDF()->getCanvas();
+        $teks = 'Halaman {PAGE_NUM}/{PAGE_COUNT}';
+        $lebar = $canvas->get_text_width($teks, 'Helvetica', 8);
+
+        $canvas->page_text(
+            ($canvas->get_width() - $lebar) / 2,
+            // Margin bawah blade 14mm; baseline 28pt (≈9.9mm) menaruh teks di
+            // dalam band margin itu sehingga tidak menimpa baris terakhir.
+            $canvas->get_height() - 28,
+            $teks,
+            'Helvetica',
+            8,
+            [0, 0, 0],
+        );
+
+        return $pdf->stream($this->namaFile('buku_inventaris'));
     }
 
     /**
@@ -105,7 +126,7 @@ class DokumenInventarisService
             'sekolah' => $sekolah,
             'search' => $search,
         ], self::F4_LANDSCAPE, 'landscape')
-            ->download($this->namaFile('Sensus-Aset', $search !== '' ? $search : 'Semua'));
+            ->stream($this->namaFile('Sensus_Barang_Milik_Daerah', now()->format('Ymd')));
     }
 
     /**
@@ -155,7 +176,7 @@ class DokumenInventarisService
                 ?? $this->penugasan->labelPenandatangan((string) $dokumen->sekolah_id),
         ], self::F4);
 
-        return $pdf->download($this->namaFile($this->judul($dokumen->jenis), $dokumen->nomor ?? $dokumen->id));
+        return $pdf->download($this->namaFileDokumen($dokumen));
     }
 
     /**
@@ -163,7 +184,7 @@ class DokumenInventarisService
      *
      * @param  Collection<int, InventarisUnit>  $units
      */
-    public function labelMassal(Sekolah $sekolah, Collection $units): Response
+    public function labelMassal(Sekolah $sekolah, Collection $units, ?string $namaBerkas = null): Response
     {
         // Uraian diambil dari katalog kode barang (sumber nama resmi aset);
         // fallback ke nama barang yang tersimpan di unit.
@@ -182,12 +203,16 @@ class DokumenInventarisService
             'sekolah' => $sekolah,
             'units' => $units,
             'label' => $label,
-        ])->download($this->namaFile('Label', $sekolah->nama_sekolah));
+        ])->download($namaBerkas ?? $this->namaFile('Label_Aset', (string) $sekolah->nama_sekolah));
     }
 
     public function labelUnit(InventarisUnit $unit): Response
     {
-        return $this->labelMassal($unit->sekolah()->firstOrFail(), collect([$unit]));
+        return $this->labelMassal(
+            $unit->sekolah()->firstOrFail(),
+            collect([$unit]),
+            $this->namaFile('Label_Aset', (string) $unit->nomor_register),
+        );
     }
 
     /**
@@ -427,9 +452,38 @@ class DokumenInventarisService
         return Pdf::loadView($view, $data)->setPaper($paper, $orientation);
     }
 
-    private function namaFile(string $jenis, string $identitas): string
+    /**
+     * Nama berkas dokumen tersimpan mengikuti acuan: `BAST_{barang}_{reg}.pdf`,
+     * `FAKTA_PDF_...`, `BAST_Pengembalian_...`, `Surat_Permohonan_Kembali_{nama}`.
+     */
+    private function namaFileDokumen(Dokumen $dokumen): string
     {
-        return trim(str_replace(['/', '\\'], '-', "{$jenis}-{$identitas}")).'.pdf';
+        $prefiks = match ($dokumen->jenis) {
+            'bast' => 'BAST',
+            'fakta_integritas' => 'FAKTA_PDF',
+            'pengembalian' => 'BAST_Pengembalian',
+            'surat_pengembalian' => 'Surat_Permohonan_Kembali',
+            default => $this->judul($dokumen->jenis),
+        };
+
+        $unit = $dokumen->payload['unit'] ?? null;
+
+        if (is_array($unit) && isset($unit['nama_barang'], $unit['nomor_register'])) {
+            return $this->namaFile($prefiks, trim((string) $unit['nama_barang']).'_'.(string) $unit['nomor_register']);
+        }
+
+        return $this->namaFile($prefiks, (string) ($dokumen->nomor ?? $dokumen->id));
+    }
+
+    /**
+     * Nama berkas mengikuti acuan (`KIR_{ruang}.pdf`, `buku_inventaris.pdf`,
+     * `BAST_{barang}_{reg}.pdf`): spasi jadi `_`, karakter path dinetralkan.
+     */
+    private function namaFile(string $jenis, string $identitas = ''): string
+    {
+        $nama = str_replace(['/', '\\', ' '], ['-', '-', '_'], "{$jenis}_{$identitas}");
+
+        return trim($nama, '_').'.pdf';
     }
 
     private function view(string $jenis): string

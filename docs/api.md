@@ -357,9 +357,10 @@ bukan 403, agar UUID sekolah lain tidak membocorkan keberadaan data.
 | POST | `/pencatatan-bm/inventaris` | `PendaftaranInventarisController::store` | `kelola-inventaris-bm` |
 | PUT | `/pencatatan-bm/inventaris/{unit}` | `InventarisController::update` | `kelola-inventaris-bm` |
 | DELETE | `/pencatatan-bm/inventaris/{unit}` | `InventarisController::destroy` | `kelola-inventaris-bm` |
-| POST | `/pencatatan-bm/inventaris-import` | `PendaftaranInventarisController::import` | `kelola-inventaris-bm` |
+| POST | `/pencatatan-bm/inventaris-import` | `PendaftaranInventarisController::import` | `kelola-inventaris-bm` (parse 9 kolom, simpan ke session, arahkan ke verifikasi) |
+| GET | `/pencatatan-bm/inventaris-import/verifikasi` | `PendaftaranInventarisController::halamanVerifikasi` | `kelola-inventaris-bm` |
+| POST | `/pencatatan-bm/inventaris-import/simpan` | `PendaftaranInventarisController::simpanVerifikasi` | `kelola-inventaris-bm` |
 | GET | `/pencatatan-bm/inventaris-template` | `PendaftaranInventarisController::template` | `kelola-inventaris-bm` |
-| GET | `/pencatatan-bm/inventaris-export` | `InventarisController::export` | `cetak-inventaris-bm` |
 | GET | `/pencatatan-bm/inventaris/{unit}` | `InventarisController::show` | `lihat-pencatatan-bm` |
 | GET | `/pencatatan-bm/inventaris/{unit}/kartu` | `InventarisController::kartu` | `lihat-pencatatan-bm` |
 | GET | `/kartu-barang/{unit}` | `InventarisController::kartuPublik` | Publik (`throttle:60,1`, tanpa login — tujuan scan QR label) |
@@ -368,8 +369,9 @@ bukan 403, agar UUID sekolah lain tidak membocorkan keberadaan data.
 | GET | `/pencatatan-bm/foto/{foto}` | `UnitInventarisController::foto` | `lihat-pencatatan-bm` |
 | GET | `/pencatatan-bm/penyaluran` | `PenyaluranController::index` | `lihat-pencatatan-bm` |
 | POST | `/pencatatan-bm/penyaluran` | `PenyaluranController::storeMassal` | `mutasi-inventaris-bm` |
-| POST | `/pencatatan-bm/penyaluran/{unit}/reset` | `PenyaluranController::reset` | `mutasi-inventaris-bm` |
-| POST | `/pencatatan-bm/penyaluran/{unit}/penerima` | `PenyaluranController::ubahPenerima` | `mutasi-inventaris-bm` |
+| POST | `/pencatatan-bm/penyaluran/reset-massal` | `PenyaluranController::resetMassal` | `mutasi-inventaris-bm` |
+| POST | `/pencatatan-bm/penyaluran/penerima-massal` | `PenyaluranController::ubahPenerimaMassal` | `mutasi-inventaris-bm` |
+| GET | `/pencatatan-bm/penyaluran/riwayat` | `PenyaluranController::riwayat` | `cetak-inventaris-bm` |
 | GET | `/pencatatan-bm/rekap-penyaluran` | `RekapPenyaluranController::unduh` | `cetak-inventaris-bm` |
 | GET | `/pencatatan-bm/mutasi` | `MutasiController::index` | `lihat-pencatatan-bm` |
 | POST | `/pencatatan-bm/mutasi/{unit}` | `MutasiController::store` | `mutasi-inventaris-bm` |
@@ -414,8 +416,14 @@ Master ruang & pegawai sekolah berada di grup `/master-data` (bukan
 Payload penting:
 
 - `POST penyaluran` (massal): `baris[]` — tiap baris berisi `unit_ids[]`,
-  `ruang_id` (wajib), `pegawai_id`, `keterangan`, dan `tanggal`. Satu baris =
-  satu rentang register. Satu unit ditolak → seluruh request rollback.
+  `ruang_id` (wajib), `pegawai_id` (wajib), `keterangan`, dan `tanggal`. Satu
+  baris = satu unit. Satu unit ditolak → seluruh request rollback.
+- `GET penyaluran/riwayat?unit_ids[]=&jenis=bast|fakta_integritas`: daftar
+  dokumen (`id`, `nomor`, `tanggal`, `dibuat`, `nama_penerima`) untuk panel
+  `History` modal baris. `nama_penerima` berasal dari snapshot dokumen, jadi
+  tetap benar walau penerima unit sudah berubah.
+- `POST penyaluran/penerima-massal`: `unit_ids[]` + `pegawai_id` (wajib) +
+  `ruang_id` opsional; `POST penyaluran/reset-massal`: `unit_ids[]`.
 - `POST dokumen/bast-baris`: `unit_ids[]` + `nomor`/`tanggal` opsional; semua
   unit wajib satu sekolah dan sudah disalurkan.
 - `POST dokumen/surat-pengembalian-pegawai/{pegawai}`: `nomor` (wajib) dan

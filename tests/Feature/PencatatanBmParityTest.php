@@ -2,6 +2,9 @@
 
 namespace Tests\Feature;
 
+use App\Exports\InventarisTemplateExport;
+use App\Exports\RekapanBastExport;
+use App\Models\PencatatanBm\InventarisUnit;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
@@ -11,10 +14,12 @@ use Tests\TestCase;
  * dari source acuan, sehingga kolom/label/aksi yang hilang, berlebih, atau
  * berpindah urutan langsung gagal di sini.
  *
- * Selisih yang disengaja hanya dua, keduanya tercatat di
- * `docs/parity-pencatatan-bm.md`: pemilih sekolah (`isAdminPicker`, wajib agar
- * scope `sekolah_id` tetap terjaga) dan grup sidebar "Operasional"
- * (Mutasi/Sinkronisasi, fitur yang tidak ada di acuan).
+ * Selisih yang disengaja (semua tercatat di `docs/parity-pencatatan-bm.md` §2)
+ * hanya yang wajib untuk keamanan/teknis: scope `sekolah_id` + RBAC, pemilih
+ * sekolah (`isAdminPicker`), grup sidebar "Operasional" (Mutasi/Sinkronisasi),
+ * hapus unit sebagai penanda `dihapus_manual` + nomor disusun ulang, PDF
+ * dokumen tersimpan tetap attachment karena dipicu POST Inertia, label aset
+ * berupa PDF, dan tombol `Ekspor Excel` inventaris yang dihapus.
  */
 class PencatatanBmParityTest extends TestCase
 {
@@ -95,6 +100,11 @@ class PencatatanBmParityTest extends TestCase
                 'Harga Satuan (Rp)', 'Keterangan', 'Asal Usul Perolehan', 'Tanggal Perolehan',
                 'No. Register Saat Ini', 'Nama Jenis Barang (otomatis dari kode barang)',
             ]],
+            // buku_salur.php:2199-2284, :2327-2342 — label modal dan kolom isian.
+            'buku penyaluran' => ['Penyaluran/Index.tsx', [
+                'History BAST', 'History FAKTA', 'Nomor Surat', 'Tanggal',
+                'Nama Penerima', 'Ruangan', 'Lokasi', 'Dibuat:',
+            ]],
             // pengembalian.php:238-262 — label modal generate BA.
             'pengembalian' => ['Pengembalian/Index.tsx', [
                 'Metode Pengembalian:', 'Ketik No. Unit Yang Rusak/Kembali:',
@@ -106,6 +116,13 @@ class PencatatanBmParityTest extends TestCase
             'data pengguna' => ['Pengguna/Index.tsx', ['Nomor Surat', 'Tanggal Surat']],
             // cetak_label.php:383-401 — filter dan sakel "pilih semua".
             'label' => ['Label/Index.tsx', ['Cari Nama Barang / Merk', 'Filter Tahun', 'Pilih Semua yang Tampil']],
+            // preview_import.php:150-308 — halaman verifikasi impor per item.
+            'verifikasi impor' => ['Inventaris/Verifikasi.tsx', [
+                'No. Register (Otomatis)', 'Nama / Jenis Barang', 'Tahun Perolehan', 'Merek / Type',
+                'Harga Satuan', 'Volume', 'Bahan / Material (WAJIB ISI)', 'Asal Perolehan (WAJIB ISI)',
+                'Kondisi Barang (WAJIB ISI)', 'No Identitas (Mesin/Sertifikat/Chasis)',
+                'Keterangan Tambahan',
+            ]],
             // cetak_buku_inventaris.php:214-251 — form cetak laporan.
             'buku inventaris' => ['BukuInventaris/Index.tsx', ['Tanggal Laporan', 'Tahun Perolehan', 'Penanda Tangan']],
             // kartu_inventaris_ruangan.php:258-300 — form dan penanda tangan KIR.
@@ -139,10 +156,12 @@ class PencatatanBmParityTest extends TestCase
             // index.php:465 — tombol tutup modal rincian.
             'dashboard' => ['Dashboard.tsx', ['Tutup']],
             // import_barang.php:715, :777 — footer kedua modal.
-            'inventaris' => ['Inventaris/Index.tsx', ['Tutup', 'Simpan Barang', 'Simpan Perubahan', 'Simpan Kondisi']],
+            'inventaris' => ['Inventaris/Index.tsx', ['Tutup', 'Simpan Barang', 'Simpan Perubahan', 'Simpan Kondisi', 'Preview & Import']],
             // buku_salur.php:1088-1112 — menu aksi per baris dan tombol bawah.
             'buku penyaluran' => ['Penyaluran/Index.tsx', [
                 'AKSI', 'BAST', 'FAKTA', 'Edit', 'Restart', 'SIMPAN DATA', 'REKAP PENYALURAN PDF',
+                // Tombol `Dashboard` di kop halaman (`buku_salur.php:790-793`).
+                'Dashboard',
             ]],
             // pengembalian.php:225-270 — footer modal generate BA.
             'pengembalian' => ['Pengembalian/Index.tsx', ['Batal', 'Cetak & Proses', 'Kembalikan']],
@@ -152,6 +171,10 @@ class PencatatanBmParityTest extends TestCase
             ]],
             // data_pengguna.php:74,146.
             'data pengguna' => ['Pengguna/Index.tsx', ['Cetak PDF Sensus', 'Cetak Dokumen', 'Batal']],
+            // preview_import.php:153, :282, :308, :286.
+            'verifikasi impor' => ['Inventaris/Verifikasi.tsx', [
+                'Batalkan', 'Item Berikutnya', 'Simpan Ke Inventaris', 'Item Terakhir Telah Dicapai',
+            ]],
             // cetak_label.php:421.
             'label' => ['Label/Index.tsx', ['Cetak Label Terpilih']],
             // cetak_buku_inventaris.php:249 dan kartu_inventaris_ruangan.php:342.
@@ -282,6 +305,140 @@ class PencatatanBmParityTest extends TestCase
         // Grup tambahan dipisah supaya jelas bukan bagian paritas acuan.
         $this->assertStringContainsString('Operasional', $blok);
         $this->assertStringContainsString('Reports &amp; Tools', $blok);
+    }
+
+    /**
+     * Template impor harus 9 kolom dengan urutan header `template_import_inventaris.xlsx`
+     * acuan. Dibaca langsung dari arsip (row 1 -> sharedStrings) supaya urutan
+     * kolom tidak bisa bergeser tanpa gagal.
+     */
+    public function test_template_impor_sama_dengan_xlsx_acuan(): void
+    {
+        $path = base_path('../pencatatan-bm-kcd-x/template_import_inventaris.xlsx');
+
+        if (! is_file($path)) {
+            $this->markTestSkipped('Acuan tidak tersedia di mesin ini.');
+        }
+
+        $zip = new \ZipArchive;
+        $this->assertTrue($zip->open($path) === true, 'Template acuan tidak bisa dibuka.');
+
+        $sheet = (string) $zip->getFromName('xl/worksheets/sheet1.xml');
+        $shared = (string) $zip->getFromName('xl/sharedStrings.xml');
+        $zip->close();
+
+        preg_match_all('/<si>.*?<t[^>]*>(.*?)<\/t>.*?<\/si>/s', $shared, $teks);
+        preg_match('/<row r="1".*?<\/row>/s', $sheet, $baris);
+        preg_match_all('/<c r="[A-Z]+1"[^>]*>.*?<v>(\d+)<\/v>.*?<\/c>/s', $baris[0] ?? '', $sel);
+
+        $this->assertNotEmpty($sel[1], 'Baris header acuan tidak terbaca.');
+
+        $acuan = array_map(static fn (string $i): string => trim($teks[1][(int) $i] ?? ''), $sel[1]);
+
+        $this->assertSame(
+            ['Kode Barang', 'Nama Barang', 'Merek / Type', 'Tanggal', 'Bulan Perolehan', 'Tahun Perolehan', 'Satuan', 'Volume', 'Harga Satuan'],
+            $acuan,
+            'Header template acuan berubah; samakan InventarisTemplateExport.',
+        );
+
+        $this->assertSame($acuan, (new InventarisTemplateExport(collect()))->headings());
+    }
+
+    /**
+     * Acuan `rekapan_ba.php:418` — delapan kolom ekspor, urutan sama.
+     */
+    public function test_export_rekapan_ba_memakai_delapan_kolom_acuan(): void
+    {
+        $this->assertSame([
+            'No', 'Nomor Urut', 'Nomor Surat Lengkap', 'Nama Barang', 'No. Reg',
+            'Kondisi Barang', 'Nama Penerima', 'Tanggal BA',
+        ], (new RekapanBastExport([]))->headings());
+
+        $acuan = $this->bacaAcuan('rekapan_ba.php');
+        $this->assertStringContainsString(
+            '["No", "Nomor Urut", "Nomor Surat Lengkap", "Nama Barang", "No. Reg", "Kondisi Barang", "Nama Penerima", "Tanggal BA"]',
+            $acuan,
+            'Literal header acuan berubah; samakan ekspor aplikasi.',
+        );
+    }
+
+    /**
+     * Header tabel Buku Inventaris dibandingkan langsung ke literal acuan
+     * `buku_inventaris_pdf.php:86-124`.
+     */
+    public function test_header_buku_inventaris_sama_dengan_acuan(): void
+    {
+        $acuan = $this->bacaAcuan('buku_inventaris_pdf.php');
+
+        $this->assertNotSame('', $acuan, 'Source acuan buku inventaris tidak terbaca.');
+
+        $blade = (string) file_get_contents(base_path('resources/views/pencatatan-bm/buku-inventaris.blade.php'));
+
+        $kolom = [
+            'NO', 'KODE BARANG', 'REG', 'SPESIFIKASI', 'BAHAN', 'ASAL PEROLEHAN',
+            'BLN', 'THN', 'UKURAN', 'SATUAN', 'KEADAAN', 'JUMLAH', 'KETERANGAN',
+            'NAMA BARANG', 'MERK/TYPE', 'NO SERI', 'B', 'RR', 'RB', 'Vol', 'HARGA (Rp)',
+        ];
+
+        foreach ($kolom as $teks) {
+            $this->assertStringContainsString($teks, $acuan, "Acuan tidak memuat header `{$teks}`.");
+            $this->assertStringContainsString($teks, $blade, "Blade tidak memuat header `{$teks}`.");
+        }
+    }
+
+    /**
+     * Acuan `import_barang.php:522-538` merender Tahun, lalu Asal, lalu pencarian.
+     */
+    public function test_urutan_filter_inventaris_mengikuti_acuan(): void
+    {
+        $isi = $this->baca('Inventaris/Index.tsx');
+
+        $tahun = strpos($isi, 'aria-label="Filter tahun"');
+        $asal = strpos($isi, 'aria-label="Filter sumber perolehan"');
+        $cari = strpos($isi, 'ariaLabel="Cari barang inventaris"');
+
+        $this->assertNotFalse($tahun, 'Filter tahun tidak ditemukan.');
+        $this->assertNotFalse($asal, 'Filter asal tidak ditemukan.');
+        $this->assertNotFalse($cari, 'Pencarian tidak ditemukan.');
+
+        $this->assertTrue($tahun < $asal && $asal < $cari, 'Urutan filter harus Tahun -> Asal -> Pencarian.');
+    }
+
+    /**
+     * Acuan `edit_kondisi_unit.php:195` memaginasi 10 unit per halaman.
+     */
+    public function test_modal_kondisi_memakai_paginasi_sepuluh(): void
+    {
+        $isi = $this->baca('Inventaris/Index.tsx');
+
+        $this->assertStringContainsString('KONDISI_PER_HALAMAN = 10', $isi);
+        $this->assertStringContainsString('.slice((halamanKondisi - 1) * KONDISI_PER_HALAMAN', $isi);
+    }
+
+    /**
+     * Acuan `edit_kondisi_unit.php:217-219` hanya menawarkan B/RR/RB.
+     */
+    public function test_opsi_kondisi_form_hanya_tiga(): void
+    {
+        $this->assertSame(
+            ['B', 'RR', 'RB'],
+            array_keys(InventarisUnit::KONDISI_FORM),
+            'Form kondisi harus hanya menawarkan Baik/Rusak Ringan/Rusak Berat.',
+        );
+
+        // Kondisi `H` tetap ada untuk data lama dan tampilan baca-saja.
+        $this->assertArrayHasKey('H', InventarisUnit::KONDISI);
+    }
+
+    /**
+     * Acuan `import_barang.php:942-951`: kode persis langsung mengisi nama barang.
+     */
+    public function test_ketik_kode_persis_memicu_on_select(): void
+    {
+        $isi = $this->baca('Inventaris/Index.tsx');
+
+        $this->assertStringContainsString('onBlur={terapkanKodePersis}', $isi);
+        $this->assertStringContainsString('item.kode_barang === bersih', $isi);
     }
 
     private function blokThead(string $tsx): string
@@ -425,6 +582,18 @@ class PencatatanBmParityTest extends TestCase
         $isi = $this->rapikan($teks);
 
         return trim((string) preg_replace(['/>\s+/', '/\s+</'], ['>', '<'], $isi));
+    }
+
+    /** Baca berkas acuan; lewati test bila folder acuan tidak tersedia. */
+    private function bacaAcuan(string $berkas): string
+    {
+        $path = base_path('../pencatatan-bm-kcd-x/'.$berkas);
+
+        if (! is_file($path)) {
+            $this->markTestSkipped('Acuan tidak tersedia di mesin ini.');
+        }
+
+        return (string) file_get_contents($path);
     }
 
     private function baca(string $berkas): string

@@ -55,20 +55,6 @@ class InventarisCorrectionTest extends TestCase
         app(SinkronisasiInventarisService::class)->syncRealisasi($this->realisasi);
     }
 
-    private function operator(): User
-    {
-        $user = activity()->withoutLogging(fn () => User::create([
-            'name' => 'Operator Koreksi',
-            'username' => 'op_koreksi',
-            'password' => bcrypt('Password123!'),
-            'sekolah_id' => $this->sekolah->id,
-            'password_changed_at' => now(),
-        ]));
-        $user->assignRole('operator_sekolah');
-
-        return $user;
-    }
-
     public function test_koreksi_harga_dan_nama_menyegarkan_unit_belum_dimutasi(): void
     {
         $this->realisasi->update(['nama_barang' => 'Laptop Pro', 'harga_satuan' => 10000000]);
@@ -189,17 +175,5 @@ class InventarisCorrectionTest extends TestCase
         $this->assertSame('sukses', $log->status);
         $this->assertSame(3, $log->dibuat);
         $this->assertSame(0, $log->perlu_review);
-    }
-
-    public function test_export_excel_inventaris(): void
-    {
-        $response = $this->actingAs($this->operator())
-            ->get(route('pencatatan-bm.inventaris.export'));
-
-        $response->assertOk();
-        $this->assertStringContainsString(
-            'spreadsheetml',
-            (string) $response->headers->get('content-type'),
-        );
     }
 }

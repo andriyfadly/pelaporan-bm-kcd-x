@@ -16,6 +16,8 @@
         table.ttd { width: 100%; text-align: center; font-size: 10px; margin-top: 6px; }
         table.ttd td { border: 0; vertical-align: top; }
         .ttd-ruang { height: 50px; }
+        .judul-dokumen { text-align: center; margin: 0 0 6px; }
+        .judul-baris { font-weight: bold; }
     </style>
 </head>
 <body>
@@ -79,6 +81,12 @@
         })
         ->values();
 @endphp
+
+@include('pencatatan-bm.partials.kop', ['sekolah' => $sekolah])
+
+<div class="judul-dokumen">
+    <div class="judul-baris" style="font-size: 13pt;">KARTU INVENTARIS RUANGAN (KIR)</div>
+</div>
 
 <table class="info" style="width: 100%; margin-bottom: 4px;">
     <tr>

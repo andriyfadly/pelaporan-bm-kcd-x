@@ -59,7 +59,7 @@ class MutasiController extends Controller
                 ->when($sekolahId, fn (Builder $q) => $q->where('sekolah_id', $sekolahId))
                 ->orderBy('nama_lengkap')
                 ->get(['id', 'nama_lengkap']),
-            'kondisiList' => InventarisUnit::KONDISI,
+            'kondisiList' => InventarisUnit::KONDISI_FORM,
             'canMutasi' => $request->user()->can('mutasi-inventaris-bm'),
         ]);
     }

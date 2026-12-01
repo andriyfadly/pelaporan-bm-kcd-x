@@ -340,14 +340,15 @@ Route::middleware(['auth'])->group(function () {
                 ->middleware('permission:kelola-inventaris-bm')->name('inventaris.update');
             Route::delete('/inventaris/{unit}', [PencatatanInventarisController::class, 'destroy'])
                 ->middleware('permission:kelola-inventaris-bm')->name('inventaris.destroy');
-            Route::get('/inventaris-export', [PencatatanInventarisController::class, 'export'])
-                ->middleware(['permission:cetak-inventaris-bm', 'throttle:30,1'])->name('inventaris.export');
-
             // Daftar barang manual/impor: paralel dengan sinkronisasi realisasi.
             Route::middleware('permission:kelola-inventaris-bm')->group(function () {
                 Route::post('/inventaris', [PencatatanPendaftaranController::class, 'store'])->name('inventaris.store');
                 Route::post('/inventaris-import', [PencatatanPendaftaranController::class, 'import'])
                     ->middleware('throttle:10,1')->name('inventaris.import');
+                Route::get('/inventaris-import/verifikasi', [PencatatanPendaftaranController::class, 'halamanVerifikasi'])
+                    ->name('inventaris.verifikasi');
+                Route::post('/inventaris-import/simpan', [PencatatanPendaftaranController::class, 'simpanVerifikasi'])
+                    ->middleware('throttle:10,1')->name('inventaris.import.simpan');
                 Route::get('/inventaris-template', [PencatatanPendaftaranController::class, 'template'])
                     ->middleware('throttle:30,1')->name('inventaris.template');
             });
@@ -359,6 +360,9 @@ Route::middleware(['auth'])->group(function () {
                 ->middleware('permission:mutasi-inventaris-bm')->name('penyaluran.reset-massal');
             Route::post('/penyaluran/penerima-massal', [PencatatanPenyaluranController::class, 'ubahPenerimaMassal'])
                 ->middleware('permission:mutasi-inventaris-bm')->name('penyaluran.penerima-massal');
+
+            Route::get('/penyaluran/riwayat', [PencatatanPenyaluranController::class, 'riwayat'])
+                ->middleware('permission:cetak-inventaris-bm')->name('penyaluran.riwayat');
 
             Route::get('/mutasi', [PencatatanMutasiController::class, 'index'])->name('mutasi.index');
             Route::get('/pengembalian', [PencatatanPengembalianController::class, 'index'])->name('pengembalian.index');

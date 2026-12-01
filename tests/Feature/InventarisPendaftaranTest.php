@@ -7,6 +7,7 @@ use App\Models\Master\Sekolah;
 use App\Models\PencatatanBm\InventarisRegisterSequence;
 use App\Models\PencatatanBm\InventarisUnit;
 use App\Models\User;
+use App\Services\PencatatanBm\PendaftaranInventarisService;
 use Database\Seeders\PeranDanHakAksesSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
@@ -217,44 +218,49 @@ class InventarisPendaftaranTest extends TestCase
 
     public function test_impor_memakai_urutan_kolom_acuan(): void
     {
-        $csv = "Kode Barang,Sumber Perolehan,Nama Barang,Merek / Type,Bahan,Tanggal,Bulan Perolehan,Tahun Perolehan,Satuan,Volume,Harga Satuan\n"
-            ."1.3.2.10.01.02.002,BOSP,Laptop,Lenovo,Logam,10,2,2026,Unit,2,9000000\n"
-            ."1.3.2.10.01.02.002,APBN,Laptop,HP,Plastik,15,3,2026,Unit,1,8000000\n";
+        $csv = "Kode Barang,Nama Barang,Merek / Type,Tanggal,Bulan Perolehan,Tahun Perolehan,Satuan,Volume,Harga Satuan\n"
+            ."1.3.2.10.01.02.002,Laptop,Lenovo,10,2,2026,Unit,2,9000000\n"
+            ."1.3.2.10.01.02.002,Laptop,HP,15,3,2026,Unit,1,8000000\n";
 
         $file = UploadedFile::fake()->createWithContent('inventaris.csv', $csv);
 
         $this->actingAs($this->operator)
             ->post(route('pencatatan-bm.inventaris.import'), ['file' => $file])
-            ->assertRedirect()
-            ->assertSessionHas('success');
+            ->assertRedirect(route('pencatatan-bm.inventaris.verifikasi'));
 
-        $this->assertSame(3, InventarisUnit::count());
-        $this->assertSame(
-            ['001', '002', '003'],
-            InventarisUnit::orderBy('nomor_register')->pluck('nomor_register')->all(),
-        );
-        $unit = InventarisUnit::orderBy('nomor_register')->firstOrFail();
-        $this->assertSame('1.3.2.10.01.02.002', $unit->kode_barang);
-        $this->assertSame(2, $unit->bulan_perolehan);
-        $this->assertSame('BOSP', $unit->asal_perolehan);
-        $this->assertSame('Logam', $unit->bahan);
+        // Tahap unggah tidak menulis apa pun; baris menunggu verifikasi di session.
+        $this->assertSame(0, InventarisUnit::count());
+        $this->assertCount(2, session('inventaris_import_baris'));
     }
 
-    public function test_impor_tanpa_kondisi_menyimpan_strip_dan_masuk_agregat_baik(): void
+    public function test_header_sebelas_kolom_ditolak(): void
     {
-        // Acuan menyimpan keadaan_barang '-' untuk hasil impor, tetapi
-        // dashboard menghitungnya sebagai sisa volume "Baik".
         $csv = "Kode Barang,Sumber Perolehan,Nama Barang,Merek / Type,Bahan,Tanggal,Bulan Perolehan,Tahun Perolehan,Satuan,Volume,Harga Satuan\n"
             ."1.3.2.10.01.02.002,BOSP,Laptop,Lenovo,Logam,10,2,2026,Unit,1,9000000\n";
 
         $this->actingAs($this->operator)
             ->post(route('pencatatan-bm.inventaris.import'), [
-                'file' => UploadedFile::fake()->createWithContent('inventaris.csv', $csv),
+                'file' => UploadedFile::fake()->createWithContent('lama.csv', $csv),
             ])
-            ->assertRedirect();
+            ->assertSessionHas('error', 'Header template tidak sesuai. Unduh template terbaru.');
 
-        $unit = InventarisUnit::firstOrFail();
-        $this->assertSame(InventarisUnit::KONDISI_BELUM_DISET, $unit->kondisi);
+        $this->assertSame(0, InventarisUnit::count());
+        $this->assertNull(session('inventaris_import_baris'));
+    }
+
+    public function test_impor_tanpa_kondisi_menyimpan_strip_dan_masuk_agregat_baik(): void
+    {
+        // Jalur impor mewajibkan kondisi di halaman verifikasi; layanan tetap
+        // menyimpan strip bila dipanggil tanpa kondisi (perilaku acuan).
+        $unit = (new PendaftaranInventarisService)->daftarkan($this->sekolah->id, [
+            'kode_barang' => '1.3.2.10.01.02.002',
+            'nama_barang' => 'Laptop',
+            'tanggal_perolehan' => '2026-02-10',
+            'volume' => 1,
+            'harga_satuan' => 9000000,
+        ]);
+
+        $this->assertSame(InventarisUnit::KONDISI_BELUM_DISET, $unit[0]->kondisi);
 
         $this->actingAs($this->operator)
             ->getJson(route('pencatatan-bm.statistik'))
@@ -263,41 +269,106 @@ class InventarisPendaftaranTest extends TestCase
             ->assertJsonPath('ringkasan.totalUnit', 1);
     }
 
-    public function test_input_manual_tetap_memilih_kondisi_baik(): void
+    public function test_simpan_verifikasi_menulis_kondisi_dan_isian_wajib(): void
     {
-        $this->actingAs($this->operator)
-            ->post(route('pencatatan-bm.inventaris.store'), [
-                'kode_barang' => '1.3.2.10.01.02.002',
-                'volume' => 1,
-                'tanggal_perolehan' => '2026-02-10',
-            ])
-            ->assertRedirect();
-
-        $this->assertSame('B', InventarisUnit::firstOrFail()->kondisi);
-    }
-
-    public function test_impor_melewati_baris_tanpa_kode(): void
-    {
-        $csv = "Kode Barang,Sumber Perolehan,Nama Barang,Merek / Type,Bahan,Tanggal,Bulan Perolehan,Tahun Perolehan,Satuan,Volume,Harga Satuan\n"
-            .",BOSP,Tanpa Kode,,,10,2,2026,Unit,1,0\n"
-            ."1.3.2.10.01.02.002,BOSP,Laptop,,,10,2,2026,Unit,1,0\n";
+        $csv = "Kode Barang,Nama Barang,Merek / Type,Tanggal,Bulan Perolehan,Tahun Perolehan,Satuan,Volume,Harga Satuan\n"
+            ."1.3.2.10.01.02.002,Laptop,Lenovo,10,2,2026,Unit,1,9000000\n";
 
         $this->actingAs($this->operator)
             ->post(route('pencatatan-bm.inventaris.import'), [
                 'file' => UploadedFile::fake()->createWithContent('inventaris.csv', $csv),
-            ])
-            ->assertRedirect();
+            ]);
 
-        $this->assertSame(1, InventarisUnit::count());
+        $this->actingAs($this->operator)
+            ->post(route('pencatatan-bm.inventaris.import.simpan'), [
+                'items' => [[
+                    'nomor' => 1,
+                    'bahan' => 'Logam',
+                    'asal_perolehan' => 'BOSP',
+                    'kondisi' => 'B',
+                ]],
+            ])
+            ->assertRedirect(route('pencatatan-bm.inventaris.index'))
+            ->assertSessionHas('success', 'Berhasil mengimpor 1 unit inventaris.');
+
+        $unit = InventarisUnit::firstOrFail();
+        $this->assertSame('Logam', $unit->bahan);
+        $this->assertSame('BOSP', $unit->asal_perolehan);
+        $this->assertSame('B', $unit->kondisi);
+        $this->assertSame('2026-02-10', $unit->tanggal_perolehan->toDateString());
+        $this->assertNull(session('inventaris_import_baris'));
+    }
+
+    public function test_simpan_verifikasi_menolak_isian_wajib_kosong(): void
+    {
+        $csv = "Kode Barang,Nama Barang,Merek / Type,Tanggal,Bulan Perolehan,Tahun Perolehan,Satuan,Volume,Harga Satuan\n"
+            ."1.3.2.10.01.02.002,Laptop,Lenovo,10,2,2026,Unit,1,9000000\n";
+
+        $this->actingAs($this->operator)
+            ->post(route('pencatatan-bm.inventaris.import'), [
+                'file' => UploadedFile::fake()->createWithContent('inventaris.csv', $csv),
+            ]);
+
+        $this->actingAs($this->operator)
+            ->post(route('pencatatan-bm.inventaris.import.simpan'), [
+                'items' => [['nomor' => 1, 'asal_perolehan' => 'BOSP', 'kondisi' => 'B']],
+            ])
+            ->assertSessionHasErrors('items.0.bahan');
+
+        $this->assertSame(0, InventarisUnit::count());
+    }
+
+    public function test_halaman_verifikasi_menampilkan_pratinjau_register(): void
+    {
+        $csv = "Kode Barang,Nama Barang,Merek / Type,Tanggal,Bulan Perolehan,Tahun Perolehan,Satuan,Volume,Harga Satuan\n"
+            ."1.3.2.10.01.02.002,Laptop,Lenovo,10,2,2026,Unit,3,9000000\n";
+
+        $this->actingAs($this->operator)
+            ->post(route('pencatatan-bm.inventaris.import'), [
+                'file' => UploadedFile::fake()->createWithContent('inventaris.csv', $csv),
+            ]);
+
+        $this->actingAs($this->operator)
+            ->get(route('pencatatan-bm.inventaris.verifikasi'))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->component('PencatatanBm/Inventaris/Verifikasi')
+                ->where('items.0.register', '001-003')
+                ->where('items.0.tahun_perolehan', 2026)
+                ->where('items.0.nama_barang', 'Laptop')
+            );
+    }
+
+    public function test_halaman_verifikasi_tanpa_session_dialihkan(): void
+    {
+        $this->actingAs($this->operator)
+            ->get(route('pencatatan-bm.inventaris.verifikasi'))
+            ->assertRedirect(route('pencatatan-bm.inventaris.index'))
+            ->assertSessionHas('error', 'Tidak ada berkas impor untuk diverifikasi.');
+    }
+
+    public function test_impor_melewati_baris_tanpa_nama_seperti_acuan(): void
+    {
+        $csv = "Kode Barang,Nama Barang,Merek / Type,Tanggal,Bulan Perolehan,Tahun Perolehan,Satuan,Volume,Harga Satuan\n"
+            ."1.3.2.10.01.02.002,,Lenovo,10,2,2026,Unit,1,0\n"
+            ."1.3.2.10.01.02.002,Laptop,,10,2,2026,Unit,1,0\n";
+
+        $this->actingAs($this->operator)
+            ->post(route('pencatatan-bm.inventaris.import'), [
+                'file' => UploadedFile::fake()->createWithContent('inventaris.csv', $csv),
+            ]);
+
+        $this->assertCount(1, session('inventaris_import_baris'));
+        $this->assertSame(0, InventarisUnit::count());
     }
 
     public function test_impor_gagal_di_tengah_membatalkan_seluruh_berkas(): void
     {
         // Baris pertama valid, baris kedua tanggalnya tidak bisa di-parse:
         // seluruh impor harus batal supaya register tidak terbit percuma.
-        $csv = "Kode Barang,Sumber Perolehan,Nama Barang,Merek / Type,Bahan,Tanggal,Bulan Perolehan,Tahun Perolehan,Satuan,Volume,Harga Satuan\n"
-            ."1.3.2.10.01.02.002,BOSP,Laptop,Lenovo,Logam,10,2,2026,Unit,1,9000000\n"
-            ."1.3.2.10.01.02.002,BOSP,Kursi,Lokal,Kayu,bukan-tanggal,2,2026,Unit,1,200000\n";
+        $csv = "Kode Barang,Nama Barang,Merek / Type,Tanggal,Bulan Perolehan,Tahun Perolehan,Satuan,Volume,Harga Satuan\n"
+            ."1.3.2.10.01.02.002,Laptop,Lenovo,10,2,2026,Unit,1,9000000\n"
+            ."1.3.2.10.01.02.002,Kursi,Lokal,bukan-tanggal,2,2026,Unit,1,200000\n";
 
         $this->actingAs($this->operator)
             ->post(route('pencatatan-bm.inventaris.import'), [
@@ -305,6 +376,7 @@ class InventarisPendaftaranTest extends TestCase
             ])
             ->assertSessionHasErrors('baris.3.tanggal_perolehan');
 
+        $this->assertNull(session('inventaris_import_baris'));
         $this->assertSame(0, InventarisUnit::count());
     }
 
@@ -313,13 +385,13 @@ class InventarisPendaftaranTest extends TestCase
      */
     public static function nilaiImporTidakValid(): array
     {
-        // header + satu baris data; kolom J (volume) dan K (harga) diuji.
+        // header + satu baris data; kolom H (volume) dan I (harga) diuji.
         return [
-            'volume nol' => ['1.3.2.10.01.02.002,BOSP,Laptop,,,10,2,2026,Unit,0,0', 'baris.2.volume'],
-            'volume negatif' => ['1.3.2.10.01.02.002,BOSP,Laptop,,,10,2,2026,Unit,-2,0', 'baris.2.volume'],
-            'volume teks' => ['1.3.2.10.01.02.002,BOSP,Laptop,,,10,2,2026,Unit,abc,0', 'baris.2.volume'],
-            'harga negatif' => ['1.3.2.10.01.02.002,BOSP,Laptop,,,10,2,2026,Unit,1,-100', 'baris.2.harga_satuan'],
-            'tanggal mustahil' => ['1.3.2.10.01.02.002,BOSP,Laptop,,,31,2,2026,Unit,1,0', 'baris.2.tanggal_perolehan'],
+            'volume nol' => ['1.3.2.10.01.02.002,Laptop,,10,2,2026,Unit,0,0', 'baris.2.volume'],
+            'volume negatif' => ['1.3.2.10.01.02.002,Laptop,,10,2,2026,Unit,-2,0', 'baris.2.volume'],
+            'volume teks' => ['1.3.2.10.01.02.002,Laptop,,10,2,2026,Unit,abc,0', 'baris.2.volume'],
+            'harga negatif' => ['1.3.2.10.01.02.002,Laptop,,10,2,2026,Unit,1,-100', 'baris.2.harga_satuan'],
+            'tanggal mustahil' => ['1.3.2.10.01.02.002,Laptop,,31,2,2026,Unit,1,0', 'baris.2.tanggal_perolehan'],
         ];
     }
 
@@ -329,7 +401,7 @@ class InventarisPendaftaranTest extends TestCase
     #[DataProvider('nilaiImporTidakValid')]
     public function test_impor_menolak_nilai_tidak_valid(string $baris, string $kunci): void
     {
-        $csv = "Kode Barang,Sumber Perolehan,Nama Barang,Merek / Type,Bahan,Tanggal,Bulan Perolehan,Tahun Perolehan,Satuan,Volume,Harga Satuan\n"
+        $csv = "Kode Barang,Nama Barang,Merek / Type,Tanggal,Bulan Perolehan,Tahun Perolehan,Satuan,Volume,Harga Satuan\n"
             .$baris."\n";
 
         $this->actingAs($this->operator)
@@ -338,12 +410,13 @@ class InventarisPendaftaranTest extends TestCase
             ])
             ->assertSessionHasErrors($kunci);
 
+        $this->assertNull(session('inventaris_import_baris'));
         $this->assertSame(0, InventarisUnit::count());
     }
 
     public function test_impor_berkas_kosong_ditolak(): void
     {
-        $csv = "Kode Barang,Sumber Perolehan,Nama Barang\n";
+        $csv = "Kode Barang,Nama Barang,Merek / Type,Tanggal,Bulan Perolehan,Tahun Perolehan,Satuan,Volume,Harga Satuan\n";
 
         $this->actingAs($this->operator)
             ->post(route('pencatatan-bm.inventaris.import'), [
@@ -370,11 +443,11 @@ class InventarisPendaftaranTest extends TestCase
         }
 
         $spreadsheet = IOFactory::load($base->getFile()->getPathname());
-        $header = $spreadsheet->getActiveSheet()->rangeToArray('A1:K1')[0];
+        $header = $spreadsheet->getActiveSheet()->rangeToArray('A1:I1')[0];
 
         $this->assertSame([
-            'Kode Barang', 'Sumber Perolehan', 'Nama Barang', 'Merek / Type', 'Bahan',
-            'Tanggal', 'Bulan Perolehan', 'Tahun Perolehan', 'Satuan', 'Volume', 'Harga Satuan',
+            'Kode Barang', 'Nama Barang', 'Merek / Type', 'Tanggal',
+            'Bulan Perolehan', 'Tahun Perolehan', 'Satuan', 'Volume', 'Harga Satuan',
         ], $header);
     }
 

@@ -97,14 +97,16 @@ class InventarisMutationTest extends TestCase
         return InventarisUnit::where('realisasi_id', $realisasi->id)->firstOrFail();
     }
 
-    private function salurkan(Ruang $ruang, ?Pegawai $pegawai = null): void
+    private function salurkan(Ruang $ruang): void
     {
+        // Penerima wajib: acuan menolak penyaluran tanpa penerima
+        // (`buku_salur.php:452`), jadi helper selalu memakai pegawai fixture.
         $this->actingAs($this->operator)
             ->post(route('pencatatan-bm.penyaluran.massal'), [
                 'baris' => [[
                     'unit_ids' => [$this->unit->id],
                     'ruang_id' => $ruang->id,
-                    'pegawai_id' => $pegawai?->id,
+                    'pegawai_id' => $this->pegawai->id,
                     'tanggal' => '2026-03-10',
                 ]],
             ])
@@ -168,6 +170,7 @@ class InventarisMutationTest extends TestCase
                 'baris' => [[
                     'unit_ids' => [$this->unit->id],
                     'ruang_id' => $this->ruangB->id,
+                    'pegawai_id' => $this->pegawai->id,
                     'tanggal' => '2026-04-01',
                 ]],
             ])
@@ -294,6 +297,7 @@ class InventarisMutationTest extends TestCase
                 'baris' => [[
                     'unit_ids' => [$this->unit->id],
                     'ruang_id' => $this->ruangB->id,
+                    'pegawai_id' => $this->pegawai->id,
                     'tanggal' => '2026-06-01',
                 ]],
             ])

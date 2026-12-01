@@ -2,15 +2,20 @@
 
 namespace Tests\Feature;
 
+use App\Http\Controllers\PencatatanBm\RekapPenyaluranController;
 use App\Models\Master\Pegawai;
 use App\Models\Master\Ruang;
 use App\Models\Master\Sekolah;
+use App\Models\PencatatanBm\Dokumen;
+use App\Models\PencatatanBm\InventarisRegisterSequence;
 use App\Models\PencatatanBm\InventarisUnit;
+use App\Models\PencatatanBm\Mutasi;
 use App\Models\User;
 use App\Services\Master\PenugasanPegawaiService;
 use App\Services\PencatatanBm\PendaftaranInventarisService;
 use Database\Seeders\PeranDanHakAksesSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Tests\TestCase;
 
@@ -84,6 +89,20 @@ class InventarisDokumenCetakTest extends TestCase
 
         $response->assertOk();
         $this->assertStringStartsWith('%PDF', $response->getContent());
+
+        // Acuan `cetak_kir.php:134-160`: kop instansi + judul dokumen.
+        $html = view('pencatatan-bm.kir', [
+            'judul' => 'Kartu Inventaris Ruangan',
+            'ruang' => $this->ruang,
+            'units' => InventarisUnit::query()->get(),
+            'sekolah' => $this->sekolah,
+            'pejabat' => [],
+            'labelJabatan' => [],
+            'opsi' => ['tanggal' => now()],
+        ])->render();
+
+        $this->assertStringContainsString('PEMERINTAH DAERAH PROVINSI JAWA BARAT', $html);
+        $this->assertStringContainsString('KARTU INVENTARIS RUANGAN (KIR)', $html);
     }
 
     public function test_kir_menerima_opsi_penanda_tangan(): void
@@ -155,6 +174,36 @@ class InventarisDokumenCetakTest extends TestCase
         $this->assertStringContainsString('Budi Santoso', $html);
     }
 
+    /**
+     * Acuan `cetak_sensus.php:26` mengurutkan nama penerima secara
+     * case-insensitive, jadi `Ani` harus mendahului `budi`.
+     */
+    public function test_sensus_mengurutkan_pegawai_tanpa_peka_huruf_besar(): void
+    {
+        // Huruf kecil: sortir biasa menaruh `Budi` lebih dulu karena kode ASCII
+        // `B` (66) < `a` (97); acuan MySQL case-insensitive menaruh `ani` dulu.
+        $ani = activity()->withoutLogging(fn () => Pegawai::create([
+            'sekolah_id' => $this->sekolah->id,
+            'nama_lengkap' => 'ani lestari',
+        ]));
+
+        InventarisUnit::query()->orderBy('nomor_register')->firstOrFail()
+            ->update(['pegawai_id' => $ani->id]);
+
+        $html = view('pencatatan-bm.sensus', [
+            'judul' => 'Sensus Aset',
+            'sekolah' => $this->sekolah,
+            'search' => '',
+            'units' => InventarisUnit::with(['pegawai', 'ruang'])->get(),
+        ])->render();
+
+        $this->assertLessThan(
+            strpos($html, 'Budi Santoso'),
+            strpos($html, 'ani lestari'),
+            'Nama pegawai harus urut A-Z tanpa membedakan huruf besar/kecil.',
+        );
+    }
+
     public function test_rekap_penyaluran_tahun_sumber_wajib_pilih_tahun(): void
     {
         $this->actingAs($this->operator)
@@ -166,24 +215,52 @@ class InventarisDokumenCetakTest extends TestCase
             ->assertSessionHasErrors('asal');
     }
 
-    public function test_rekap_penyaluran_rentang_dan_ruang_memfilter(): void
+    public function test_rekap_penyaluran_memakai_volume_batch_dan_nama_penerima_acuan(): void
     {
-        $this->actingAs($this->operator)
-            ->get(route('pencatatan-bm.rekap-penyaluran.unduh', ['filter' => 'rentang']))
-            ->assertSessionHasErrors('tahun_dari');
+        // Acuan mencetak Vol PENGADAAN dari `data_barang.volume` (total batch,
+        // `buku_salur_pdf.php:230`) dan menormalkan nama penerima lewat
+        // `formatNamaGelar()` (`:14-21,228`). Dua unit sekaligus = batch 2.
+        app(PendaftaranInventarisService::class)->daftarkan($this->sekolah->id, [
+            'kode_barang' => '1.3.2.10.01.02.005',
+            'nama_barang' => 'Proyektor',
+            'merk_tipe' => 'epson',
+            'volume' => 2,
+            'tanggal_perolehan' => '2026-04-02',
+        ]);
 
+        InventarisUnit::query()
+            ->where('kode_barang', '1.3.2.10.01.02.005')
+            ->update(['pegawai_id' => Pegawai::first()->id]);
+
+        // KETERANGAN rekap dibaca dari histori penyaluran, bukan kolom aset.
+        $units = InventarisUnit::where('kode_barang', '1.3.2.10.01.02.005')->get();
+        $units->each(fn (InventarisUnit $unit) => Mutasi::create([
+            'sekolah_id' => $this->sekolah->id,
+            'inventaris_unit_id' => $unit->id,
+            'jenis' => 'penyaluran',
+            'tanggal' => '2026-04-03',
+            'keterangan' => 'Proyektor kelas',
+        ]));
+
+        $teks = $this->teksPdf(
+            $this->actingAs($this->operator)
+                ->get(route('pencatatan-bm.rekap-penyaluran.unduh', ['filter' => 'semua']))
+                ->assertOk()
+                ->getContent()
+        );
+
+        $this->assertStringContainsString('Epson', $teks);
+        $this->assertStringContainsString('Budi Santoso', $teks);
+        $this->assertStringContainsString('Proyektor kelas', $teks);
+    }
+
+    public function test_rekap_penyaluran_ruang_hanya_mengurutkan_tanpa_memfilter(): void
+    {
+        // Acuan (`buku_salur_pdf.php:317`) tidak menyaring ruangan: seluruh
+        // baris tetap tercetak, hanya diurutkan lokasi A-Z. Karena itu tidak ada
+        // lagi validasi `ruang` wajib.
         $this->actingAs($this->operator)
             ->get(route('pencatatan-bm.rekap-penyaluran.unduh', ['filter' => 'ruang']))
-            ->assertSessionHasErrors('ruang');
-
-        $this->actingAs($this->operator)
-            ->get(route('pencatatan-bm.rekap-penyaluran.unduh', [
-                'filter' => 'rentang',
-                'tahun_dari' => 2026,
-                'semester_dari' => 1,
-                'tahun_sampai' => 2026,
-                'semester_sampai' => 1,
-            ]))
             ->assertOk()
             ->assertHeader('content-type', 'application/pdf');
     }
@@ -265,6 +342,140 @@ class InventarisDokumenCetakTest extends TestCase
         $this->assertStringContainsString('Barang Masa Depan', $teks($depan->copy()->addDay()->toDateString()));
     }
 
+    /**
+     * Acuan `buku_inventaris_pdf.php:127-128` mencetak `Halaman n/total` di
+     * kaki setiap halaman. DomPDF tidak punya counter `pages`, jadi footer
+     * dicetak dari PHP setelah render.
+     */
+    public function test_buku_inventaris_memuat_footer_halaman_total(): void
+    {
+        $response = $this->actingAs($this->operator)
+            ->get(route('pencatatan-bm.dokumen.buku-inventaris', ['tanggal' => now()->toDateString()]))
+            ->assertOk();
+
+        $teks = $this->teksPdf((string) $response->getContent());
+
+        $this->assertMatchesRegularExpression('/Halaman\s+1\/1/', $teks, 'Footer halaman tidak tercetak.');
+
+        // Footer sekarang urusan PHP; blade tidak boleh menyisakan penanda lama.
+        $html = view('pencatatan-bm.buku-inventaris', [
+            'judul' => 'Buku Inventaris',
+            'tahun' => (int) now()->year,
+            'units' => InventarisUnit::query()->get(),
+            'sekolah' => $this->sekolah,
+            'pejabat' => ['kepala_sekolah' => null],
+            'labelJabatan' => ['kepala_sekolah' => 'Kepala Sekolah'],
+            'tanggal' => now(),
+        ])->render();
+
+        $this->assertStringNotContainsString('page-num', $html);
+        $this->assertStringNotContainsString('counter(pages)', $html);
+    }
+
+    /**
+     * Acuan `buku_salur_pdf.php:245-300`: unit yang belum disalurkan tetap
+     * dicetak sebagai baris blok register, bukan hilang dari rekap.
+     */
+    public function test_rekap_penyaluran_mencetak_baris_belum_disalurkan(): void
+    {
+        InventarisUnit::query()->delete();
+        $this->tigaUnitSatuBatch();
+
+        InventarisUnit::query()->update(['ruang_id' => null, 'pegawai_id' => null]);
+
+        $rincian = $this->rincianDariController();
+
+        $this->assertCount(1, $rincian);
+        $this->assertFalse($rincian[0]['disalurkan']);
+        $this->assertSame('001-003', $rincian[0]['nomor_register']);
+        $this->assertSame(3, $rincian[0]['volume']);
+        $this->assertNull($rincian[0]['lokasi']);
+        $this->assertNull($rincian[0]['penerima']);
+    }
+
+    /**
+     * Register bolong: `001` dan `003` disalurkan, `002` belum → satu baris
+     * blok untuk `002` saja.
+     */
+    public function test_rekap_penyaluran_memecah_blok_register_bolong(): void
+    {
+        InventarisUnit::query()->delete();
+        $this->tigaUnitSatuBatch();
+
+        $units = InventarisUnit::query()->orderBy('nomor_register')->get();
+        $units[0]->update(['ruang_id' => $this->ruang->id]);
+        $units[2]->update(['ruang_id' => $this->ruang->id]);
+        $units[1]->update(['ruang_id' => null, 'pegawai_id' => null]);
+
+        $rincian = $this->rincianDariController();
+
+        $belum = array_values(array_filter($rincian, static fn (array $baris): bool => ! $baris['disalurkan']));
+
+        $this->assertCount(1, $belum);
+        $this->assertSame('002', $belum[0]['nomor_register']);
+        $this->assertSame(1, $belum[0]['volume']);
+        $this->assertSame(3, $belum[0]['volume_pengadaan']);
+    }
+
+    public function test_rekap_penyaluran_urut_ruang_menaruh_belum_disalurkan_di_bawah(): void
+    {
+        InventarisUnit::query()->delete();
+        $this->tigaUnitSatuBatch();
+
+        $units = InventarisUnit::query()->orderBy('nomor_register')->get();
+        $units[0]->update(['ruang_id' => $this->ruang->id]);
+        $units[1]->update(['ruang_id' => null, 'pegawai_id' => null]);
+        $units[2]->update(['ruang_id' => null, 'pegawai_id' => null]);
+
+        $rincian = $this->rincianDariController(['filter' => 'ruang']);
+
+        $this->assertTrue($rincian[0]['disalurkan'], 'Baris tersalurkan harus lebih dulu.');
+        $this->assertFalse($rincian[array_key_last($rincian)]['disalurkan'], 'Baris belum disalurkan harus di bawah.');
+        $this->assertSame('002-003', $rincian[array_key_last($rincian)]['nomor_register']);
+    }
+
+    /**
+     * Acuan memakai `$pdf->Output(..., 'I')` untuk PDF yang dipicu klik tautan
+     * GET, jadi berkas tampil di tab baru dengan nama berkas acuan.
+     */
+    public function test_pdf_get_tampil_inline_dengan_nama_berkas_acuan(): void
+    {
+        $this->actingAs($this->operator)
+            ->get(route('pencatatan-bm.dokumen.buku-inventaris', ['tanggal' => now()->toDateString()]))
+            ->assertOk()
+            ->assertHeader('content-disposition', 'inline; filename=buku_inventaris.pdf');
+
+        $this->actingAs($this->operator)
+            ->get(route('pencatatan-bm.dokumen.kir', ['ruang' => $this->ruang->id]))
+            ->assertOk()
+            ->assertHeader('content-disposition', 'inline; filename=KIR_ruang_guru.pdf');
+
+        $this->actingAs($this->operator)
+            ->get(route('pencatatan-bm.rekap-penyaluran.unduh', ['filter' => 'semua']))
+            ->assertOk()
+            ->assertHeader('content-disposition', 'inline; filename=rekap_penyaluran_'.$this->sekolah->id.'.pdf');
+    }
+
+    /**
+     * Dokumen tersimpan dipicu POST Inertia, jadi tetap attachment.
+     */
+    public function test_pdf_dokumen_tersimpan_tetap_attachment(): void
+    {
+        $unit = InventarisUnit::query()->where('sekolah_id', $this->sekolah->id)->firstOrFail();
+
+        $this->actingAs($this->operator)
+            ->post(route('pencatatan-bm.dokumen.bast', $unit), ['tanggal' => '2026-03-12', 'nomor' => 'BAST-01'])
+            ->assertRedirect();
+
+        $dokumen = Dokumen::firstOrFail();
+
+        $response = $this->actingAs($this->operator)
+            ->get(route('pencatatan-bm.dokumen.pdf', $dokumen))
+            ->assertOk();
+
+        $this->assertStringStartsWith('attachment;', (string) $response->headers->get('content-disposition'));
+    }
+
     public function test_rekap_penyaluran_tanpa_data_memakai_enam_belas_kolom(): void
     {
         InventarisUnit::query()->delete();
@@ -281,28 +492,8 @@ class InventarisDokumenCetakTest extends TestCase
         $this->assertStringContainsString('colspan="16"', $html);
     }
 
-    public function test_rekap_penyaluran_menolak_rentang_terbalik(): void
+    public function test_rekap_penyaluran_urut_ruang_tetap_menghasilkan_pdf(): void
     {
-        $this->actingAs($this->operator)
-            ->get(route('pencatatan-bm.rekap-penyaluran.unduh', [
-                'filter' => 'rentang',
-                'tahun_dari' => 2026,
-                'semester_dari' => 1,
-                'tahun_sampai' => 2024,
-                'semester_sampai' => 2,
-            ]))
-            ->assertSessionHasErrors(['tahun_sampai' => 'Tahun Akhir tidak boleh lebih kecil dari Tahun Awal!']);
-
-        $this->actingAs($this->operator)
-            ->get(route('pencatatan-bm.rekap-penyaluran.unduh', [
-                'filter' => 'rentang',
-                'tahun_dari' => 2026,
-                'semester_dari' => 2,
-                'tahun_sampai' => 2026,
-                'semester_sampai' => 1,
-            ]))
-            ->assertSessionHasErrors(['semester_sampai' => 'Rentang Tahun/Semester Akhir tidak boleh lebih kecil dari Tahun/Semester Awal!']);
-
         $this->actingAs($this->operator)
             ->get(route('pencatatan-bm.rekap-penyaluran.unduh', [
                 'filter' => 'semua',
@@ -351,6 +542,58 @@ class InventarisDokumenCetakTest extends TestCase
         $this->actingAs($userTanpaCetak)
             ->get(route('pencatatan-bm.buku-inventaris.index'))
             ->assertForbidden();
+    }
+
+    /** Tiga unit satu batch pengadaan, nomor register 001-003. */
+    private function tigaUnitSatuBatch(): void
+    {
+        // Sequence global tidak ikut terhapus bersama baris unit.
+        InventarisRegisterSequence::query()->delete();
+
+        app(PendaftaranInventarisService::class)->daftarkan($this->sekolah->id, [
+            'kode_barang' => '1.3.2.10.01.02.002',
+            'nama_barang' => 'Laptop',
+            'merk_tipe' => 'Lenovo',
+            'bahan' => 'Logam',
+            'volume' => 3,
+            'tanggal_perolehan' => '2026-05-04',
+            'harga_satuan' => 9000000,
+        ]);
+    }
+
+    /**
+     * Rincian rekap dari controller (dipanggil seperti request GET biasa).
+     *
+     * @param  array<string, mixed>  $query
+     * @return array<int, array<string, mixed>>
+     */
+    private function rincianDariController(array $query = []): array
+    {
+        $controller = app(RekapPenyaluranController::class);
+        $request = Request::create('/pencatatan-bm/rekap-penyaluran', 'GET', $query + ['filter' => 'semua']);
+        $request->setUserResolver(fn () => $this->operator);
+
+        $prop = new \ReflectionProperty($controller, 'dokumen');
+        $prop->setAccessible(true);
+
+        $metode = new \ReflectionMethod($controller, 'rincian');
+        $metode->setAccessible(true);
+
+        $units = InventarisUnit::query()
+            ->with(['ruang:id,nama_ruang', 'pegawai:id,nama_lengkap'])
+            ->where('sekolah_id', $this->sekolah->id)
+            ->orderBy('tahun_perolehan')
+            ->orderBy('bulan_perolehan')
+            ->orderBy('tanggal_perolehan')
+            ->orderBy('nomor_register')
+            ->get();
+
+        $urutkan = ($query['filter'] ?? 'semua') === 'ruang';
+
+        /** @var array<int, array<string, mixed>> $hasil */
+        $hasil = $metode->invoke($controller, $units, $urutkan);
+
+        return $hasil;
     }
 
     /** Buka stream PDF DomPDF (FlateDecode) jadi teks mentah untuk assertion. */

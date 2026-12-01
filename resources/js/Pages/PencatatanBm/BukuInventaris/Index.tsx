@@ -172,6 +172,8 @@ export default function Index({
                             siapCetak ? (
                                 <a
                                     href={buildPdfUrl()}
+                                    target="_blank"
+                                    rel="noopener"
                                     className="flex min-h-11 w-full items-center justify-center gap-3 rounded-xl bg-blue-600 px-5 py-3 text-sm font-extrabold tracking-wide text-white shadow-sm transition hover:bg-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2"
                                 >
                                     <FileDown className="h-5 w-5" />

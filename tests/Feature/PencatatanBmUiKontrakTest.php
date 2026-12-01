@@ -70,7 +70,6 @@ class PencatatanBmUiKontrakTest extends TestCase
     {
         return [
             'inventaris kelola' => ['Inventaris/Index.tsx', 'canKelola'],
-            'inventaris cetak' => ['Inventaris/Index.tsx', 'canCetak'],
             'penyaluran mutasi' => ['Penyaluran/Index.tsx', 'canMutasi'],
             'penyaluran cetak' => ['Penyaluran/Index.tsx', 'canCetak'],
             'pengembalian proses' => ['Pengembalian/Index.tsx', 'canProsesPengembalian'],

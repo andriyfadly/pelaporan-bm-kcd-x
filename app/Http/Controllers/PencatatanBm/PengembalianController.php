@@ -79,7 +79,7 @@ class PengembalianController extends Controller
             'baris' => $this->susunBaris($units, $petaBast),
             'riwayatRingkas' => $riwayat->take(5)->map(fn (Mutasi $mutasi): array => $this->barisRiwayat($mutasi, $petaMutasi))->all(),
             'riwayat' => $riwayat->map(fn (Mutasi $mutasi): array => $this->barisRiwayat($mutasi, $petaMutasi))->all(),
-            'kondisiList' => InventarisUnit::KONDISI,
+            'kondisiList' => InventarisUnit::KONDISI_FORM,
             'canProsesPengembalian' => $request->user()->can('proses-pengembalian-bm'),
             'nomorBerikutnya' => $sekolahId
                 ? app(NomorDokumenInventarisService::class)->pratinjau($sekolahId, 'pengembalian')

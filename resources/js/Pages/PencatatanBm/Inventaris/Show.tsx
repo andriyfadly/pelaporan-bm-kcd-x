@@ -590,6 +590,8 @@ export default function Show({ unit, rentangRegister, unitRentang = [], mutasi, 
                     <div className="flex flex-wrap items-center gap-2">
                         <a
                             href={`/pencatatan-bm/label/${unit.id}/pdf`}
+                            target="_blank"
+                            rel="noopener"
                             className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 px-3 min-h-10 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
                         >
                             <Tag className="w-3.5 h-3.5" /> Label PDF

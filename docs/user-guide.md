@@ -351,16 +351,21 @@ dan Penanggung Jawab tidak bertanda bintang karena cukup salah satu yang diisi
   membatalkan nomor BAST. Nomor yang masih aktif tidak boleh duplikat; nomor
   yang sudah dibatalkan boleh dipakai lagi.
 - **Buku Inventaris** (`/pencatatan-bm/buku-inventaris`) membuka form filter
-  cetak Buku Inventaris: pilih **Tanggal Laporan**, **Tahun Perolehan** (atau
-  Semua Tahun), dan **Semester**, periksa preview penanda tangan **Kepala
-  Sekolah**, lalu klik **Generate Laporan PDF**.
+  cetak Buku Inventaris: pilih **Tanggal Laporan** dan **Tahun Perolehan** (atau
+  Semua Tahun), periksa preview penanda tangan **Kepala Sekolah**, lalu klik
+  **Generate Laporan PDF**. Berkas terbuka di tab baru dengan footer
+  `Halaman n/N`.
 - **Dokumen** (`/pencatatan-bm/dokumen`) mendaftar dokumen tersimpan dan
   menyediakan cetak langsung: KIR per ruang, Buku Inventaris per tahun, dan
   Sensus Aset per tahun.
 - Tanggal dokumen bisa diisi mundur; penandatangan mengikuti pejabat yang
   menjabat pada tanggal tersebut.
 
-### 7.9 Ekspor
+### 7.9 Impor Excel
 
-Tombol **Ekspor Excel** di halaman Inventaris mengunduh daftar unit sesuai
-filter kondisi yang aktif, termasuk kolom asal perolehan dan tahun perolehan.
+Template impor berisi 9 kolom (`Kode Barang`, `Nama Barang`, `Merek / Type`,
+`Tanggal`, `Bulan Perolehan`, `Tahun Perolehan`, `Satuan`, `Volume`,
+`Harga Satuan`). Setelah berkas diunggah lewat tombol **Preview & Import**,
+aplikasi membuka halaman verifikasi per item: operator wajib mengisi `Bahan`,
+`Asal Perolehan`, dan `Kondisi Barang` sebelum menekan **Simpan Ke Inventaris**.
+Tidak ada impor yang langsung menulis tanpa verifikasi.

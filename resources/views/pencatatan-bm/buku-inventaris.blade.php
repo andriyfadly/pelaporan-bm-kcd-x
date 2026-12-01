@@ -24,24 +24,13 @@
         table.main th { text-align: center; font-weight: bold; font-size: 7.5pt; line-height: 1.15; }
         table.main thead tr.head-top th { height: 7mm; }
         table.main thead tr.head-sub th { height: 7mm; }
-        table.main tbody td { font-size: 7.5pt; line-height: 1.25; height: 7mm; }
+        table.main tbody td { font-size: 7.5pt; line-height: 1.25; height: 10mm; }
         .mid { text-align: center; }
         .num { text-align: right; }
         .kosong { text-align: center; padding: 4mm; }
         table.ttd { width: 100%; text-align: center; font-size: 9pt; margin-top: 8mm; page-break-inside: avoid; }
         table.ttd td { border: 0; vertical-align: top; }
         .ttd-ruang { height: 18mm; }
-        .footer {
-            position: fixed;
-            left: 0;
-            right: 0;
-            bottom: -9mm;
-            text-align: center;
-            font-size: 8pt;
-            font-style: italic;
-            color: #000;
-        }
-        .footer .page-num::after { content: counter(page); }
     </style>
 </head>
 <body>
@@ -85,8 +74,6 @@
         })
         ->values();
 @endphp
-
-<div class="footer">Halaman <span class="page-num"></span></div>
 
 <div class="judul">
     <div class="b1">BUKU INVENTARIS</div>

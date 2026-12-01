@@ -35,8 +35,10 @@ class PenyaluranMassalRequest extends FormRequest
                 'required', 'uuid',
                 Rule::exists('master_data_ruang', 'id')->where('sekolah_id', $sekolahId)->whereNull('deleted_at'),
             ],
+            // Acuan mewajibkan lokasi DAN penerima (`buku_salur.php:452`): baris
+            // tanpa penerima tidak bisa dicetak BAST/Pakta Integritas.
             'baris.*.pegawai_id' => [
-                'nullable', 'uuid',
+                'required', 'uuid',
                 Rule::exists('master_data_pegawai', 'id')->where('sekolah_id', $sekolahId)->whereNull('deleted_at'),
             ],
             'baris.*.vol' => ['nullable', 'integer', 'min:1', 'max:500'],
@@ -52,6 +54,7 @@ class PenyaluranMassalRequest extends FormRequest
     {
         return [
             'baris.*.ruang_id.required' => 'Pilih lokasi/ruang terlebih dahulu.',
+            'baris.*.pegawai_id.required' => 'Pilih penerima dulu!',
         ];
     }
 }

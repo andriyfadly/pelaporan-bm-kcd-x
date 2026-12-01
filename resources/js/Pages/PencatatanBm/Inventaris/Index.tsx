@@ -53,7 +53,6 @@ interface Props {
     asalList: string[];
     kondisiList: Record<string, string>;
     canKelola: boolean;
-    canCetak: boolean;
 }
 
 /**
@@ -132,6 +131,8 @@ function KodeBarangAutocomplete({
     const [memuat, setMemuat] = useState(false);
     const timerRef = useRef<number | null>(null);
     const abortRef = useRef<AbortController | null>(null);
+    // Dropdown yang baru saja dipilih tidak boleh ditimpa handler blur.
+    const dipilihRef = useRef(false);
 
     useEffect(() => {
         return () => {
@@ -182,6 +183,52 @@ function KodeBarangAutocomplete({
         }, 200);
     };
 
+    /**
+     * Acuan `import_barang.php:942-951`: mengetik kode persis lalu meninggalkan
+     * input langsung mengisi nama barang, tanpa harus memilih dropdown.
+     */
+    const terapkanKodePersis = () => {
+        setTerbuka(false);
+
+        if (dipilihRef.current) {
+            dipilihRef.current = false;
+
+            return;
+        }
+
+        const bersih = value.trim();
+        if (bersih === '') {
+            return;
+        }
+
+        const cocok = saran.find((item) => item.kode_barang === bersih);
+        if (cocok) {
+            onSelect(cocok);
+
+            return;
+        }
+
+        const controller = new AbortController();
+        abortRef.current = controller;
+
+        fetch(`/pencatatan-bm/inventaris/cari-kode-barang?q=${encodeURIComponent(bersih)}`, {
+            headers: { Accept: 'application/json' },
+            signal: controller.signal,
+        })
+            .then((r) => (r.ok ? r.json() : Promise.reject(new Error('gagal'))))
+            .then((data: KodeBarangSaran[]) => {
+                const tepat = data.find((item) => item.kode_barang === bersih);
+                if (tepat) {
+                    onSelect(tepat);
+                }
+            })
+            .catch((err: unknown) => {
+                if (err instanceof DOMException && err.name === 'AbortError') {
+                    return;
+                }
+            });
+    };
+
     return (
         <div className="relative">
             <FieldLabel htmlFor={id} label={label} required={required}>
@@ -199,7 +246,7 @@ function KodeBarangAutocomplete({
                             setTerbuka(true);
                         }
                     }}
-                    onBlur={() => setTerbuka(false)}
+                    onBlur={terapkanKodePersis}
                     onKeyDown={(e) => {
                         if (e.key === 'Escape' && terbuka) {
                             e.stopPropagation();
@@ -225,6 +272,7 @@ function KodeBarangAutocomplete({
                                 type="button"
                                 onMouseDown={(e) => e.preventDefault()}
                                 onClick={() => {
+                                    dipilihRef.current = true;
                                     onSelect(item);
                                     setTerbuka(false);
                                 }}
@@ -242,6 +290,9 @@ function KodeBarangAutocomplete({
     );
 }
 
+/** Acuan `edit_kondisi_unit.php:195` memaginasi daftar unit 10 per halaman. */
+const KONDISI_PER_HALAMAN = 10;
+
 const KOSONG = {
     kode_barang: '',
     nama_barang: '',
@@ -257,7 +308,7 @@ const KOSONG = {
     keterangan: '',
 };
 
-export default function Index({ units, filter, tahunList, asalList, kondisiList, canKelola, canCetak }: Props) {
+export default function Index({ units, filter, tahunList, asalList, kondisiList, canKelola }: Props) {
     const halaman = usePage<{
         errors: Record<string, string>;
         auth: { user: { sekolah: { nama_sekolah: string } | null } };
@@ -276,6 +327,7 @@ export default function Index({ units, filter, tahunList, asalList, kondisiList,
     const [kondisiUnit, setKondisiUnit] = useState<UnitItem | null>(null);
     const [kondisiPerUnit, setKondisiPerUnit] = useState<Record<string, string>>({});
     const [kondisiSemuaUnit, setKondisiSemuaUnit] = useState('');
+    const [halamanKondisi, setHalamanKondisi] = useState(1);
     const [galatKondisiUnit, setGalatKondisiUnit] = useState('');
     const [fotoProses, setFotoProses] = useState<string | null>(null);
     const [galatFoto, setGalatFoto] = useState<Record<string, string>>({});
@@ -447,6 +499,7 @@ export default function Index({ units, filter, tahunList, asalList, kondisiList,
         setKondisiUnit(unit);
         setKondisiPerUnit(awal);
         setKondisiSemuaUnit('');
+        setHalamanKondisi(1);
         setGalatKondisiUnit('');
     };
 
@@ -533,7 +586,7 @@ export default function Index({ units, filter, tahunList, asalList, kondisiList,
                                             disabled={!berkasImpor}
                                             className="inline-flex min-h-10 items-center gap-1.5 rounded-lg bg-slate-800 px-3 text-xs font-bold text-white disabled:opacity-50"
                                         >
-                                            <Upload className="h-3.5 w-3.5" /> Import Data
+                                            <Upload className="h-3.5 w-3.5" /> Preview & Import
                                         </button>
                                         <button
                                             type="button"
@@ -561,14 +614,6 @@ export default function Index({ units, filter, tahunList, asalList, kondisiList,
                     {/* Acuan: judul dan filter dalam satu bilah gradasi biru. */}
                     <div className="flex flex-wrap items-center gap-2 bg-gradient-to-br from-blue-900 to-blue-600 p-4">
                         <h2 className="mr-auto text-base font-bold text-white">Daftar Barang</h2>
-                        <SearchInput
-                            value={filter.search}
-                            onChange={(value) => terapkan({ search: value })}
-                            debounceMs={350}
-                            placeholder="Cari nama, kode, atau merk..."
-                            ariaLabel="Cari barang inventaris"
-                            className="w-full sm:w-72"
-                        />
                         <select
                             value={filter.tahun}
                             onChange={(e) => terapkan({ tahun: e.target.value })}
@@ -591,6 +636,14 @@ export default function Index({ units, filter, tahunList, asalList, kondisiList,
                                 <option key={a} value={a}>{a}</option>
                             ))}
                         </select>
+                        <SearchInput
+                            value={filter.search}
+                            onChange={(value) => terapkan({ search: value })}
+                            debounceMs={350}
+                            placeholder="Cari nama, kode, atau merk..."
+                            ariaLabel="Cari barang inventaris"
+                            className="w-full sm:w-72"
+                        />
                     </div>
 
                     {units.data.length === 0 ? (
@@ -802,16 +855,6 @@ export default function Index({ units, filter, tahunList, asalList, kondisiList,
                     )}
                 </section>
 
-                {canCetak && (
-                    <div className="flex justify-end">
-                        <a
-                            href="/pencatatan-bm/inventaris-export"
-                            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 px-3 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50"
-                        >
-                            <Download className="h-3.5 w-3.5" /> Ekspor Excel
-                        </a>
-                    </div>
-                )}
             </div>
 
             <Modal isOpen={modalInput} onClose={tutupInput} title="INPUT DATA INVENTARIS MANUAL">
@@ -1059,7 +1102,9 @@ export default function Index({ units, filter, tahunList, asalList, kondisiList,
                     </div>
 
                     <div className="max-h-72 space-y-2 overflow-y-auto pr-1">
-                        {kondisiUnit?.unit_detail.map((unit) => (
+                        {kondisiUnit?.unit_detail
+                            .slice((halamanKondisi - 1) * KONDISI_PER_HALAMAN, halamanKondisi * KONDISI_PER_HALAMAN)
+                            .map((unit) => (
                             <div key={unit.id} className="flex items-center gap-3 rounded-xl border border-slate-100 px-3 py-2">
                                 <p className="min-w-0 flex-1 truncate text-sm font-bold text-slate-700">
                                     Nomor Unit: {unit.nomor_register.padStart(3, '0')}
@@ -1080,6 +1125,29 @@ export default function Index({ units, filter, tahunList, asalList, kondisiList,
                             </div>
                         ))}
                     </div>
+
+                    {kondisiUnit && Math.ceil(kondisiUnit.unit_detail.length / KONDISI_PER_HALAMAN) > 1 && (
+                        <nav aria-label="Halaman kondisi unit" className="flex flex-wrap items-center justify-center gap-1">
+                            {Array.from(
+                                { length: Math.ceil(kondisiUnit.unit_detail.length / KONDISI_PER_HALAMAN) },
+                                (_, i) => i + 1,
+                            ).map((nomor) => (
+                                <button
+                                    key={nomor}
+                                    type="button"
+                                    onClick={() => setHalamanKondisi(nomor)}
+                                    aria-current={nomor === halamanKondisi}
+                                    className={`min-h-9 min-w-9 rounded-lg border px-2 text-xs font-bold ${
+                                        nomor === halamanKondisi
+                                            ? 'border-blue-600 bg-blue-600 text-white'
+                                            : 'border-slate-200 text-slate-700'
+                                    }`}
+                                >
+                                    {nomor}
+                                </button>
+                            ))}
+                        </nav>
+                    )}
 
                     {galatKondisiUnit && <p className="text-xs text-rose-600">{galatKondisiUnit}</p>}
 

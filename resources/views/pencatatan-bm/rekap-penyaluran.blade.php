@@ -5,7 +5,7 @@
     <title>{{ $judul }}</title>
     <style>
         @page { size: 330mm 215mm; margin: 5mm; }
-        body { font-family: 'Times New Roman', 'Times', serif; font-size: 7pt; color: #000; margin: 0; }
+        body { font-family: Helvetica, Arial, sans-serif; font-size: 7pt; color: #000; margin: 0; }
         .judul { text-align: center; line-height: 1.2; font-weight: bold; font-size: 10pt; }
         table { width: 100%; border-collapse: collapse; margin-top: 4px; }
         th, td { border: 1px solid #000; padding: 1px 2px; vertical-align: middle; line-height: 1.15; }
@@ -59,7 +59,7 @@
             <td class="mid">{{ $item['tanggal_perolehan'] ?? '-' }}</td>
             <td class="mid">{{ $item['bulan_perolehan'] ?? '-' }}</td>
             <td class="mid">{{ $item['tahun_perolehan'] }}</td>
-            <td class="mid">{{ $item['volume'] }}</td>
+            <td class="mid">{{ $item['volume_pengadaan'] ?? $item['volume'] }}</td>
             <td class="mid">{{ $item['satuan'] ?: '-' }}</td>
             <td style="text-align: right;">Rp. {{ number_format($item['harga_satuan'], 0, ',', '.') }}</td>
             <td class="mid">{{ $item['disalurkan'] ? ($item['lokasi'] ?: '-') : '-' }}</td>

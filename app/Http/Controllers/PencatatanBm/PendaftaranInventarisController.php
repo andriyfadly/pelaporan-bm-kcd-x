@@ -8,23 +8,42 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\PencatatanBm\PendaftaranInventarisRequest;
 use App\Models\Master\KodeBarang;
 use App\Models\PencatatanBm\Foto;
+use App\Models\PencatatanBm\InventarisRegisterSequence;
 use App\Services\PencatatanBm\PendaftaranInventarisService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
+use Inertia\Inertia;
+use Inertia\Response as InertiaResponse;
 use Maatwebsite\Excel\Facades\Excel;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 /**
  * Pendaftaran unit inventaris di luar realisasi: input manual dan impor Excel.
  * Keduanya memakai layanan yang sama supaya penomoran register tetap satu pintu.
+ *
+ * Impor mengikuti acuan: unggah berkas → halaman verifikasi per item → simpan.
+ * Tidak ada jalur impor yang langsung menulis sebelum operator memverifikasi.
  */
 class PendaftaranInventarisController extends Controller
 {
     use ResolvesSekolah;
+
+    /** Kunci session berisi baris hasil parse yang menunggu verifikasi. */
+    public const SESSION_IMPOR = 'inventaris_import_baris';
+
+    /** Header template acuan; urutan ini yang dibaca parser. */
+    public const HEADER_ACUAN = [
+        'Kode Barang', 'Nama Barang', 'Merek / Type', 'Tanggal',
+        'Bulan Perolehan', 'Tahun Perolehan', 'Satuan', 'Volume', 'Harga Satuan',
+    ];
+
+    /** Kondisi yang ditawarkan halaman verifikasi, sama dengan acuan. */
+    public const KONDISI_VERIFIKASI = ['B', 'RR', 'RB'];
 
     public function __construct(private readonly PendaftaranInventarisService $pendaftaran) {}
 
@@ -63,24 +82,33 @@ class PendaftaranInventarisController extends Controller
         ));
     }
 
+    /** Tahap unggah: parse berkas, simpan hasil ke session, arahkan ke verifikasi. */
     public function import(Request $request): RedirectResponse
     {
         $request->validate([
             'file' => ['required', 'file', 'max:10240', 'mimes:xlsx,xls,csv'],
         ]);
 
-        $sekolahId = $this->resolveSekolahIdWajib($request);
+        $this->resolveSekolahIdWajib($request);
 
         $rows = Excel::toCollection(null, $request->file('file'))->first();
+        $rows = $rows instanceof Collection ? $rows : collect();
+
+        $header = $rows->first();
+        if (! $this->headerSesuaiAcuan($header)) {
+            return back()->with('error', 'Header template tidak sesuai. Unduh template terbaru.');
+        }
+
         // Kunci koleksi dipertahankan supaya nomor baris Excel bisa dilaporkan.
-        $dataRows = $rows instanceof Collection ? $rows->slice(1) : collect();
+        $dataRows = $rows->slice(1);
 
         // ponytail: batas 1000 baris per impor, naikkan jika kebutuhan riil melebihi
         if ($dataRows->count() > 1000) {
             return back()->with('error', 'Berkas terlalu besar: maksimal 1000 baris data per impor.');
         }
 
-        $dataRows = $dataRows->filter(fn ($row) => trim((string) ($row[0] ?? '')) !== '');
+        // Acuan melewati baris tanpa nama barang (kolom B), bukan tanpa kode.
+        $dataRows = $dataRows->filter(fn ($row) => trim((string) ($row[1] ?? '')) !== '');
 
         if ($dataRows->isEmpty()) {
             return back()->with('error', 'Berkas tidak berisi data untuk diimpor.');
@@ -89,45 +117,192 @@ class PendaftaranInventarisController extends Controller
         $errors = [];
         $baris = [];
 
-        foreach ($dataRows as $index => $row) {
+        // Nomor item 1..n dipakai halaman verifikasi; nomor baris Excel-nya
+        // (item + 1, karena baris 1 adalah header) dipakai kunci galat.
+        foreach ($dataRows->values() as $index => $row) {
             $nomor = (int) $index + 1;
+            $barisExcel = $nomor + 1;
 
             [$data, $galat] = $this->bacaBaris($row);
 
             foreach ($galat as $field => $pesan) {
-                $errors["baris.{$nomor}.{$field}"] = "Baris {$nomor}: {$pesan}";
+                $errors["baris.{$barisExcel}.{$field}"] = "Baris {$barisExcel}: {$pesan}";
             }
 
             $baris[$nomor] = $data;
         }
 
-        // Validasi seluruh berkas sebelum menulis apa pun: satu baris salah
+        // Validasi seluruh berkas sebelum operator memverifikasi: satu baris salah
         // membatalkan impor, dan nomor barisnya bisa ditindaklanjuti operator.
         if ($errors !== []) {
             throw ValidationException::withMessages($errors);
         }
 
-        $jumlahUnit = 0;
-        DB::beginTransaction();
+        session()->put(self::SESSION_IMPOR, $baris);
 
-        try {
-            foreach ($baris as $data) {
-                $jumlahUnit += count($this->pendaftaran->daftarkan($sekolahId, $data));
-            }
-        } catch (\Throwable $e) {
-            DB::rollBack();
+        return redirect()->route('pencatatan-bm.inventaris.verifikasi');
+    }
 
-            return back()->with('error', "Impor dibatalkan: {$e->getMessage()}");
+    /** Tahap verifikasi: tampilkan baris hasil parse + pratinjau nomor register. */
+    public function halamanVerifikasi(Request $request): InertiaResponse|RedirectResponse
+    {
+        $sekolahId = $this->resolveSekolahIdWajib($request);
+
+        $baris = $this->barisSession();
+
+        if ($baris === []) {
+            return redirect()->route('pencatatan-bm.inventaris.index')
+                ->with('error', 'Tidak ada berkas impor untuk diverifikasi.');
         }
 
-        DB::commit();
+        $pratinjau = $this->pratinjauRegister($sekolahId, $baris);
 
-        return back()->with('success', "Berhasil mengimpor {$jumlahUnit} unit inventaris.");
+        $items = [];
+
+        foreach ($baris as $nomor => $data) {
+            $items[] = [
+                'nomor' => $nomor,
+                'register' => $pratinjau[$nomor],
+                'kode_barang' => $data['kode_barang'],
+                'nama_barang' => $data['nama_barang'],
+                'merk_tipe' => $data['merk_tipe'],
+                'tanggal_perolehan' => $data['tanggal_perolehan'],
+                'tahun_perolehan' => (int) Carbon::parse((string) $data['tanggal_perolehan'])->year,
+                'satuan' => $data['satuan'],
+                'volume' => (int) $data['volume'],
+                'harga_satuan' => (float) $data['harga_satuan'],
+            ];
+        }
+
+        return Inertia::render('PencatatanBm/Inventaris/Verifikasi', [
+            'items' => $items,
+        ]);
+    }
+
+    /** Tahap simpan: validasi isian wajib verifikasi lalu tulis satu transaksi. */
+    public function simpanVerifikasi(Request $request): RedirectResponse
+    {
+        $sekolahId = $this->resolveSekolahIdWajib($request);
+
+        $baris = $this->barisSession();
+
+        if ($baris === []) {
+            return redirect()->route('pencatatan-bm.inventaris.index')
+                ->with('error', 'Tidak ada berkas impor untuk diverifikasi.');
+        }
+
+        $validated = $request->validate([
+            'items' => ['required', 'array', 'min:1'],
+            'items.*.nomor' => ['required', 'integer'],
+            'items.*.bahan' => ['required', 'string', 'max:100'],
+            'items.*.asal_perolehan' => ['required', 'string', 'max:150'],
+            'items.*.kondisi' => ['required', Rule::in(self::KONDISI_VERIFIKASI)],
+            'items.*.no_sertifikat' => ['nullable', 'string', 'max:255'],
+            'items.*.keterangan' => ['nullable', 'string', 'max:1000'],
+        ]);
+
+        $jumlahUnit = 0;
+
+        DB::transaction(function () use ($validated, $baris, $sekolahId, &$jumlahUnit): void {
+            foreach ($validated['items'] as $item) {
+                $nomor = (int) $item['nomor'];
+                $data = $baris[$nomor] ?? null;
+
+                if ($data === null) {
+                    throw ValidationException::withMessages([
+                        "items.{$nomor}.nomor" => "Baris {$nomor} tidak ada di berkas impor.",
+                    ]);
+                }
+
+                $jumlahUnit += count($this->pendaftaran->daftarkan($sekolahId, [
+                    ...$data,
+                    'bahan' => $item['bahan'],
+                    'asal_perolehan' => $item['asal_perolehan'],
+                    'kondisi' => $item['kondisi'],
+                    'no_sertifikat' => $item['no_sertifikat'] ?? null,
+                    'keterangan' => $item['keterangan'] ?? null,
+                ]));
+            }
+        });
+
+        session()->forget(self::SESSION_IMPOR);
+
+        return redirect()->route('pencatatan-bm.inventaris.index')
+            ->with('success', "Berhasil mengimpor {$jumlahUnit} unit inventaris.");
     }
 
     /**
-     * Baca satu baris 11 kolom dan validasi dengan aturan yang sama seperti
-     * input manual. `kondisi` tidak diimpor.
+     * Pratinjau nomor register per baris, dihitung dari sequence tanpa menaikkannya.
+     * Baris dengan kode+tahun yang sama melanjutkan nomor sebelumnya, sama seperti
+     * `getLastRegisterByKodeAndYear()` acuan yang dipanggil sekali per grup.
+     *
+     * @param  array<int, array<string, mixed>>  $baris
+     * @return array<int, string>
+     */
+    private function pratinjauRegister(string $sekolahId, array $baris): array
+    {
+        $counter = [];
+        $hasil = [];
+
+        foreach ($baris as $nomor => $data) {
+            $kode = (string) $data['kode_barang'];
+            $tahun = (int) Carbon::parse((string) $data['tanggal_perolehan'])->year;
+            $kunci = mb_strtolower($kode).'|'.$tahun;
+
+            $counter[$kunci] ??= (int) (InventarisRegisterSequence::query()
+                ->where('sekolah_id', $sekolahId)
+                ->where('kode_barang', $kode)
+                ->where('tahun', $tahun)
+                ->value('next_number') ?? 1);
+
+            $awal = $counter[$kunci];
+            $volume = max(1, (int) $data['volume']);
+            $akhir = $awal + $volume - 1;
+
+            $hasil[$nomor] = $volume === 1
+                ? str_pad((string) $awal, 3, '0', STR_PAD_LEFT)
+                : str_pad((string) $awal, 3, '0', STR_PAD_LEFT).'-'.str_pad((string) $akhir, 3, '0', STR_PAD_LEFT);
+
+            $counter[$kunci] = $akhir + 1;
+        }
+
+        return $hasil;
+    }
+
+    /**
+     * Baris hasil parse yang menunggu verifikasi.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    private function barisSession(): array
+    {
+        $baris = session(self::SESSION_IMPOR, []);
+
+        return is_array($baris) ? $baris : [];
+    }
+
+    /**
+     * @param  Collection<int, mixed>|null  $header
+     */
+    private function headerSesuaiAcuan(?Collection $header): bool
+    {
+        if ($header === null) {
+            return false;
+        }
+
+        $teks = [];
+
+        foreach (range(0, count(self::HEADER_ACUAN) - 1) as $kolom) {
+            $teks[] = trim((string) ($header[$kolom] ?? ''));
+        }
+
+        return $teks === self::HEADER_ACUAN;
+    }
+
+    /**
+     * Baca satu baris 9 kolom acuan dan validasi dengan aturan yang sama seperti
+     * input manual. `bahan`, `asal_perolehan`, dan `kondisi` diisi di halaman
+     * verifikasi, bukan dari berkas.
      *
      * @param  Collection<int, mixed>  $row
      * @return array{0: array<string, mixed>, 1: array<string, string>}
@@ -143,24 +318,16 @@ class PendaftaranInventarisController extends Controller
             $errors['kode_barang'] = 'Kode barang maksimal 100 karakter.';
         }
 
-        $asal = trim((string) ($row[1] ?? ''));
-        if (mb_strlen($asal) > 150) {
-            $errors['asal_perolehan'] = 'Asal perolehan maksimal 150 karakter.';
-        }
-
-        $nama = trim((string) ($row[2] ?? ''));
-        if (mb_strlen($nama) > 255) {
+        $nama = trim((string) ($row[1] ?? ''));
+        if ($nama === '') {
+            $errors['nama_barang'] = 'Nama barang wajib diisi.';
+        } elseif (mb_strlen($nama) > 255) {
             $errors['nama_barang'] = 'Nama barang maksimal 255 karakter.';
         }
 
-        $merk = trim((string) ($row[3] ?? ''));
+        $merk = trim((string) ($row[2] ?? ''));
         if (mb_strlen($merk) > 255) {
             $errors['merk_tipe'] = 'Merek/tipe maksimal 255 karakter.';
-        }
-
-        $bahan = trim((string) ($row[4] ?? ''));
-        if (mb_strlen($bahan) > 100) {
-            $errors['bahan'] = 'Bahan maksimal 100 karakter.';
         }
 
         $tanggal = null;
@@ -170,13 +337,13 @@ class PendaftaranInventarisController extends Controller
             $errors['tanggal_perolehan'] = $e->getMessage();
         }
 
-        $satuan = trim((string) ($row[8] ?? ''));
+        $satuan = trim((string) ($row[6] ?? ''));
         if (mb_strlen($satuan) > 50) {
             $errors['satuan'] = 'Satuan maksimal 50 karakter.';
         }
 
         $volume = 1;
-        $volumeMentah = $row[9] ?? null;
+        $volumeMentah = $row[7] ?? null;
 
         if ($volumeMentah !== null && trim((string) $volumeMentah) !== '') {
             if (! is_numeric($volumeMentah) || (float) $volumeMentah !== (float) (int) $volumeMentah) {
@@ -191,7 +358,7 @@ class PendaftaranInventarisController extends Controller
         }
 
         $harga = 0.0;
-        $hargaMentah = trim(str_replace([',', ' '], '', (string) ($row[10] ?? '')));
+        $hargaMentah = trim(str_replace([',', ' '], '', (string) ($row[8] ?? '')));
 
         if ($hargaMentah !== '') {
             if (! is_numeric($hargaMentah)) {
@@ -207,10 +374,8 @@ class PendaftaranInventarisController extends Controller
 
         return [[
             'kode_barang' => $kode,
-            'asal_perolehan' => $asal !== '' ? $asal : null,
             'nama_barang' => $nama,
             'merk_tipe' => $merk !== '' ? $merk : null,
-            'bahan' => $bahan !== '' ? $bahan : null,
             'tanggal_perolehan' => $tanggal ?? now()->toDateString(),
             'satuan' => $satuan !== '' ? $satuan : null,
             'volume' => $volume,
@@ -225,10 +390,8 @@ class PendaftaranInventarisController extends Controller
             ->get()
             ->map(fn (KodeBarang $kode): array => [
                 $kode->kode_barang,
-                '',                          // Sumber Perolehan
                 $kode->uraian,
                 '',                          // Merek / Type
-                '',                          // Bahan
                 now()->day,
                 now()->month,
                 now()->year,
@@ -241,14 +404,14 @@ class PendaftaranInventarisController extends Controller
     }
 
     /**
-     * Tanggal/Bulan/Tahun pada template acuan dipisah ke tiga kolom. Excel
-     * kadang mengirimnya sebagai tanggal utuh, jadi dua bentuk itu diterima.
+     * Tanggal/Bulan/Tahun pada template acuan dipisah ke tiga kolom (D/E/F).
+     * Excel kadang mengirimnya sebagai tanggal utuh, jadi dua bentuk itu diterima.
      *
      * @param  Collection<int, mixed>  $row
      */
     private function tanggalPerolehan(Collection $row): string
     {
-        $tanggal = $row[5] ?? null;
+        $tanggal = $row[3] ?? null;
 
         if ($tanggal instanceof \DateTimeInterface) {
             return Carbon::instance($tanggal)->toDateString();
@@ -267,8 +430,8 @@ class PendaftaranInventarisController extends Controller
         }
 
         $hari = (int) $mentah;
-        $bulan = (int) ($row[6] ?? 0);
-        $tahun = (int) ($row[7] ?? 0);
+        $bulan = (int) ($row[4] ?? 0);
+        $tahun = (int) ($row[5] ?? 0);
 
         if ($tahun < 1900) {
             throw new \RuntimeException('Tahun perolehan wajib diisi: nomor register diulang tiap tahun.');

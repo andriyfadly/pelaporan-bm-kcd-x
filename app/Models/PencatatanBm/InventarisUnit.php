@@ -62,6 +62,13 @@ class InventarisUnit extends Model
     public const KONDISI = ['B' => 'Baik', 'RR' => 'Rusak Ringan', 'RB' => 'Rusak Berat', 'H' => 'Hilang'];
 
     /**
+     * Kondisi yang boleh dipilih di form, sama dengan `edit_kondisi_unit.php`
+     * acuan: hanya B/RR/RB. `H` tetap ada di `KONDISI` untuk data lama dan
+     * tampilan baca-saja.
+     */
+    public const KONDISI_FORM = ['B' => 'Baik', 'RR' => 'Rusak Ringan', 'RB' => 'Rusak Berat'];
+
+    /**
      * Nilai mentah hasil impor/sinkronisasi acuan: barang belum punya rincian
      * kondisi. Bukan pilihan form; dashboad menghitungnya sebagai "Baik".
      */

@@ -78,6 +78,8 @@ export default function Index({ kelompok, filter, canCetak }: Props) {
                     />
                     <a
                         href={`/pencatatan-bm/dokumen/sensus${cari ? `?search=${encodeURIComponent(cari)}` : ''}`}
+                        target="_blank"
+                        rel="noopener"
                         className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 px-3 py-2 text-xs font-bold text-slate-700"
                     >
                         <FileText className="h-3.5 w-3.5" /> Cetak PDF Sensus

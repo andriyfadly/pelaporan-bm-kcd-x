@@ -133,6 +133,7 @@ class InventarisReturnTest extends TestCase
                 'baris' => [[
                     'unit_ids' => [$this->unit->id],
                     'ruang_id' => $this->ruang->id,
+                    'pegawai_id' => $this->pegawai->id,
                     'tanggal' => '2026-03-10',
                 ]],
             ])

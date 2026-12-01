@@ -113,6 +113,7 @@ class InventarisHalamanTest extends TestCase
                 'baris' => [[
                     'unit_ids' => [$units[0]->id, $units[1]->id],
                     'ruang_id' => $ruangA->id,
+                    'pegawai_id' => $pegawai->id,
                     'tanggal' => '2026-04-03',
                 ]],
             ])
@@ -173,7 +174,7 @@ class InventarisHalamanTest extends TestCase
     public function test_halaman_mutasi_menampilkan_riwayat_dan_pilihan(): void
     {
         $ruang = activity()->withoutLogging(fn () => Ruang::create(['sekolah_id' => $this->sekolah->id, 'nama_ruang' => 'Ruang Guru']));
-        activity()->withoutLogging(fn () => Pegawai::create(['sekolah_id' => $this->sekolah->id, 'nama_lengkap' => 'Budi']));
+        $pegawai = activity()->withoutLogging(fn () => Pegawai::create(['sekolah_id' => $this->sekolah->id, 'nama_lengkap' => 'Budi']));
 
         // Mutasi hanya untuk unit yang sudah disalurkan.
         $this->actingAs($this->operator)
@@ -181,6 +182,7 @@ class InventarisHalamanTest extends TestCase
                 'baris' => [[
                     'unit_ids' => [$this->unit->id],
                     'ruang_id' => $ruang->id,
+                    'pegawai_id' => $pegawai->id,
                     'tanggal' => '2026-03-10',
                 ]],
             ])
@@ -215,12 +217,16 @@ class InventarisHalamanTest extends TestCase
         $ruang = activity()->withoutLogging(fn () => Ruang::create([
             'sekolah_id' => $this->sekolah->id, 'nama_ruang' => 'Ruang Guru',
         ]));
+        $pegawai = activity()->withoutLogging(fn () => Pegawai::create([
+            'sekolah_id' => $this->sekolah->id, 'nama_lengkap' => 'Budi',
+        ]));
 
         $this->actingAs($this->operator)
             ->post(route('pencatatan-bm.penyaluran.massal'), [
                 'baris' => [[
                     'unit_ids' => [$this->unit->id],
                     'ruang_id' => $ruang->id,
+                    'pegawai_id' => $pegawai->id,
                     'tanggal' => '2026-03-10',
                 ]],
             ])

@@ -2,7 +2,6 @@
 
 namespace App\Http\Controllers\PencatatanBm;
 
-use App\Exports\InventarisExport;
 use App\Http\Controllers\Concerns\ResolvesSekolah;
 use App\Http\Controllers\Concerns\SearchesText;
 use App\Http\Controllers\Concerns\TenantScope;
@@ -16,6 +15,7 @@ use App\Models\PencatatanBm\InventarisRegisterSequence;
 use App\Models\PencatatanBm\InventarisUnit;
 use App\Models\PencatatanBm\Mutasi;
 use App\Services\PencatatanBm\MutasiInventarisService;
+use App\Services\PencatatanBm\RegisterKronologisService;
 use App\Support\RentangRegister;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Database\Eloquent\Builder;
@@ -31,18 +31,26 @@ use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 use Inertia\Inertia;
 use Inertia\Response;
-use Maatwebsite\Excel\Facades\Excel;
-use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 class InventarisController extends Controller
 {
     use ResolvesSekolah, SearchesText, TenantScope;
 
-    public function __construct(private readonly MutasiInventarisService $mutasi) {}
+    public function __construct(
+        private readonly MutasiInventarisService $mutasi,
+        private readonly RegisterKronologisService $register,
+    ) {}
 
     public function index(Request $request): Response
     {
         $sekolahId = $this->resolveSekolahId($request);
+
+        // Paritas acuan: nomor disusun ulang setiap halaman daftar dibuka
+        // (`import_barang.php:61-70`). Service punya fast path tanpa tulis.
+        if ($sekolahId !== null) {
+            $this->register->susunUlang($sekolahId);
+        }
+
         $search = trim((string) $request->input('search', ''));
         $tahun = (string) $request->input('tahun', '');
         $asal = (string) $request->input('asal', '');
@@ -91,9 +99,8 @@ class InventarisController extends Controller
                 ->distinct()
                 ->orderBy('asal_perolehan')
                 ->pluck('asal_perolehan'),
-            'kondisiList' => InventarisUnit::KONDISI,
+            'kondisiList' => InventarisUnit::KONDISI_FORM,
             'canKelola' => $request->user()->can('kelola-inventaris-bm'),
-            'canCetak' => $request->user()->can('cetak-inventaris-bm'),
         ]);
     }
 
@@ -139,7 +146,7 @@ class InventarisController extends Controller
             'mutasi' => $mutasi,
             'ruangList' => Ruang::where('sekolah_id', $unit->sekolah_id)->orderBy('nama_ruang')->get(['id', 'nama_ruang']),
             'pegawaiList' => Pegawai::where('sekolah_id', $unit->sekolah_id)->orderBy('nama_lengkap')->get(['id', 'nama_lengkap']),
-            'kondisiList' => InventarisUnit::KONDISI,
+            'kondisiList' => InventarisUnit::KONDISI_FORM,
         ]);
     }
 
@@ -335,6 +342,12 @@ class InventarisController extends Controller
             }
         });
 
+        // Penyusunan ulang butuh lock `Sekolah` lebih dulu; memanggilnya di dalam
+        // transaksi di atas (yang sudah mengunci unit) membalik urutan lock.
+        if ($volumeBaru !== null && $volumeBaru !== count($targetIds)) {
+            $this->register->susunUlang($unit->sekolah_id);
+        }
+
         if ($request->hasFile('foto')) {
             app(UnitInventarisController::class)->storeFoto($request, $unit->fresh());
         }
@@ -343,15 +356,22 @@ class InventarisController extends Controller
     }
 
     /**
-     * Volume yang diubah di modal edit: kelebihan unit ditandai `dihapus_manual`
-     * (nomor register tidak dipakai ulang), kekurangan unit ditambah dengan
-     * nomor berikutnya. Sama seperti acuan yang mewajibkan `volume` di form edit.
+     * Volume yang diubah di modal edit: seluruh unit sisa di-reset ke kondisi
+     * `B` lalu kelebihan ditandai `dihapus_manual` / kekurangan ditambah, dan
+     * nomor disusun ulang sampai rapat. Sama seperti acuan
+     * (`import_barang.php:266-299`).
      *
      * @param  Collection<int, InventarisUnit>  $units
      */
     private function sesuaikanVolume(Collection $units, int $volumeBaru, int $tahun, string $penggunaId): void
     {
         $selisih = $volumeBaru - $units->count();
+
+        if ($selisih === 0) {
+            return;
+        }
+
+        InventarisUnit::whereIn('id', $units->pluck('id')->all())->update(['kondisi' => 'B']);
 
         if ($selisih > 0) {
             $contoh = $units->last();
@@ -439,6 +459,10 @@ class InventarisController extends Controller
                 ]);
             }
         });
+
+        // Acuan menghapus baris lalu menomori ulang (`import_barang.php:316-327`);
+        // di sini baris tetap ada untuk histori, tetapi nomornya rapat lagi.
+        $this->register->susunUlang($unit->sekolah_id);
 
         return back()->with('success', 'Data barang berhasil dihapus.');
     }
@@ -664,25 +688,5 @@ class InventarisController extends Controller
     private function statusTampil(): array
     {
         return [InventarisUnit::STATUS_AKTIF, InventarisUnit::STATUS_DIKEMBALIKAN];
-    }
-
-    public function export(Request $request): BinaryFileResponse
-    {
-        $sekolahId = $this->resolveSekolahIdWajib($request);
-        $kondisi = (string) $request->input('kondisi', '');
-
-        $query = InventarisUnit::query()
-            ->where('sekolah_id', $sekolahId)
-            ->whereIn('status', $this->statusTampil())
-            ->when(in_array($kondisi, array_keys(InventarisUnit::KONDISI), true),
-                fn (Builder $q) => $q->where('kondisi', $kondisi))
-            ->orderBy('kode_barang')
-            ->orderBy('tahun_perolehan')
-            ->orderBy('nomor_register');
-
-        return Excel::download(
-            new InventarisExport($query),
-            'inventaris-'.now()->format('Ymd-His').'.xlsx',
-        );
     }
 }

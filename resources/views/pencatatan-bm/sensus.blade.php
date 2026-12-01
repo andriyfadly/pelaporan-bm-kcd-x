@@ -5,7 +5,7 @@
     <title>{{ $judul }} — {{ $sekolah->nama_sekolah }}</title>
     <style>
         @page { size: 330mm 215mm; margin: 15mm; }
-        body { font-family: 'Times New Roman', 'Times', serif; font-size: 9pt; color: #000; margin: 0; }
+        body { font-family: Helvetica, Arial, sans-serif; font-size: 9pt; color: #000; margin: 0; }
         .judul { text-align: center; margin-bottom: 12px; }
         .judul .b1 { font-size: 12pt; font-weight: bold; text-transform: uppercase; }
         .judul .b2 { font-size: 10.5pt; text-transform: uppercase; }
@@ -22,7 +22,7 @@
 @php
     $kelompok = $units
         ->groupBy(fn ($unit): string => $unit->pegawai?->nama_lengkap ?: 'TIDAK TERIDENTIFIKASI')
-        ->sortKeys();
+        ->sortKeys(SORT_NATURAL | SORT_FLAG_CASE);
 @endphp
 
 <div class="judul">

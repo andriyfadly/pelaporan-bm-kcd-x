@@ -1,5 +1,5 @@
-import { Head, router } from '@inertiajs/react';
-import { Fragment, useEffect, useMemo, useState } from 'react';
+import { Head, Link, router, usePage } from '@inertiajs/react';
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import AppLayout from '@/Layouts/AppLayout';
 import Modal from '@/Components/Modal';
 import ConfirmDialog from '@/Components/ConfirmDialog';
@@ -7,8 +7,8 @@ import EmptyState from '@/Components/EmptyState';
 import SearchInput from '@/Components/SearchInput';
 import FieldLabel, { WajibNote } from '@/Components/FieldLabel';
 import { bukaPdfDokumen } from '@/Utils/dokumen';
-import { tanggalHariIni } from '@/Utils/format';
-import { Download, FileText, Pencil, Plus, RotateCcw, Save } from 'lucide-react';
+import { formatTanggalTabel, formatTanggalWaktu, getNamaBulan, tanggalHariIni } from '@/Utils/format';
+import { Download, FileText, Home, Pencil, Plus, RotateCcw, Save } from 'lucide-react';
 
 interface Baris {
     id: string;
@@ -16,6 +16,7 @@ interface Baris {
     kode_barang: string;
     nama_barang: string | null;
     merk_tipe: string | null;
+    hari_perolehan: number | null;
     tanggal_perolehan: string | null;
     bulan_perolehan: number | null;
     tahun_perolehan: number;
@@ -31,6 +32,7 @@ interface Baris {
     sisa: number;
     sisa_unit_ids: string[];
     pemisah_tahun: boolean;
+    pembatas_barang: boolean;
 }
 
 interface Opsi {
@@ -39,50 +41,71 @@ interface Opsi {
     nama_lengkap?: string;
 }
 
+interface RiwayatDokumen {
+    id: string;
+    nomor: string | null;
+    tanggal: string | null;
+    dibuat: string | null;
+    nama_penerima: string | null;
+}
+
+interface Draft extends Record<string, { ruang_id: string; pegawai_id: string; keterangan: string }> {}
+
 interface Props {
     baris: Baris[];
     ruangList: Opsi[];
     pegawaiList: Opsi[];
-    bulanList: { value: number; label: string }[];
+    bulanList: number[];
     tahunList: number[];
     filter: { search: string; bulan: string; tahun: string };
     asalList: string[];
-    kondisiList: Record<string, string>;
     nomorBastBerikutnya: string | null;
     canMutasi: boolean;
     canCetak: boolean;
 }
 
-const rupiah = (nilai: number) =>
-    new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(nilai);
+/** Acuan menyimpan draft isian di localStorage (`buku_salur.php:1412-1465`). */
+const KUNCI_DRAFT = 'penyaluranDrafts';
+
+/**
+ * Acuan mencetak harga dengan `number_format($harga, 2, ",", ".")`:
+ * `2.000.000,00` (`buku_salur.php:1037`).
+ */
+const nominal = (nilai: number) =>
+    nilai.toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 export default function Index({ baris, ruangList, pegawaiList, bulanList, tahunList, filter, asalList, nomorBastBerikutnya, canMutasi, canCetak }: Props) {
-    const [draft, setDraft] = useState<Record<string, { ruang_id: string; pegawai_id: string; keterangan: string }>>({});
+    const halaman = usePage<{ auth: { user: { sekolah: { nama_sekolah: string } | null } } }>().props;
+    const namaSekolah = halaman.auth.user.sekolah?.nama_sekolah ?? '';
+
+    const [draft, setDraft] = useState<Draft>({});
+    const draftDimuat = useRef(false);
 
     const [modalRekap, setModalRekap] = useState(false);
     const [rekap, setRekap] = useState({
         filter: 'semua',
-        tahun: String(new Date().getFullYear()),
+        tahun: '',
         asal: [] as string[],
-        tahun_dari: '',
-        semester_dari: '1',
-        tahun_sampai: '',
-        semester_sampai: '2',
-        ruang: '',
-        urutRuang: false,
     });
-    const [perHalaman, setPerHalaman] = useState(25);
-    const [halaman, setHalaman] = useState(1);
     const tanggal = tanggalHariIni();
-    const [terpilih, setTerpilih] = useState<string[]>([]);
+    const [pending, setPending] = useState<string[]>([]);
+    // Paket = beberapa baris unit yang disimpan sebagai SATU baris rentang
+    // register (acuan `buatPaket`). Ditampilkan tetap 1 unit per baris.
+    const [paket, setPaket] = useState<string[][]>([]);
+    // Kolom centang & tombol Paket tersembunyi sampai tombol `Pilih` ditekan,
+    // sama seperti `$(".cekRowCol").slideToggle()` di acuan.
+    const [modePilih, setModePilih] = useState(false);
     const [menuAksi, setMenuAksi] = useState<string | null>(null);
     const [proses, setProses] = useState(false);
     const [peringatan, setPeringatan] = useState<string | null>(null);
-    const [modal, setModal] = useState<{ jenis: 'bast' | 'fakta' | 'edit'; id: string } | null>(null);
     const [galatModal, setGalatModal] = useState<string | null>(null);
+    const [modal, setModal] = useState<{ jenis: 'bast' | 'fakta' | 'edit'; id: string } | null>(null);
     const [modalReset, setModalReset] = useState<Baris | null>(null);
     const [prosesModal, setProsesModal] = useState(false);
     const [editPenerima, setEditPenerima] = useState({ ruang_id: '', pegawai_id: '' });
+    const [tanggalDokumen, setTanggalDokumen] = useState(tanggal);
+    const [riwayat, setRiwayat] = useState<RiwayatDokumen[]>([]);
+    const [riwayatMemuat, setRiwayatMemuat] = useState(false);
 
     const nilaiBaris = (b: Baris) => ({
         ruang_id: draft[b.id]?.ruang_id ?? b.ruang_id ?? '',
@@ -90,40 +113,96 @@ export default function Index({ baris, ruangList, pegawaiList, bulanList, tahunL
         keterangan: draft[b.id]?.keterangan ?? b.keterangan ?? '',
     });
 
-    const nilaiVol = (b: Baris) => b.sisa;
-
     const barisAktif = (id: string) => baris.find((b) => b.id === id) ?? null;
+
+    /**
+     * Rentang register paket yang memuat baris ini, mis. `001-003`. Grid tetap
+     * 1 baris = 1 unit (aturan `.ai/rules/pencatatan-bm.md`); paket hanya
+     * menyatukan cara simpan: satu baris rentang di server, seperti acuan.
+     */
+    const paketBaris = (b: Baris): string | null => {
+        const grup = paket.find((g) => g.includes(b.id));
+
+        if (grup === undefined) {
+            return null;
+        }
+
+        const nomor = grup
+            .map((id) => Number(barisAktif(id)?.nomor_register ?? 0))
+            .filter((n) => n > 0)
+            .sort((x, y) => x - y);
+
+        return `${String(nomor[0]).padStart(3, '0')}-${String(nomor[nomor.length - 1]).padStart(3, '0')}`;
+    };
+
+    // Filter/reload bisa membuang baris; grup paket yang anggotanya hilang
+    // dibuang juga supaya tidak menyimpan id mati.
+    useEffect(() => {
+        const idAda = new Set(baris.map((b) => b.id));
+        setPaket((lama) => lama
+            .map((grup) => grup.filter((id) => idAda.has(id)))
+            .filter((grup) => grup.length > 1));
+    }, [baris]);
 
     const adaPerubahan = useMemo(() => Object.keys(draft).length > 0, [draft]);
 
-    const totalHalaman = perHalaman === 0 ? 1 : Math.max(1, Math.ceil(baris.length / perHalaman));
-    const mulai = perHalaman === 0 ? 0 : (halaman - 1) * perHalaman;
-    const tampil = (perHalaman === 0
-        ? baris.map((b, index) => ({ b, index }))
-        : baris.slice(mulai, mulai + perHalaman).map((b, i) => ({ b, index: mulai + i })));
+    // Acuan mematikan `.cekRow` pada baris yang sudah ada di DB
+    // (`buku_salur.php:1229-1232`) dan `checkAll` melompati `.disable-row`
+    // (`:1370`); hanya baris yang belum disalurkan yang boleh dicentang.
+    const bisaDipilih = useMemo(() => baris.filter((b) => !b.sudah_disalurkan), [baris]);
 
+    // Pulihkan draft setelah mount; jangan menimpa ketikan pengguna di sesi ini.
     useEffect(() => {
-        setHalaman(1);
-    }, [filter.search, filter.bulan, filter.tahun, perHalaman]);
+        if (draftDimuat.current) {
+            return;
+        }
 
-    // Filter/reload bisa menghapus baris; buang draft milik ID yang sudah tidak ada.
-    useEffect(() => {
-        const ids = new Set(baris.map((b) => b.id));
-        setDraft((lama) => Object.fromEntries(Object.entries(lama).filter(([id]) => ids.has(id))));
+        draftDimuat.current = true;
+
+        try {
+            const tersimpan = JSON.parse(localStorage.getItem(KUNCI_DRAFT) ?? '{}') as Draft;
+            const idAda = new Set(baris.map((b) => b.id));
+            const bersih = Object.fromEntries(Object.entries(tersimpan).filter(([id]) => idAda.has(id)));
+
+            setDraft((lama) => ({ ...bersih, ...lama }));
+        } catch {
+            // Draft rusak bukan alasan memblokir halaman; mulai dari kosong.
+        }
     }, [baris]);
+
+    // Debuonce 400 ms: draft dari halaman lain/ID mati dibuang.
+    useEffect(() => {
+        if (!draftDimuat.current) {
+            return;
+        }
+
+        const idAda = new Set(baris.map((b) => b.id));
+        const tersimpan: Draft = {};
+
+        Object.entries(draft).forEach(([id, nilai]) => {
+            if (!idAda.has(id)) {
+                return;
+            }
+
+            if (nilai.ruang_id || nilai.pegawai_id || nilai.keterangan) {
+                tersimpan[id] = nilai;
+            }
+        });
+
+        const timer = setTimeout(() => {
+            localStorage.setItem(KUNCI_DRAFT, JSON.stringify(tersimpan));
+        }, 400);
+
+        return () => clearTimeout(timer);
+    }, [draft, baris]);
 
     const setBaris = (b: Baris, patch: Partial<{ ruang_id: string; pegawai_id: string; keterangan: string }>) => {
         setDraft((lama) => ({ ...lama, [b.id]: { ...nilaiBaris(b), ...patch } }));
     };
 
-    const toggleTerpilih = (id: string) => {
-        setTerpilih((lama) => (lama.includes(id) ? lama.filter((x) => x !== id) : [...lama, id]));
-    };
-
-    const semuaTerpilih = tampil.length > 0 && tampil.every(({ b }) => terpilih.includes(b.id));
-
-    const toggleSemuaTerpilih = () => {
-        setTerpilih(semuaTerpilih ? [] : tampil.map(({ b }) => b.id));
+    const togglePilih = (id: string) => {
+        setPending((lama) => (lama.includes(id) ? lama.filter((x) => x !== id) : [...lama, id]));
+        setMenuAksi(null);
     };
 
     const cari = (patch: Record<string, string>) => {
@@ -131,38 +210,117 @@ export default function Index({ baris, ruangList, pegawaiList, bulanList, tahunL
     };
 
     const simpan = () => {
-        const terisi = Object.keys(draft)
-            .map((id) => barisAktif(id))
-            .filter((b): b is Baris => b !== null && nilaiBaris(b).ruang_id !== '');
+        // Acuan menyimpan hanya baris yang lokasi DAN penerimanya terisi
+        // (`buku_salur.php:452`). Baris paket tersimpan sebagai satu rentang.
+        const terisi = baris.filter(
+            (b) => draft[b.id] !== undefined && nilaiBaris(b).ruang_id !== '' && nilaiBaris(b).pegawai_id !== '',
+        );
+        const idTerisi = new Set(terisi.map((b) => b.id));
+        const sudahDipakai = new Set<string>();
 
-        if (terisi.length === 0) {
-            setPeringatan('Belum ada baris yang diisi lokasi/ruang.');
+        const payload: {
+            unit_ids: string[];
+            vol: number;
+            ruang_id: string;
+            pegawai_id: string;
+            keterangan: string | null;
+            tanggal: string;
+        }[] = [];
+
+        terisi.forEach((b) => {
+            if (sudahDipakai.has(b.id)) {
+                return;
+            }
+
+            const grup = paket.find((g) => g.includes(b.id));
+
+            // Anggota paket disimpan bersama hanya bila seluruh anggotanya
+            // terisi; kalau tidak, baris itu tetap disimpan sendiri.
+            const anggota = grup !== undefined && grup.every((id) => idTerisi.has(id))
+                ? grup
+                    .map((id) => barisAktif(id))
+                    .filter((x): x is Baris => x !== null && !x.sudah_disalurkan)
+                : [b];
+
+            anggota.forEach((x) => sudahDipakai.add(x.id));
+            const kepala = anggota[0] ?? b;
+
+            payload.push({
+                unit_ids: anggota.flatMap((x) => x.sisa_unit_ids),
+                vol: anggota.reduce((total, x) => total + x.sisa, 0),
+                ruang_id: nilaiBaris(kepala).ruang_id,
+                pegawai_id: nilaiBaris(kepala).pegawai_id,
+                keterangan: nilaiBaris(kepala).keterangan || null,
+                tanggal,
+            });
+        });
+
+        if (payload.length === 0) {
+            setPeringatan('Tidak ada data untuk disimpan!');
             return;
         }
 
         setProses(true);
         router.post(
             '/pencatatan-bm/penyaluran',
-            {
-                baris: terisi.map((b) => ({
-                    unit_ids: b.sisa_unit_ids,
-                    vol: nilaiVol(b),
-                    ruang_id: nilaiBaris(b).ruang_id,
-                    pegawai_id: nilaiBaris(b).pegawai_id || null,
-                    keterangan: nilaiBaris(b).keterangan || null,
-                    tanggal,
-                })),
-            },
+            { baris: payload },
             {
                 preserveScroll: true,
                 onSuccess: () => {
                     setDraft({});
+                    setPaket([]);
+                    setPending([]);
                     setPeringatan(null);
+                    localStorage.removeItem(KUNCI_DRAFT);
                 },
                 onError: (errors) => setPeringatan(Object.values(errors)[0] ?? 'Gagal menyimpan penyaluran.'),
                 onFinish: () => setProses(false),
             },
         );
+    };
+
+    /** Gabungkan baris terpilih menjadi satu paket register (acuan `buatPaket`). */
+    const buatPaket = () => {
+        const dipilih = pending
+            .map((id) => barisAktif(id))
+            .filter((b): b is Baris => b !== null && !b.sudah_disalurkan);
+
+        if (dipilih.length < 2) {
+            setPeringatan('Pilih minimal 2 baris untuk digabung!');
+            return;
+        }
+
+        const acuan = dipilih[0];
+        const bedaBarang = dipilih.some(
+            (b) =>
+                b.nama_barang !== acuan.nama_barang ||
+                b.merk_tipe !== acuan.merk_tipe ||
+                b.kode_barang !== acuan.kode_barang ||
+                b.harga_satuan !== acuan.harga_satuan,
+        );
+
+        if (bedaBarang) {
+            setPeringatan('Nama Barang, Merk/Tipe, Kode Barang, dan Harga Satuan harus sama.');
+            return;
+        }
+
+        const bedaTujuan = dipilih.some(
+            (b) => nilaiBaris(b).pegawai_id !== nilaiBaris(acuan).pegawai_id || nilaiBaris(b).ruang_id !== nilaiBaris(acuan).ruang_id,
+        );
+
+        if (bedaTujuan) {
+            setPeringatan('Nama Penerima atau Lokasi tidak sama. Samakan dulu sebelum buat paket.');
+            return;
+        }
+
+        const nomor = dipilih.map((b) => Number(b.nomor_register)).sort((a, b) => a - b);
+        const rentang = `${String(nomor[0]).padStart(3, '0')}-${String(nomor[nomor.length - 1]).padStart(3, '0')}`;
+
+        // Baris pertama jadi kepala paket; anggota lain ikut tersimpan dalam
+        // satu baris rentang dan disembunyikan dari grid.
+        setPaket((lama) => [...lama.filter((grup) => !grup.some((id) => pending.includes(id))), pending]);
+        setPending([]);
+        setPeringatan(`Paket ${rentang} berhasil dibuat.`);
     };
 
     const bukaAksi = (jenis: 'bast' | 'fakta' | 'edit', b: Baris) => {
@@ -171,12 +329,37 @@ export default function Index({ baris, ruangList, pegawaiList, bulanList, tahunL
             return;
         }
 
+        setGalatModal(null);
+        setTanggalDokumen(tanggal);
+        setRiwayat([]);
+
         if (jenis === 'edit') {
             setEditPenerima({ ruang_id: b.ruang_id ?? '', pegawai_id: b.pegawai_id ?? '' });
+        } else {
+            muatRiwayat(jenis, b);
         }
 
-        setGalatModal(null);
         setModal({ jenis, id: b.id });
+    };
+
+    const muatRiwayat = async (jenis: 'bast' | 'fakta', b: Baris) => {
+        setRiwayatMemuat(true);
+
+        try {
+            const parameter = new URLSearchParams();
+            b.unit_ids.forEach((id) => parameter.append('unit_ids[]', id));
+            parameter.set('jenis', jenis === 'bast' ? 'bast' : 'fakta_integritas');
+
+            const res = await fetch(`/pencatatan-bm/penyaluran/riwayat?${parameter.toString()}`, {
+                headers: { Accept: 'application/json' },
+            });
+
+            if (res.ok) {
+                setRiwayat((await res.json()) as RiwayatDokumen[]);
+            }
+        } finally {
+            setRiwayatMemuat(false);
+        }
     };
 
     const simpanPenerima = () => {
@@ -189,7 +372,7 @@ export default function Index({ baris, ruangList, pegawaiList, bulanList, tahunL
             return;
         }
 
-        if (editPenerima.ruang_id === '') {
+        if (editPenerima.pegawai_id === '') {
             setPeringatan('Pilih penerima dulu!');
             return;
         }
@@ -199,8 +382,8 @@ export default function Index({ baris, ruangList, pegawaiList, bulanList, tahunL
             '/pencatatan-bm/penyaluran/penerima-massal',
             {
                 unit_ids: b.unit_ids,
-                ruang_id: editPenerima.ruang_id,
-                pegawai_id: editPenerima.pegawai_id || null,
+                ruang_id: editPenerima.ruang_id || null,
+                pegawai_id: editPenerima.pegawai_id,
             },
             {
                 preserveScroll: true,
@@ -248,7 +431,7 @@ export default function Index({ baris, ruangList, pegawaiList, bulanList, tahunL
         setGalatModal(null);
         router.post(
             '/pencatatan-bm/dokumen/bast-baris',
-            { unit_ids: b.unit_ids, tanggal },
+            { unit_ids: b.unit_ids, tanggal: tanggalDokumen },
             {
                 preserveScroll: true,
                 onSuccess: (page) => {
@@ -279,7 +462,7 @@ export default function Index({ baris, ruangList, pegawaiList, bulanList, tahunL
         setGalatModal(null);
         router.post(
             `/pencatatan-bm/dokumen/fakta-integritas/${pegawaiId}`,
-            { tanggal },
+            { tanggal: tanggalDokumen },
             {
                 preserveScroll: true,
                 onSuccess: (page) => {
@@ -296,50 +479,123 @@ export default function Index({ baris, ruangList, pegawaiList, bulanList, tahunL
         );
     };
 
+    const unduhRiwayat = (dokumen: RiwayatDokumen) => {
+        // Tautan `<a>` dinamis: `window.open` diblokir popup blocker pada
+        // callback async (`docs` §Unduhan PDF).
+        const link = document.createElement('a');
+        link.href = `/pencatatan-bm/dokumen/${dokumen.id}/pdf`;
+        link.style.display = 'none';
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+    };
+
+    const bukaRekap = () => {
+        if (rekap.filter === 'tahun_sumber') {
+            if (!rekap.tahun) {
+                setPeringatan('Harap pilih Tahun terlebih dahulu!');
+                return;
+            }
+
+            if (rekap.asal.length === 0) {
+                setPeringatan('Harap centang minimal satu Sumber Perolehan!');
+                return;
+            }
+        }
+
+        const params = new URLSearchParams({ filter: rekap.filter });
+
+        if (rekap.filter === 'tahun_sumber') {
+            params.set('tahun', rekap.tahun);
+            rekap.asal.forEach((a) => params.append('asal[]', a));
+        }
+
+        setModalRekap(false);
+        window.open(`/pencatatan-bm/rekap-penyaluran?${params.toString()}`, '_blank');
+    };
+
     return (
         <AppLayout>
             <Head title="Buku Penyaluran" />
 
             <div className="space-y-5">
-                <header>
-                    <h1 className="text-xl font-bold text-slate-800">Buku Penyaluran Belanja Modal</h1>
-                    <p className="text-sm text-slate-500">Peralatan dan mesin — isi penerima lalu simpan seluruh baris.</p>
+                <header className="relative text-center">
+                    <h1 className="text-xl font-bold text-slate-800">BUKU PENYALURAN BELANJA MODAL</h1>
+                    <p className="text-base font-bold text-slate-700">PERALATAN DAN MESIN</p>
+                    <p className="text-lg font-bold uppercase text-slate-800">{namaSekolah}</p>
+                    {/* Acuan menaruh tombol Dashboard di pojok kanan kop halaman
+                        (`buku_salur.php:790-793`). */}
+                    <Link
+                        href="/pencatatan-bm"
+                        className="mt-2 inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-blue-600 px-3 py-2 text-xs font-bold text-white sm:absolute sm:right-0 sm:top-0 sm:mt-0"
+                    >
+                        <Home className="h-4 w-4" /> Dashboard
+                    </Link>
                 </header>
 
                 <section className="rounded-2xl border border-slate-200 bg-white p-4">
                     <div className="flex flex-wrap items-end gap-3">
                         <SearchInput
+                            id="filterBarang"
                             value={filter.search}
                             onChange={(value) => cari({ search: value })}
                             debounceMs={350}
-                            placeholder="Cari nama barang, merk/tipe, atau kode barang..."
+                            placeholder="Cari nama barang atau merk/tipe..."
                             ariaLabel="Cari barang penyaluran"
                             className="w-full sm:w-72"
                         />
                         <select
+                            id="filterBulan"
                             value={filter.bulan}
                             onChange={(e) => cari({ bulan: e.target.value })}
-                            className="rounded-xl border border-slate-300 px-3 py-2 text-sm"
+                            aria-label="Filter bulan perolehan"
+                            className="min-h-10 rounded-xl border border-slate-300 px-3 py-2 text-sm"
                         >
-                            <option value="">Semua Bulan</option>
+                            <option value="">-- Semua Bulan --</option>
                             {bulanList.map((b) => (
-                                <option key={b.value} value={b.value}>{b.label}</option>
+                                <option key={b} value={b}>{getNamaBulan(b)}</option>
                             ))}
                         </select>
                         <select
+                            id="filterTahun"
                             value={filter.tahun}
                             onChange={(e) => cari({ tahun: e.target.value })}
-                            className="rounded-xl border border-slate-300 px-3 py-2 text-sm"
+                            aria-label="Filter tahun perolehan"
+                            className="min-h-10 rounded-xl border border-slate-300 px-3 py-2 text-sm"
                         >
-                            <option value="">Semua Tahun</option>
+                            <option value="">-- Semua Tahun --</option>
                             {tahunList.map((t) => (
                                 <option key={t} value={t}>{t}</option>
                             ))}
                         </select>
                         <button
                             type="button"
-                            onClick={() => cari({ search: '', bulan: '', tahun: '' })}
-                            className="rounded-xl border border-slate-300 px-3 py-2 text-sm font-semibold text-slate-600"
+                            id="btnPilihBaris"
+                            onClick={() => {
+                                setModePilih((lama) => !lama);
+                                setPending([]);
+                            }}
+                            className="min-h-10 rounded-xl border border-amber-300 bg-amber-100 px-3 py-2 text-sm font-semibold text-slate-800"
+                        >
+                            Pilih
+                        </button>
+                        {modePilih && (
+                            <button
+                                type="button"
+                                id="buatPaket"
+                                onClick={buatPaket}
+                                className="min-h-10 rounded-xl bg-blue-600 px-3 py-2 text-sm font-bold text-white"
+                            >
+                                Paket
+                            </button>
+                        )}
+                        <button
+                            type="button"
+                            id="btnRefresh"
+                            // Acuan: `location.reload()` — memuat ulang filter yang
+                            // sedang aktif, bukan mengosongkannya (`buku_salur.php:1381`).
+                            onClick={() => router.reload()}
+                            className="min-h-10 rounded-xl border border-slate-300 px-3 py-2 text-sm font-semibold text-slate-600"
                         >
                             Refresh Filter
                         </button>
@@ -361,35 +617,51 @@ export default function Index({ baris, ruangList, pegawaiList, bulanList, tahunL
                     ) : (
                         <>
                         <ul className="divide-y divide-slate-100 md:hidden">
-                            {tampil.map(({ b, index }) => {
+                            {baris.map((b, index) => {
                                 const nilai = nilaiBaris(b);
                                 return (
                                     <li key={b.id} className="space-y-3 p-4">
                                         <div className="flex items-start justify-between gap-2">
+                                            {modePilih && (
+                                                <input
+                                                    type="checkbox"
+                                                    checked={pending.includes(b.id)}
+                                                    disabled={b.sudah_disalurkan}
+                                                    onChange={() => togglePilih(b.id)}
+                                                    aria-label={`Pilih baris ${index + 1}`}
+                                                    className="mt-1 shrink-0 rounded border-slate-300"
+                                                />
+                                            )}
                                             <div className="min-w-0">
                                                 <p className="truncate text-sm font-bold text-slate-800">{b.nama_barang ?? '-'}</p>
                                                 <p className="text-xs text-slate-500">{b.merk_tipe ?? '-'} · {b.kode_barang}</p>
                                             </div>
                                             <span className="shrink-0 rounded-full border border-slate-200 px-2 py-0.5 font-mono text-xs text-slate-600">
                                                 {b.nomor_register}
+                                                {paketBaris(b) !== null && <span className="ml-1 text-emerald-700">dalam {paketBaris(b)}</span>}
                                             </span>
                                         </div>
 
                                         <dl className="grid grid-cols-2 gap-x-3 gap-y-1 text-xs">
-                                            <dt className="text-slate-500">Tanggal</dt>
-                                            <dd className="text-right text-slate-700">{b.tanggal_perolehan ?? '-'}</dd>
+                                            <dt className="text-slate-500">Tgl / Bln / Thn</dt>
+                                            <dd className="text-right text-slate-700">
+                                                {b.hari_perolehan ?? '-'} / {b.bulan_perolehan ?? '-'} / {b.tahun_perolehan}
+                                            </dd>
                                             <dt className="text-slate-500">Pengadaan</dt>
                                             <dd className="text-right text-slate-700">{b.volume_pengadaan} {b.satuan ?? 'Unit'}</dd>
                                             <dt className="text-slate-500">Harga satuan</dt>
-                                            <dd className="text-right text-slate-700">{rupiah(b.harga_satuan)}</dd>
-                                            <dt className="text-slate-500">Sisa</dt>
-                                            <dd className="text-right text-slate-700">{b.sisa} dari {b.volume}</dd>
+                                            <dd className="text-right text-slate-700">{nominal(b.harga_satuan)}</dd>
+                                            <dt className="text-slate-500">Vol Penyaluran</dt>
+                                            <dd className="text-right text-slate-700">
+                                                {b.volume}
+                                                {b.sudah_disalurkan ? ' (sudah)' : ` (sisa ${b.sisa})`}
+                                            </dd>
                                         </dl>
 
                                         <div className="grid grid-cols-1 gap-2">
-                                            <FieldLabel label="Ruang" required>
-                                                Ruang
+                                            <FieldLabel label="Lokasi" htmlFor={`ruang-mobile-${b.id}`} required>
                                                 <select
+                                                    id={`ruang-mobile-${b.id}`}
                                                     value={nilai.ruang_id}
                                                     disabled={b.sudah_disalurkan || !canMutasi}
                                                     onChange={(e) => setBaris(b, { ruang_id: e.target.value })}
@@ -402,9 +674,9 @@ export default function Index({ baris, ruangList, pegawaiList, bulanList, tahunL
                                                     ))}
                                                 </select>
                                             </FieldLabel>
-                                            <label className="block text-xs font-semibold text-slate-600">
-                                                Nama Penerima
+                                            <FieldLabel label="Nama Penerima" htmlFor={`penerima-mobile-${b.id}`} required>
                                                 <select
+                                                    id={`penerima-mobile-${b.id}`}
                                                     value={nilai.pegawai_id}
                                                     disabled={b.sudah_disalurkan || !canMutasi}
                                                     onChange={(e) => setBaris(b, { pegawai_id: e.target.value })}
@@ -416,14 +688,14 @@ export default function Index({ baris, ruangList, pegawaiList, bulanList, tahunL
                                                         <option key={p.id} value={p.id}>{(p.nama_lengkap ?? '').toUpperCase()}</option>
                                                     ))}
                                                 </select>
-                                            </label>
+                                            </FieldLabel>
                                             <div className="grid grid-cols-2 gap-2">
                                                 <label className="block text-xs font-semibold text-slate-600">
                                                     Vol Penyaluran
                                                     <input
                                                         type="number"
                                                         readOnly
-                                                        value={nilaiVol(b)}
+                                                        value={b.volume}
                                                         aria-label={`Jumlah disalurkan baris ${index + 1}`}
                                                         placeholder="1"
                                                         className="mt-1 min-h-10 w-full rounded-lg border border-slate-300 bg-slate-50 px-2 py-1 text-center text-xs"
@@ -482,14 +754,16 @@ export default function Index({ baris, ruangList, pegawaiList, bulanList, tahunL
                                     <th className="border border-slate-200 px-2 py-2" rowSpan={2}>KODE BARANG</th>
                                     <th className="border border-slate-200 bg-emerald-800 px-2 py-2 text-white" colSpan={6}>PENGADAAN</th>
                                     <th className="border border-slate-200 bg-emerald-800 px-2 py-2 text-white" colSpan={3}>PENYALURAN</th>
-                                    <th className="border border-slate-200 px-2 py-2" rowSpan={2}>
-                                        <input
-                                            type="checkbox"
-                                            checked={semuaTerpilih}
-                                            onChange={toggleSemuaTerpilih}
-                                            aria-label="Pilih semua baris"
-                                        />
-                                    </th>
+                                    {modePilih && (
+                                        <th className="border border-slate-200 px-2 py-2" rowSpan={2}>
+                                            <input
+                                                type="checkbox"
+                                                checked={bisaDipilih.length > 0 && pending.length === bisaDipilih.length}
+                                                onChange={() => setPending(pending.length === bisaDipilih.length ? [] : bisaDipilih.map((b) => b.id))}
+                                                aria-label="Pilih semua baris"
+                                            />
+                                        </th>
+                                    )}
                                     <th className="border border-slate-200 px-2 py-2" rowSpan={2}>NO.REG</th>
                                     <th className="border border-slate-200 px-2 py-2" rowSpan={2}>KET</th>
                                     <th className="border border-slate-200 px-2 py-2" rowSpan={2}>AKSI</th>
@@ -507,29 +781,40 @@ export default function Index({ baris, ruangList, pegawaiList, bulanList, tahunL
                                 </tr>
                             </thead>
                             <tbody>
-                                {tampil.map(({ b, index }) => {
+                                {baris.map((b, index) => {
                                     const nilai = nilaiBaris(b);
 
                                     return (
                                         <Fragment key={b.id}>
                                             {b.pemisah_tahun && (
                                                 <tr aria-hidden="true" className="h-1 bg-emerald-600">
-                                                    <td colSpan={18} className="p-0" />
+                                                    <td colSpan={modePilih ? 17 : 16} className="p-0" />
                                                 </tr>
                                             )}
-                                            <tr className={b.sudah_disalurkan ? 'text-slate-500' : 'text-slate-700'}>
+                                            {/* Acuan menebalkan garis bawah baris sebelumnya saat
+                                                barang berganti: `border-bottom-barang` hijau
+                                                (`buku_salur.php:689,1319-1340`). */}
+                                            {b.pembatas_barang && (
+                                                <tr aria-hidden="true" className="h-1 bg-emerald-600">
+                                                    <td colSpan={modePilih ? 17 : 16} className="p-0" />
+                                                </tr>
+                                            )}
+                                            {/* Acuan mewarnai baris yang sudah disalurkan abu-abu
+                                                (`buku_salur.php:692-699`). */}
+                                            <tr className={b.sudah_disalurkan ? 'bg-slate-200 text-slate-600' : 'text-slate-700'}>
                                                 <td className="border border-slate-100 px-2 py-2 text-center">{index + 1}</td>
                                                 <td className="border border-slate-100 px-2 py-2">{b.nama_barang ?? '-'}</td>
                                                 <td className="border border-slate-100 px-2 py-2">{b.merk_tipe ?? '-'}</td>
                                                 <td className="border border-slate-100 px-2 py-2 font-mono">{b.kode_barang}</td>
-                                                <td className="border border-slate-100 px-2 py-2">{b.tanggal_perolehan ?? '-'}</td>
+                                                <td className="border border-slate-100 px-2 py-2 text-center">{b.hari_perolehan ?? '-'}</td>
                                                 <td className="border border-slate-100 px-2 py-2 text-center">{b.bulan_perolehan ?? '-'}</td>
                                                 <td className="border border-slate-100 px-2 py-2 text-center">{b.tahun_perolehan}</td>
                                                 <td className="border border-slate-100 px-2 py-2 text-center">{b.volume_pengadaan}</td>
                                                 <td className="border border-slate-100 px-2 py-2">{b.satuan ?? '-'}</td>
-                                                <td className="border border-slate-100 px-2 py-2 whitespace-nowrap text-right">{rupiah(b.harga_satuan)}</td>
+                                                <td className="border border-slate-100 px-2 py-2 whitespace-nowrap text-right">{nominal(b.harga_satuan)}</td>
                                                 <td className="border border-slate-100 px-2 py-2">
                                                     <select
+                                                        id={`ruang-tabel-${b.id}`}
                                                         value={nilai.ruang_id}
                                                         disabled={b.sudah_disalurkan || !canMutasi}
                                                         onChange={(e) => setBaris(b, { ruang_id: e.target.value })}
@@ -544,6 +829,7 @@ export default function Index({ baris, ruangList, pegawaiList, bulanList, tahunL
                                                 </td>
                                                 <td className="border border-slate-100 px-2 py-2">
                                                     <select
+                                                        id={`penerima-tabel-${b.id}`}
                                                         value={nilai.pegawai_id}
                                                         disabled={b.sudah_disalurkan || !canMutasi}
                                                         onChange={(e) => setBaris(b, { pegawai_id: e.target.value })}
@@ -560,22 +846,28 @@ export default function Index({ baris, ruangList, pegawaiList, bulanList, tahunL
                                                     <input
                                                         type="number"
                                                         readOnly
-                                                        value={nilaiVol(b)}
+                                                        value={b.volume}
                                                         aria-label={`Jumlah disalurkan baris ${index + 1}`}
                                                         placeholder="1"
                                                         className="w-14 rounded-lg border border-slate-300 bg-slate-50 px-2 py-1 text-center text-xs"
                                                     />
                                                 </td>
-                                                <td className="border border-slate-100 px-2 py-2 text-center">
-                                                    <input
-                                                        type="checkbox"
-                                                        checked={terpilih.includes(b.id)}
-                                                        onChange={() => toggleTerpilih(b.id)}
-                                                        aria-label={`Pilih baris ${index + 1}`}
-                                                        className="rounded border-slate-300"
-                                                    />
+                                                {modePilih && (
+                                                    <td className="border border-slate-100 px-2 py-2 text-center">
+                                                        <input
+                                                            type="checkbox"
+                                                            checked={pending.includes(b.id)}
+                                                            disabled={b.sudah_disalurkan}
+                                                            onChange={() => togglePilih(b.id)}
+                                                            aria-label={`Pilih baris ${index + 1}`}
+                                                            className="rounded border-slate-300"
+                                                        />
+                                                    </td>
+                                                )}
+                                                <td className="border border-slate-100 px-2 py-2 font-mono">
+                                                    {b.nomor_register}
+                                                    {paketBaris(b) !== null && <span className="ml-1 text-emerald-700">({paketBaris(b)})</span>}
                                                 </td>
-                                                <td className="border border-slate-100 px-2 py-2 font-mono">{b.nomor_register}</td>
                                                 <td className="border border-slate-100 px-2 py-2">
                                                     <input
                                                         value={nilai.keterangan}
@@ -632,49 +924,6 @@ export default function Index({ baris, ruangList, pegawaiList, bulanList, tahunL
                         </div>
                         </>
                     )}
-
-                    {baris.length > 0 && (
-                        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 px-4 py-3 text-xs text-slate-600">
-                            <label className="flex items-center gap-2">
-                                Tampilkan
-                                <select
-                                    value={perHalaman}
-                                    onChange={(e) => setPerHalaman(Number(e.target.value))}
-                                    className="rounded-lg border border-slate-300 px-2 py-1"
-                                >
-                                    <option value={10}>10</option>
-                                    <option value={25}>25</option>
-                                    <option value={50}>50</option>
-                                    <option value={100}>100</option>
-                                    <option value={0}>Semua</option>
-                                </select>
-                                data per halaman
-                            </label>
-                            <div className="flex items-center gap-2">
-                                <button
-                                    type="button"
-                                    disabled={halaman <= 1}
-                                    onClick={() => setHalaman((n) => Math.max(1, n - 1))}
-                                    aria-label="Halaman sebelumnya"
-                                    className="inline-flex min-h-10 min-w-10 items-center justify-center rounded-lg border border-slate-300 font-bold disabled:opacity-40"
-                                >
-                                    &lsaquo;
-                                </button>
-                                <span>
-                                    Halaman {halaman} / {totalHalaman}
-                                </span>
-                                <button
-                                    type="button"
-                                    disabled={halaman >= totalHalaman}
-                                    onClick={() => setHalaman((n) => Math.min(totalHalaman, n + 1))}
-                                    aria-label="Halaman berikutnya"
-                                    className="inline-flex min-h-10 min-w-10 items-center justify-center rounded-lg border border-slate-300 font-bold disabled:opacity-40"
-                                >
-                                    &rsaquo;
-                                </button>
-                            </div>
-                        </div>
-                    )}
                 </section>
 
                 <section className="flex flex-wrap items-end gap-3 rounded-2xl border border-slate-200 bg-white p-4">
@@ -683,278 +932,222 @@ export default function Index({ baris, ruangList, pegawaiList, bulanList, tahunL
                     </div>
                     <button
                         type="button"
+                        id="btnSave"
                         onClick={simpan}
                         disabled={proses || !adaPerubahan || !canMutasi}
                         title={canMutasi ? undefined : 'Butuh izin mutasi inventaris'}
-                        className="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-bold text-white disabled:opacity-50"
+                        className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-bold text-white disabled:opacity-50"
                     >
                         <Save className="h-4 w-4" /> SIMPAN DATA
                     </button>
                     <button
                         type="button"
                         onClick={() => setModalRekap(true)}
-                        className="inline-flex items-center gap-2 rounded-xl border border-slate-300 px-4 py-2.5 text-sm font-bold text-slate-700"
+                        className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-slate-300 px-4 py-2.5 text-sm font-bold text-slate-700"
                     >
                         <Download className="h-4 w-4" /> REKAP PENYALURAN PDF
                     </button>
                 </section>
             </div>
 
-            <Modal isOpen={modalRekap} onClose={() => setModalRekap(false)} title="REKAP PENYALURAN PDF" maxWidth="md">
+            <Modal isOpen={modalRekap} onClose={() => setModalRekap(false)} title="Filter Cetak PDF" maxWidth="md">
                 <div className="space-y-3 p-5">
-                    <p className="text-sm text-slate-500">Pilih cakupan data yang akan dicetak.</p>
-
-                    <div className="space-y-2">
-                        <label className="flex items-center gap-2 text-sm text-slate-700">
-                            <input
-                                type="radio"
-                                name="rekap_filter"
-                                checked={rekap.filter === 'semua'}
-                                onChange={() => setRekap((r) => ({ ...r, filter: 'semua' }))}
-                            />
-                            Semua Data
-                        </label>
-                        <label className="flex items-center gap-2 text-sm text-slate-700">
-                            <input
-                                type="radio"
-                                name="rekap_filter"
-                                checked={rekap.filter === 'tahun_sumber'}
-                                onChange={() => setRekap((r) => ({ ...r, filter: 'tahun_sumber' }))}
-                            />
-                            Berdasarkan Tahun &amp; Sumber Perolehan
-                        </label>
-                        <label className="flex items-center gap-2 text-sm text-slate-700">
-                            <input
-                                type="radio"
-                                name="rekap_filter"
-                                checked={rekap.filter === 'rentang'}
-                                onChange={() => setRekap((r) => ({ ...r, filter: 'rentang' }))}
-                            />
-                            Berdasarkan Rentang Tahun &amp; Semester
-                        </label>
-                        <label className="flex items-center gap-2 text-sm text-slate-700">
-                            <input
-                                type="radio"
-                                name="rekap_filter"
-                                checked={rekap.filter === 'ruang'}
-                                onChange={() => setRekap((r) => ({ ...r, filter: 'ruang' }))}
-                            />
-                            Berdasarkan Ruangan
-                        </label>
-                    </div>
-
-                    <label className="flex items-center gap-2 text-sm text-slate-700">
-                        <input
-                            type="checkbox"
-                            checked={rekap.urutRuang}
-                            onChange={(e) => setRekap((r) => ({ ...r, urutRuang: e.target.checked }))}
-                        />
-                        Urutkan Berdasarkan Ruang (A&ndash;Z)
+                    <label htmlFor="jenisFilterCetak" className="block text-xs font-semibold uppercase text-slate-500">
+                        Pilih Kriteria Cetak
+                        <select
+                            id="jenisFilterCetak"
+                            value={rekap.filter}
+                            onChange={(e) => {
+                                const jenis = e.target.value;
+                                setRekap({ filter: jenis, tahun: '', asal: [] });
+                            }}
+                            className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+                        >
+                            <option value="semua">Tampilkan Semua Data</option>
+                            <option value="tahun_sumber">Berdasarkan Tahun &amp; Sumber Perolehan</option>
+                            <option value="ruang">Berdasarkan Ruang / Lokasi</option>
+                        </select>
                     </label>
 
                     {rekap.filter === 'tahun_sumber' && (
-                        <div className="space-y-2 rounded-xl border border-slate-100 p-3">
-                            <label className="block text-xs font-semibold text-slate-600">
-                                Tahun
-                                <input
-                                    type="number"
+                        <div className="space-y-2">
+                            <label htmlFor="valFilterTahun" className="block text-xs font-semibold uppercase text-slate-500">
+                                Pilih Tahun
+                                <select
+                                    id="valFilterTahun"
                                     value={rekap.tahun}
-                                    onChange={(e) => setRekap((r) => ({ ...r, tahun: e.target.value }))}
-                                    placeholder="Contoh: 2026"
+                                    onChange={(e) => setRekap((r) => ({ ...r, tahun: e.target.value, asal: [] }))}
                                     className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
-                                />
+                                >
+                                    <option value="">-- Pilih Tahun --</option>
+                                    {tahunList.map((t) => (
+                                        <option key={t} value={t}>{t}</option>
+                                    ))}
+                                </select>
                             </label>
-                            <fieldset>
-                                <legend className="text-xs font-semibold text-slate-600">Sumber Perolehan</legend>
-                                {asalList.map((asal) => (
-                                    <label key={asal} className="mt-1 flex items-center gap-2 text-sm text-slate-700">
+
+                            {rekap.tahun !== '' && (
+                                <fieldset className="rounded-xl border border-slate-200 bg-slate-50 p-3">
+                                    <legend className="text-xs font-semibold uppercase text-slate-500">Pilih Sumber Perolehan</legend>
+                                    <label className="mt-2 flex items-center gap-2 border-b border-slate-200 pb-2 text-sm font-bold text-slate-700">
                                         <input
                                             type="checkbox"
-                                            checked={rekap.asal.includes(asal)}
-                                            onChange={(e) => setRekap((r) => ({
-                                                ...r,
-                                                asal: e.target.checked ? [...r.asal, asal] : r.asal.filter((a) => a !== asal),
-                                            }))}
+                                            checked={asalList.length > 0 && rekap.asal.length === asalList.length}
+                                            onChange={(e) => setRekap((r) => ({ ...r, asal: e.target.checked ? [...asalList] : [] }))}
                                         />
-                                        {asal}
+                                        Pilih Semua
                                     </label>
-                                ))}
-                            </fieldset>
+                                    {asalList.map((asal) => (
+                                        <label key={asal} className="mt-1 flex items-center gap-2 text-sm text-slate-600">
+                                            <input
+                                                type="checkbox"
+                                                checked={rekap.asal.includes(asal)}
+                                                onChange={(e) => setRekap((r) => ({
+                                                    ...r,
+                                                    asal: e.target.checked ? [...r.asal, asal] : r.asal.filter((a) => a !== asal),
+                                                }))}
+                                            />
+                                            {asal}
+                                        </label>
+                                    ))}
+                                </fieldset>
+                            )}
                         </div>
-                    )}
-
-                    {rekap.filter === 'rentang' && (
-                        <div className="grid grid-cols-2 gap-3 rounded-xl border border-slate-100 p-3">
-                            <label className="block text-xs font-semibold text-slate-600">
-                                Tahun Dari
-                                <input
-                                    type="number"
-                                    value={rekap.tahun_dari}
-                                    onChange={(e) => setRekap((r) => ({ ...r, tahun_dari: e.target.value }))}
-                                    placeholder="Contoh: 2024"
-                                    className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
-                                />
-                            </label>
-                            <label className="block text-xs font-semibold text-slate-600">
-                                Tahun Sampai
-                                <input
-                                    type="number"
-                                    value={rekap.tahun_sampai}
-                                    onChange={(e) => setRekap((r) => ({ ...r, tahun_sampai: e.target.value }))}
-                                    placeholder="Contoh: 2026"
-                                    className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
-                                />
-                            </label>
-                            <label className="block text-xs font-semibold text-slate-600">
-                                Semester Dari
-                                <select
-                                    value={rekap.semester_dari}
-                                    onChange={(e) => setRekap((r) => ({ ...r, semester_dari: e.target.value }))}
-                                    className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
-                                >
-                                    <option value="1">Semester 1 (Jan - Jun)</option>
-                                    <option value="2">Semester 2 (Jul - Des)</option>
-                                </select>
-                            </label>
-                            <label className="block text-xs font-semibold text-slate-600">
-                                Semester Sampai
-                                <select
-                                    value={rekap.semester_sampai}
-                                    onChange={(e) => setRekap((r) => ({ ...r, semester_sampai: e.target.value }))}
-                                    className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
-                                >
-                                    <option value="1">Semester 1 (Jan - Jun)</option>
-                                    <option value="2">Semester 2 (Jul - Des)</option>
-                                </select>
-                            </label>
-                        </div>
-                    )}
-
-                    {rekap.filter === 'ruang' && (
-                        <label className="block text-xs font-semibold text-slate-600">
-                            Ruang
-                            <select
-                                value={rekap.ruang}
-                                onChange={(e) => setRekap((r) => ({ ...r, ruang: e.target.value }))}
-                                className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
-                            >
-                                <option value="">-- Pilih Ruangan --</option>
-                                {ruangList.map((r) => (
-                                    <option key={r.id} value={r.id}>{r.nama_ruang}</option>
-                                ))}
-                            </select>
-                        </label>
                     )}
 
                     <div className="flex justify-end gap-2">
-                        <button type="button" onClick={() => setModalRekap(false)} className="rounded-xl border border-slate-300 px-4 py-2 text-sm font-semibold">
+                        <button type="button" onClick={() => setModalRekap(false)} className="min-h-10 rounded-xl border border-slate-300 px-4 py-2 text-sm font-semibold">
                             Batal
                         </button>
-                        <button
-                            type="button"
-                            onClick={() => {
-                                if (rekap.filter === 'rentang') {
-                                    if (rekap.tahun_dari === '' || rekap.tahun_sampai === '') {
-                                        setPeringatan('Harap pilih Tahun Dari dan Tahun Sampai terlebih dahulu!');
-                                        return;
-                                    }
-                                    if (Number(rekap.tahun_sampai) < Number(rekap.tahun_dari)) {
-                                        setPeringatan('Tahun Akhir tidak boleh lebih kecil dari Tahun Awal!');
-                                        return;
-                                    }
-                                    const skorAwal = Number(rekap.tahun_dari) * 10 + (rekap.semester_dari === '2' ? 2 : 1);
-                                    const skorAkhir = Number(rekap.tahun_sampai) * 10 + (rekap.semester_sampai === '1' ? 1 : 2);
-                                    if (skorAkhir < skorAwal) {
-                                        setPeringatan('Rentang Tahun/Semester Akhir tidak boleh lebih kecil dari Tahun/Semester Awal!');
-                                        return;
-                                    }
-                                }
-
-                                const params = new URLSearchParams({ filter: rekap.filter });
-                                if (rekap.urutRuang) {
-                                    params.set('berdasarkan_ruang', 'ya');
-                                }
-                                if (rekap.filter === 'tahun_sumber') {
-                                    params.set('tahun', rekap.tahun);
-                                    rekap.asal.forEach((a) => params.append('asal[]', a));
-                                }
-                                if (rekap.filter === 'rentang') {
-                                    params.set('tahun_dari', rekap.tahun_dari);
-                                    params.set('semester_dari', rekap.semester_dari);
-                                    params.set('tahun_sampai', rekap.tahun_sampai);
-                                    params.set('semester_sampai', rekap.semester_sampai);
-                                }
-                                if (rekap.filter === 'ruang') {
-                                    params.set('ruang', rekap.ruang);
-                                }
-                                window.open(`/pencatatan-bm/rekap-penyaluran?${params.toString()}`, '_blank');
-                            }}
-                            className="rounded-xl bg-blue-600 px-4 py-2 text-sm font-bold text-white"
-                        >
+                        <button type="button" onClick={bukaRekap} className="min-h-10 rounded-xl bg-blue-600 px-4 py-2 text-sm font-bold text-white">
                             Generate PDF
                         </button>
                     </div>
                 </div>
             </Modal>
 
-            <Modal isOpen={modal !== null} onClose={() => setModal(null)} title={modal?.jenis === 'edit' ? 'Edit Penerima' : modal?.jenis === 'fakta' ? 'Generate FAKTA INTEGRITAS' : 'Generate BAST'} maxWidth="md">
+            <Modal isOpen={modal !== null} onClose={() => setModal(null)} title={modal?.jenis === 'edit' ? 'Edit Nama Penerima' : modal?.jenis === 'fakta' ? 'Generate FAKTA INTEGRITAS' : 'Generate BAST'} maxWidth="lg">
                 {modal?.jenis === 'bast' && (
-                    <div className="space-y-3 p-5">
-                        <h2 className="text-lg font-bold text-slate-800">Generate BAST</h2>
-                        <p className="text-sm text-slate-500">
-                            Nomor surat diisi otomatis oleh sistem berdasarkan kode klasifikasi sekolah.
-                        </p>
-                        <label className="block text-xs font-semibold text-slate-600">
-                            Nomor Surat (Otomatis)
-                            <input
-                                readOnly
-                                value={nomorBastBerikutnya ?? '.......'}
-                                placeholder="Otomatis"
-                                className="mt-1 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 font-mono text-sm text-slate-500"
-                            />
-                        </label>
-                        {galatModal && (
-                            <p className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700">
-                                {galatModal}
-                            </p>
-                        )}
-                        <div className="flex justify-end gap-2">
-                            <button type="button" onClick={() => setModal(null)} className="rounded-xl border border-slate-300 px-4 py-2 text-sm font-semibold">
-                                Tutup
-                            </button>
-                            <button type="button" disabled={prosesModal} onClick={() => cetakBast(modal.id)} className="rounded-xl bg-blue-600 px-4 py-2 text-sm font-bold text-white disabled:opacity-60">
-                                {prosesModal ? 'Membuat...' : 'Generate PDF'}
-                            </button>
+                    <div className="grid grid-cols-1 gap-4 p-5 md:grid-cols-2">
+                        <section className="md:border-r md:border-slate-200 md:pr-4">
+                            <h2 className="text-sm font-bold text-slate-700">History BAST</h2>
+                            <div className="mt-2 max-h-80 space-y-2 overflow-y-auto">
+                                {riwayatMemuat && <p className="text-xs text-slate-500">Loading...</p>}
+                                {!riwayatMemuat && riwayat.length === 0 && <p className="text-xs text-slate-500">Belum ada history</p>}
+                                {riwayat.map((dokumen) => (
+                                    <div key={dokumen.id} className="rounded-xl border border-slate-200 p-2 text-xs">
+                                        <p className="font-bold text-emerald-700">{dokumen.nomor ?? '-'}</p>
+                                        <p>Tanggal: {formatTanggalTabel(dokumen.tanggal)}</p>
+                                        <p>Nama Penerima: {dokumen.nama_penerima ?? '-'}</p>
+                                        <p className="text-slate-500">Dibuat: {formatTanggalWaktu(dokumen.dibuat)}</p>
+                                        <div className="mt-2 text-right">
+                                            <button type="button" onClick={() => unduhRiwayat(dokumen)} className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-slate-300 px-2 font-semibold text-slate-700">
+                                                <Download className="h-3.5 w-3.5" /> Download
+                                            </button>
+                                        </div>
+                                    </div>
+                                ))}
+                            </div>
+                        </section>
+
+                        <section className="space-y-3">
+                            <FieldLabel label="Nomor Surat" htmlFor="bast-nomor">
+                                <input
+                                    id="bast-nomor"
+                                    readOnly
+                                    value={nomorBastBerikutnya ?? '.......'}
+                                    placeholder="Otomatis"
+                                    className="mt-1 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 font-mono text-sm text-slate-500"
+                                />
+                            </FieldLabel>
+                            <FieldLabel label="Tanggal" htmlFor="bast-tanggal">
+                                <input
+                                    id="bast-tanggal"
+                                    type="date"
+                                    value={tanggalDokumen}
+                                    onChange={(e) => setTanggalDokumen(e.target.value)}
+                                    className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+                                />
+                            </FieldLabel>
+                        </section>
+
+                        <div className="md:col-span-2">
+                            {galatModal && (
+                                <p className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700">
+                                    {galatModal}
+                                </p>
+                            )}
+                            <div className="flex justify-end gap-2">
+                                <button type="button" onClick={() => setModal(null)} className="min-h-10 rounded-xl border border-slate-300 px-4 py-2 text-sm font-semibold">
+                                    Tutup
+                                </button>
+                                <button type="button" disabled={prosesModal} onClick={() => cetakBast(modal.id)} className="min-h-10 rounded-xl bg-blue-600 px-4 py-2 text-sm font-bold text-white disabled:opacity-60">
+                                    {prosesModal ? 'Membuat...' : 'Generate PDF'}
+                                </button>
+                            </div>
                         </div>
                     </div>
                 )}
 
                 {modal?.jenis === 'fakta' && (
-                    <div className="space-y-3 p-5">
-                        <h2 className="text-lg font-bold text-slate-800">Generate FAKTA INTEGRITAS</h2>
-                        <p className="text-sm text-slate-500">Tanggal otomatis mengikuti waktu generate.</p>
-                        {galatModal && (
-                            <p className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700">
-                                {galatModal}
-                            </p>
-                        )}
-                        <div className="flex justify-end gap-2">
-                            <button type="button" onClick={() => setModal(null)} className="rounded-xl border border-slate-300 px-4 py-2 text-sm font-semibold">
-                                Tutup
-                            </button>
-                            <button type="button" disabled={prosesModal} onClick={() => cetakFakta(modal.id)} className="rounded-xl bg-blue-600 px-4 py-2 text-sm font-bold text-white disabled:opacity-60">
-                                {prosesModal ? 'Membuat...' : 'Generate PDF'}
-                            </button>
+                    <div className="grid grid-cols-1 gap-4 p-5 md:grid-cols-2">
+                        <section className="md:border-r md:border-slate-200 md:pr-4">
+                            <h2 className="text-sm font-bold text-slate-700">History FAKTA</h2>
+                            <div className="mt-2 max-h-80 space-y-2 overflow-y-auto">
+                                {riwayatMemuat && <p className="text-xs text-slate-500">Loading...</p>}
+                                {!riwayatMemuat && riwayat.length === 0 && <p className="text-xs text-slate-500">Belum ada history</p>}
+                                {riwayat.map((dokumen) => (
+                                    <div key={dokumen.id} className="rounded-xl border border-slate-200 p-2 text-xs">
+                                        <p className="font-bold text-amber-700">{dokumen.nomor ?? '-'}</p>
+                                        <p>Tanggal: {formatTanggalTabel(dokumen.tanggal)}</p>
+                                        <p>Nama Penerima: {dokumen.nama_penerima ?? '-'}</p>
+                                        <p className="text-slate-500">Dibuat: {formatTanggalWaktu(dokumen.dibuat)}</p>
+                                        <div className="mt-2 text-right">
+                                            <button type="button" onClick={() => unduhRiwayat(dokumen)} className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-slate-300 px-2 font-semibold text-slate-700">
+                                                <Download className="h-3.5 w-3.5" /> Download
+                                            </button>
+                                        </div>
+                                    </div>
+                                ))}
+                            </div>
+                        </section>
+
+                        <section className="space-y-3">
+                            <FieldLabel label="Nomor Surat" htmlFor="fakta-nomor">
+                                <input
+                                    id="fakta-nomor"
+                                    readOnly
+                                    value="Otomatis saat generate"
+                                    placeholder="Otomatis"
+                                    className="mt-1 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 font-mono text-sm text-slate-500"
+                                />
+                            </FieldLabel>
+                            <p className="text-xs text-slate-500">Tanggal otomatis mengikuti waktu generate.</p>
+                        </section>
+
+                        <div className="md:col-span-2">
+                            {galatModal && (
+                                <p className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700">
+                                    {galatModal}
+                                </p>
+                            )}
+                            <div className="flex justify-end gap-2">
+                                <button type="button" onClick={() => setModal(null)} className="min-h-10 rounded-xl border border-slate-300 px-4 py-2 text-sm font-semibold">
+                                    Tutup
+                                </button>
+                                <button type="button" disabled={prosesModal} onClick={() => cetakFakta(modal.id)} className="min-h-10 rounded-xl bg-blue-600 px-4 py-2 text-sm font-bold text-white disabled:opacity-60">
+                                    {prosesModal ? 'Membuat...' : 'Generate PDF'}
+                                </button>
+                            </div>
                         </div>
                     </div>
                 )}
 
                 {modal?.jenis === 'edit' && (
                     <div className="space-y-3 p-5">
-                        <h2 className="text-lg font-bold text-slate-800">Edit Penerima</h2>
-                        <label className="block text-xs font-semibold text-slate-600">
-                            NAMA PENERIMA
+                        <FieldLabel label="Nama Penerima" htmlFor="edit-penerima-pegawai" required>
                             <select
+                                id="edit-penerima-pegawai"
                                 value={editPenerima.pegawai_id}
                                 onChange={(e) => setEditPenerima((lama) => ({ ...lama, pegawai_id: e.target.value }))}
                                 className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
@@ -964,26 +1157,27 @@ export default function Index({ baris, ruangList, pegawaiList, bulanList, tahunL
                                     <option key={p.id} value={p.id}>{p.nama_lengkap}</option>
                                 ))}
                             </select>
-                        </label>
-                        <label className="block text-xs font-semibold text-slate-600">
-                            RUANG
+                        </FieldLabel>
+                        <FieldLabel label="Ruangan" htmlFor="edit-penerima-ruang">
                             <select
+                                id="edit-penerima-ruang"
                                 value={editPenerima.ruang_id}
                                 onChange={(e) => setEditPenerima((lama) => ({ ...lama, ruang_id: e.target.value }))}
                                 className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
                             >
-                                <option value="">-- Pilih Lokasi --</option>
+                                <option value="">-- Pilih Ruangan --</option>
                                 {ruangList.map((r) => (
                                     <option key={r.id} value={r.id}>{r.nama_ruang}</option>
                                 ))}
                             </select>
-                        </label>
+                        </FieldLabel>
+                        <WajibNote />
                         <div className="flex justify-end gap-2">
-                            <button type="button" onClick={() => setModal(null)} className="rounded-xl border border-slate-300 px-4 py-2 text-sm font-semibold">
+                            <button type="button" onClick={() => setModal(null)} className="min-h-10 rounded-xl border border-slate-300 px-4 py-2 text-sm font-semibold">
                                 Batal
                             </button>
-                            <button type="button" onClick={simpanPenerima} disabled={prosesModal} className="rounded-xl bg-blue-600 px-4 py-2 text-sm font-bold text-white disabled:opacity-60">
-                                {prosesModal ? 'Menyimpan...' : 'Simpan'}
+                            <button type="button" onClick={simpanPenerima} disabled={prosesModal} className="min-h-10 rounded-xl bg-blue-600 px-4 py-2 text-sm font-bold text-white disabled:opacity-60">
+                                {prosesModal ? 'Menyimpan...' : 'Simpan Perubahan'}
                             </button>
                         </div>
                     </div>

@@ -31,11 +31,13 @@ class PenyaluranAksiMassalRequest extends FormRequest
             'unit_ids' => ['required', 'array', 'min:1', 'max:500'],
             'unit_ids.*' => ['required', 'uuid', 'distinct', 'exists:inventaris_unit,id'],
             'ruang_id' => [
-                Rule::requiredIf(fn (): bool => $this->routeIs('pencatatan-bm.penyaluran.penerima-massal')),
                 'nullable', 'uuid',
                 Rule::exists('master_data_ruang', 'id')->where('sekolah_id', $sekolahId)->whereNull('deleted_at'),
             ],
+            // Acuan menolak edit tanpa penerima (`buku_salur.php:1550`); ruang
+            // boleh dikosongkan karena penerima yang menandatangani dokumen.
             'pegawai_id' => [
+                Rule::requiredIf(fn (): bool => $this->routeIs('pencatatan-bm.penyaluran.penerima-massal')),
                 'nullable', 'uuid',
                 Rule::exists('master_data_pegawai', 'id')->where('sekolah_id', $sekolahId)->whereNull('deleted_at'),
             ],
@@ -48,7 +50,7 @@ class PenyaluranAksiMassalRequest extends FormRequest
     public function messages(): array
     {
         return [
-            'ruang_id.required' => 'Pilih lokasi/ruang terlebih dahulu.',
+            'pegawai_id.required' => 'Pilih penerima dulu!',
         ];
     }
 }

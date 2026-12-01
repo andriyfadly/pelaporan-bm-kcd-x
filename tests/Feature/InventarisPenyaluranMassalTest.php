@@ -30,6 +30,8 @@ class InventarisPenyaluranMassalTest extends TestCase
     /** @var array<int, InventarisUnit> */
     private array $units = [];
 
+    private Pegawai $pegawai;
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -62,7 +64,7 @@ class InventarisPenyaluranMassalTest extends TestCase
             'tanggal_perolehan' => '2026-03-10',
         ]);
 
-        activity()->withoutLogging(fn () => Pegawai::create([
+        $this->pegawai = activity()->withoutLogging(fn () => Pegawai::create([
             'sekolah_id' => $this->sekolah->id,
             'nama_lengkap' => 'Budi Santoso',
         ]));
@@ -75,6 +77,7 @@ class InventarisPenyaluranMassalTest extends TestCase
                 'baris' => [[
                     'unit_ids' => array_map(fn (InventarisUnit $unit): string => $unit->id, $this->units),
                     'ruang_id' => $this->ruang->id,
+                    'pegawai_id' => $this->pegawai->id,
                     'tanggal' => '2026-03-11',
                     'keterangan' => 'Penyaluran awal',
                 ]],
@@ -95,6 +98,7 @@ class InventarisPenyaluranMassalTest extends TestCase
                 ->has('baris', 3)
                 ->where('baris.0.nomor_register', '001')
                 ->where('baris.0.volume', 1)
+                ->where('baris.0.hari_perolehan', 10)
                 ->where('baris.0.sudah_disalurkan', false)
                 ->where('baris.1.nomor_register', '002')
                 ->where('baris.2.nomor_register', '003'));
@@ -110,6 +114,8 @@ class InventarisPenyaluranMassalTest extends TestCase
                 // dari Vol penyaluran per baris (1 unit per baris).
                 ->where('baris.0.volume_pengadaan', 3)
                 ->where('baris.0.volume', 1)
+                ->where('bulanList', [3])
+                ->where('tahunList', [2026])
                 ->where('nomorBastBerikutnya', '001'));
     }
 
@@ -128,9 +134,34 @@ class InventarisPenyaluranMassalTest extends TestCase
                 ->where('baris.2.volume_pengadaan', 3));
     }
 
+    public function test_satu_baris_paket_menyalurkan_beberapa_unit_sekaligus(): void
+    {
+        // `buatPaket` di acuan menyimpan beberapa nomor register sebagai satu
+        // rentang (`001-003`) dalam satu request; grid tetap 1 baris per unit.
+        $this->actingAs($this->operator)
+            ->post(route('pencatatan-bm.penyaluran.massal'), [
+                'baris' => [[
+                    'unit_ids' => array_map(fn (InventarisUnit $unit): string => $unit->id, $this->units),
+                    'vol' => 3,
+                    'ruang_id' => $this->ruang->id,
+                    'pegawai_id' => $this->pegawai->id,
+                    'keterangan' => 'Paket 001-003',
+                    'tanggal' => '2026-03-11',
+                ]],
+            ])
+            ->assertRedirect()
+            ->assertSessionHas('success');
+
+        $this->assertSame(3, InventarisUnit::where('ruang_id', $this->ruang->id)->count());
+        $this->assertSame(3, Mutasi::where('jenis', 'penyaluran')->count());
+
+        // Keterangan paket tercatat pada ketiga unit, bukan hanya kepala paket.
+        $this->assertSame(3, Mutasi::where('keterangan', 'Paket 001-003')->count());
+    }
+
     public function test_vol_menyalurkan_sebagian_unit_dan_langsung_bisa_cetak_bast_serta_fakta(): void
     {
-        $pegawai = Pegawai::firstOrFail();
+        $pegawai = $this->pegawai;
 
         $this->actingAs($this->operator)
             ->post(route('pencatatan-bm.penyaluran.massal'), [
@@ -185,12 +216,183 @@ class InventarisPenyaluranMassalTest extends TestCase
                     'unit_ids' => array_map(fn (InventarisUnit $unit): string => $unit->id, $this->units),
                     'vol' => 4,
                     'ruang_id' => $this->ruang->id,
+                    'pegawai_id' => $this->pegawai->id,
                     'tanggal' => '2026-03-11',
                 ]],
             ])
             ->assertSessionHasErrors('baris');
 
         $this->assertSame(0, Mutasi::count());
+    }
+
+    public function test_tanpa_penerima_ditolak(): void
+    {
+        // Acuan mewajibkan lokasi DAN penerima (`buku_salur.php:452,1066`):
+        // baris tanpa penerima tidak bisa ditindaklanjuti BAST/Pakta.
+        $this->actingAs($this->operator)
+            ->post(route('pencatatan-bm.penyaluran.massal'), [
+                'baris' => [[
+                    'unit_ids' => [$this->units[0]->id],
+                    'ruang_id' => $this->ruang->id,
+                    'tanggal' => '2026-03-11',
+                ]],
+            ])
+            ->assertSessionHasErrors(['baris.0.pegawai_id' => 'Pilih penerima dulu!']);
+
+        $this->assertSame(0, Mutasi::count());
+    }
+
+    public function test_ubah_penerima_tanpa_penerima_ditolak(): void
+    {
+        $unit = $this->units[0];
+        $unit->update(['ruang_id' => $this->ruang->id, 'pegawai_id' => $this->pegawai->id]);
+
+        $this->actingAs($this->operator)
+            ->post(route('pencatatan-bm.penyaluran.penerima-massal'), [
+                'unit_ids' => [$unit->id],
+                'ruang_id' => $this->ruang->id,
+            ])
+            ->assertSessionHasErrors(['pegawai_id' => 'Pilih penerima dulu!']);
+
+        $this->assertSame($this->pegawai->id, $unit->fresh()->pegawai_id);
+    }
+
+    public function test_riwayat_bast_dan_fakta_dibatasi_tenant_dan_baris(): void
+    {
+        $unit = $this->units[0];
+        $unit->update(['ruang_id' => $this->ruang->id, 'pegawai_id' => $this->pegawai->id]);
+
+        $this->actingAs($this->operator)
+            ->post(route('pencatatan-bm.dokumen.bast-baris'), [
+                'unit_ids' => [$unit->id],
+                'tanggal' => '2026-03-11',
+            ])
+            ->assertRedirect();
+
+        $this->actingAs($this->operator)
+            ->post("/pencatatan-bm/dokumen/fakta-integritas/{$this->pegawai->id}", [
+                'tanggal' => '2026-03-11',
+            ])
+            ->assertRedirect();
+
+        $bast = $this->actingAs($this->operator)
+            ->getJson(route('pencatatan-bm.penyaluran.riwayat', [
+                'unit_ids' => [$unit->id],
+                'jenis' => 'bast',
+            ]))
+            ->assertOk()
+            ->json();
+
+        $this->assertCount(1, $bast);
+        $this->assertSame('001', $bast[0]['nomor']);
+
+        $fakta = $this->actingAs($this->operator)
+            ->getJson(route('pencatatan-bm.penyaluran.riwayat', [
+                'unit_ids' => [$unit->id],
+                'jenis' => 'fakta_integritas',
+            ]))
+            ->assertOk()
+            ->json();
+
+        $this->assertCount(1, $fakta);
+
+        // Unit sekolah lain tidak membuka riwayat milik sekolah ini.
+        $lain = activity()->withoutLogging(fn () => Sekolah::create([
+            'nama_sekolah' => 'SMA Lain',
+            'kota_kab' => 'Kota Cirebon',
+        ]));
+        $userLain = activity()->withoutLogging(fn () => User::create([
+            'name' => 'Operator Lain',
+            'username' => 'op_lain_riwayat',
+            'password' => bcrypt('Password123!'),
+            'sekolah_id' => $lain->id,
+            'password_changed_at' => now(),
+        ]));
+        $userLain->assignRole('operator_sekolah');
+
+        $this->actingAs($userLain)
+            ->getJson(route('pencatatan-bm.penyaluran.riwayat', [
+                'unit_ids' => [$unit->id],
+                'jenis' => 'bast',
+            ]))
+            ->assertOk()
+            ->assertJsonCount(0);
+    }
+
+    public function test_ket_baris_dibaca_dari_histori_penyaluran_bukan_keterangan_aset(): void
+    {
+        // Acuan membaca `penyaluran.keterangan` untuk kolom KET
+        // (`buku_salur.php:1019,1087`); keterangan aset dari form inventaris
+        // tidak boleh menimpanya.
+        InventarisUnit::query()->update(['keterangan' => 'Keterangan aset']);
+
+        $this->actingAs($this->operator)
+            ->post(route('pencatatan-bm.penyaluran.massal'), [
+                'baris' => [[
+                    'unit_ids' => array_map(fn (InventarisUnit $unit): string => $unit->id, $this->units),
+                    'ruang_id' => $this->ruang->id,
+                    'pegawai_id' => $this->pegawai->id,
+                    'keterangan' => 'Keterangan penyaluran',
+                    'tanggal' => '2026-03-11',
+                ]],
+            ])
+            ->assertRedirect();
+
+        $this->actingAs($this->operator)
+            ->get(route('pencatatan-bm.penyaluran.index'))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('baris.0.keterangan', 'Keterangan penyaluran')
+                // Keterangan aset dari form inventaris tidak boleh bocor ke KET.
+                ->where('baris.0.keterangan', fn (string $nilai): bool => $nilai !== 'Keterangan aset'));
+    }
+
+    public function test_pembatas_barang_ditandai_saat_nama_barang_berganti(): void
+    {
+        // Acuan memberi garis hijau saat nama/merk/kode/harga berganti
+        // (`buku_salur.php:1319-1340`), berbeda dari pembatas tahun.
+        app(PendaftaranInventarisService::class)->daftarkan($this->sekolah->id, [
+            'kode_barang' => '1.3.2.10.01.02.003',
+            'nama_barang' => 'Kursi',
+            'merk_tipe' => 'Chitose',
+            'volume' => 1,
+            'tanggal_perolehan' => '2026-03-10',
+        ]);
+
+        $baris = $this->actingAs($this->operator)
+            ->get(route('pencatatan-bm.penyaluran.index'))
+            ->assertOk()
+            ->viewData('page')['props']['baris'];
+
+        $this->assertFalse($baris[0]['pembatas_barang']);
+
+        $kursi = collect($baris)->firstWhere('nama_barang', 'Kursi');
+
+        $this->assertNotNull($kursi);
+        $this->assertTrue($kursi['pembatas_barang']);
+    }
+
+    public function test_riwayat_dokumen_menyertakan_nama_penerima(): void
+    {
+        $unit = $this->units[0];
+        $unit->update(['ruang_id' => $this->ruang->id, 'pegawai_id' => $this->pegawai->id]);
+
+        $this->actingAs($this->operator)
+            ->post(route('pencatatan-bm.dokumen.bast-baris'), [
+                'unit_ids' => [$unit->id],
+                'tanggal' => '2026-03-11',
+            ])
+            ->assertRedirect();
+
+        // Acuan menampilkan `Nama Penerima` pada kartu history
+        // (`buku_salur.php:1620-1650`).
+        $this->actingAs($this->operator)
+            ->getJson(route('pencatatan-bm.penyaluran.riwayat', [
+                'unit_ids' => [$unit->id],
+                'jenis' => 'bast',
+            ]))
+            ->assertOk()
+            ->assertJsonPath('0.nama_penerima', 'Budi Santoso');
     }
 
     public function test_pembatas_tahun_ditandai_saat_barang_sama_beda_tahun(): void
@@ -263,7 +465,11 @@ class InventarisPenyaluranMassalTest extends TestCase
         ]));
 
         $this->actingAs($this->operator)
-            ->post(route('pencatatan-bm.penyaluran.penerima-massal'), ['unit_ids' => [$unit->id], 'ruang_id' => $tujuan->id])
+            ->post(route('pencatatan-bm.penyaluran.penerima-massal'), [
+                'unit_ids' => [$unit->id],
+                'ruang_id' => $tujuan->id,
+                'pegawai_id' => $this->pegawai->id,
+            ])
             ->assertRedirect()
             ->assertSessionHas('success');
 
@@ -301,6 +507,7 @@ class InventarisPenyaluranMassalTest extends TestCase
             ->post(route('pencatatan-bm.penyaluran.penerima-massal'), [
                 'unit_ids' => $ids,
                 'ruang_id' => $tujuan->id,
+                'pegawai_id' => $this->pegawai->id,
             ])
             ->assertRedirect()
             ->assertSessionHas('success');

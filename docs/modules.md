@@ -141,11 +141,24 @@ bukan inventaris aktif.
 - **Buku Penyaluran** (`/pencatatan-bm/penyaluran`): grid **terpisah 1 baris = 1
   unit** (mengikuti `buku_salur.php` acuan) sambil menampilkan `volume_pengadaan`
   batch-nya, dengan judul kolom 2 tingkat yang di-freeze (`sticky top-0`), kolom
-  centang, dan **pembatas hijau** di antara barang yang sama dengan tahun
-  perolehan berbeda (flag `pemisah_tahun` dari controller). Satu tombol `AKSI`
-  per baris membuka menu BAST / FAKTA / Edit / Restart. Simpan massal
-  menyalurkan baris yang diisi; cetak dokumen diunduh langsung tanpa popup
-  blocker. Tombol Rekap Penyaluran PDF membuka `/pencatatan-bm/rekap-penyaluran`.
+  centang untuk `Pilih`/`Paket` (baris yang sudah tersalur tidak bisa dicentang),
+  **pembatas hijau** di antara barang yang sama dengan tahun perolehan berbeda
+  (flag `pemisah_tahun`) dan di antara barang yang berganti
+  (flag `pembatas_barang`), serta tombol `Dashboard` di kop halaman seperti
+  acuan. Kolom `KET` diisi keterangan penyaluran terakhir
+  (`inventaris_mutasi` jenis `penyaluran`), bukan keterangan aset. Pencarian
+  hanya mencocokkan nama barang dan merek/tipe, dan register diurutkan numerik
+  (`CAST`) seperti acuan. Lokasi **dan** penerima wajib per baris, sama seperti
+  acuan. Isian disimpan sebagai draft di `localStorage` (`penyaluranDrafts`,
+  debounce 400 ms) sehingga bertahan saat halaman dimuat ulang. Satu tombol
+  `AKSI` per baris membuka menu BAST / FAKTA / Edit / Restart; modal BAST/FAKTA
+  memuat input `Tanggal` dan panel `History` (nomor, tanggal, nama penerima,
+  dibuat) dengan unduh ulang PDF lama (`/pencatatan-bm/penyaluran/riwayat`).
+  Simpan massal menyalurkan baris yang diisi; cetak dokumen diunduh langsung
+  tanpa popup blocker. Tombol Rekap Penyaluran PDF membuka
+  `/pencatatan-bm/rekap-penyaluran` (filter acuan: semua data, tahun & sumber
+  perolehan, atau urut ruang; `Vol PENGADAAN` = total batch, nama penerima
+  dinormalkan seperti `formatNamaGelar`).
 - **Mutasi** (`/pencatatan-bm/mutasi`): perpindahan **setelah** barang berada di
   lokasi. Tujuan wajib (minimal ruang atau pegawai); mengosongkan lokasi bukan
   mutasi, melainkan pengembalian. Tanggal riwayat diformat lengkap bahasa
