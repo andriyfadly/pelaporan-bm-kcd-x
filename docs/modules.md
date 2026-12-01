@@ -152,8 +152,11 @@ bukan inventaris aktif.
   acuan. Isian disimpan sebagai draft di `localStorage` (`penyaluranDrafts`,
   debounce 400 ms) sehingga bertahan saat halaman dimuat ulang. Satu tombol
   `AKSI` per baris membuka menu BAST / FAKTA / Edit / Restart; modal BAST/FAKTA
-  memuat input `Tanggal` dan panel `History` (nomor, tanggal, nama penerima,
-  dibuat) dengan unduh ulang PDF lama (`/pencatatan-bm/penyaluran/riwayat`).
+  memuat nomor surat pratinjau (read-only, dari `NomorDokumenInventarisService`),
+  input `Tanggal`, dan panel `History` (nomor, tanggal, nama penerima, dibuat)
+  dengan unduh ulang PDF lama (`/pencatatan-bm/penyaluran/riwayat`). Modal
+  Edit Penerima terisi dari dropdown baris di grid (termasuk draft yang belum
+  disimpan). Tombol `Refresh Filter` mengosongkan pencarian/bulan/tahun.
   Simpan massal menyalurkan baris yang diisi; cetak dokumen diunduh langsung
   tanpa popup blocker. Tombol Rekap Penyaluran PDF membuka
   `/pencatatan-bm/rekap-penyaluran` (filter acuan: semua data, tahun & sumber

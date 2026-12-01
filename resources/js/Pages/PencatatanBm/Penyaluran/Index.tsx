@@ -60,6 +60,7 @@ interface Props {
     filter: { search: string; bulan: string; tahun: string };
     asalList: string[];
     nomorBastBerikutnya: string | null;
+    nomorFaktaBerikutnya: string | null;
     canMutasi: boolean;
     canCetak: boolean;
 }
@@ -74,7 +75,7 @@ const KUNCI_DRAFT = 'penyaluranDrafts';
 const nominal = (nilai: number) =>
     nilai.toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
-export default function Index({ baris, ruangList, pegawaiList, bulanList, tahunList, filter, asalList, nomorBastBerikutnya, canMutasi, canCetak }: Props) {
+export default function Index({ baris, ruangList, pegawaiList, bulanList, tahunList, filter, asalList, nomorBastBerikutnya, nomorFaktaBerikutnya, canMutasi, canCetak }: Props) {
     const halaman = usePage<{ auth: { user: { sekolah: { nama_sekolah: string } | null } } }>().props;
     const namaSekolah = halaman.auth.user.sekolah?.nama_sekolah ?? '';
 
@@ -334,7 +335,10 @@ export default function Index({ baris, ruangList, pegawaiList, bulanList, tahunL
         setRiwayat([]);
 
         if (jenis === 'edit') {
-            setEditPenerima({ ruang_id: b.ruang_id ?? '', pegawai_id: b.pegawai_id ?? '' });
+            // Acuan membaca nilai dropdown di grid (`buku_salur.php:1994-2006`),
+            // termasuk isian draft yang belum disimpan.
+            const nilai = nilaiBaris(b);
+            setEditPenerima({ ruang_id: nilai.ruang_id, pegawai_id: nilai.pegawai_id });
         } else {
             muatRiwayat(jenis, b);
         }
@@ -592,9 +596,11 @@ export default function Index({ baris, ruangList, pegawaiList, bulanList, tahunL
                         <button
                             type="button"
                             id="btnRefresh"
-                            // Acuan: `location.reload()` — memuat ulang filter yang
-                            // sedang aktif, bukan mengosongkannya (`buku_salur.php:1381`).
-                            onClick={() => router.reload()}
+                            // Acuan menavigasi ke `buku_salur.php` tanpa query
+                            // (`buku_salur.php:839`), jadi filter kembali kosong.
+                            // Handler `#btnRefresh` di `:1383` tidak terpasang:
+                            // tidak ada elemen ber-id itu.
+                            onClick={() => router.get('/pencatatan-bm/penyaluran')}
                             className="min-h-10 rounded-xl border border-slate-300 px-3 py-2 text-sm font-semibold text-slate-600"
                         >
                             Refresh Filter
@@ -1117,7 +1123,7 @@ export default function Index({ baris, ruangList, pegawaiList, bulanList, tahunL
                                 <input
                                     id="fakta-nomor"
                                     readOnly
-                                    value="Otomatis saat generate"
+                                    value={nomorFaktaBerikutnya ?? '.......'}
                                     placeholder="Otomatis"
                                     className="mt-1 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 font-mono text-sm text-slate-500"
                                 />

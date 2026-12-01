@@ -116,7 +116,10 @@ class InventarisPenyaluranMassalTest extends TestCase
                 ->where('baris.0.volume', 1)
                 ->where('bulanList', [3])
                 ->where('tahunList', [2026])
-                ->where('nomorBastBerikutnya', '001'));
+                ->where('nomorBastBerikutnya', '001')
+                // Modal FAKTA memakai pratinjau server seperti BAST
+                // (`buku_salur.php:1730-1745`).
+                ->where('nomorFaktaBerikutnya', '001'));
     }
 
     public function test_volume_pengadaan_tetap_saat_register_tidak_berurutan(): void

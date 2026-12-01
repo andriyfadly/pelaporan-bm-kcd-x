@@ -112,6 +112,11 @@ class PenyaluranController extends Controller
             'nomorBastBerikutnya' => $sekolahId
                 ? app(NomorDokumenInventarisService::class)->pratinjau($sekolahId, 'bast')
                 : null,
+            // Acuan mengisi nomor Pakta di modal (`buku_salur.php:1730-1745`);
+            // pratinjau server menggantikannya, sama seperti BAST (§2 paritas).
+            'nomorFaktaBerikutnya' => $sekolahId
+                ? app(NomorDokumenInventarisService::class)->pratinjau($sekolahId, 'fakta_integritas')
+                : null,
         ]);
     }
 
