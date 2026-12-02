@@ -23,10 +23,10 @@ matriks, tidak menyatakan paritas.
 
 | Hal | Jumlah |
 |---|---|
-| Rute di bawah `/pencatatan-bm` | **51 entri method+URI** (44 path unik — beberapa path punya GET dan PUT/DELETE) |
-| Controller | 13 (`app/Http/Controllers/PencatatanBm/`) |
+| Rute di bawah `/pencatatan-bm` | **53 entri method+URI** (46 path unik — beberapa path punya GET dan PUT/DELETE) |
+| Controller | 14 (`app/Http/Controllers/PencatatanBm/`) |
 | Service | 9 kelas (`app/Services/PencatatanBm/`): `DokumenInventarisService`, `MutasiInventarisService`, `PendaftaranInventarisService`, `SinkronisasiInventarisService`, `RegisterKronologisService`, `NomorDokumenInventarisService`, `NomorDokumenGuard`, `QrLabelService`, `SyncResult` |
-| Halaman Inertia (`resources/js/Pages/PencatatanBm/`) | 13 |
+| Halaman Inertia (`resources/js/Pages/PencatatanBm/`) | 14 |
 | Template Blade (`resources/views/pencatatan-bm/`) | 11 + 3 partial |
 | File acuan (`../pencatatan-bm-kcd-x/*.php`) | 38 |
 | File test yang menyentuh modul | 33 (`tests/Feature/Inventaris*` 24, `PencatatanBm*` 4, `KodeBarang*` 3, plus `PdfPenandatanganSourceTest`, `SecurityHardeningTest`) |
@@ -56,7 +56,21 @@ ditandai **FILE**; sisanya mutasi/JSON.
 `Kondisi Baik`, `Rusak Ringan`, `Rusak Berat`, `Barang Hilang`); kartu kondisi
 membuka modal rincian 6 kolom.
 
-### 2.2 Data Barang Inventaris — `pencatatan-bm.inventaris.*`
+### 2.2 Konsol Data Barang — `pencatatan-bm.data-barang.*`
+
+| Method | Path | Controller::method | Permission |
+|---|---|---|---|
+| GET | `/pencatatan-bm/data-barang` | `DataBarangController::index` | `lihat-pencatatan-bm` |
+| PUT | `/pencatatan-bm/data-barang/{unit}` | `DataBarangController::update` | `kelola-inventaris-bm` |
+
+Halaman ini meniru konsol `data_barang.php` acuan: daftar satu baris per
+pembelian (7 kolom, urut `id DESC`) dengan modal yang hanya mengubah
+`keadaan_perolehan`, `harga_satuan`, dan `keterangan`; hapus memakai tombol yang
+sama dengan daftar inventaris (`inventaris.destroy`, soft-delete + renumber).
+Acuan tidak menautkan halaman ini dari menu mana pun, jadi sidebar di sini juga
+tidak menambah entri.
+
+### 2.3 Data Barang Inventaris — `pencatatan-bm.inventaris.*`
 
 | Method | Path | Controller::method | Permission |
 |---|---|---|---|
