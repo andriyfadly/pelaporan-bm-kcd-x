@@ -35,6 +35,8 @@ class PencatatanBmUiKontrakTest extends TestCase
             'pengembalian' => ['Pengembalian/Index.tsx'],
             'sinkronisasi' => ['Sinkronisasi/Index.tsx'],
             'berita acara' => ['BeritaAcara/Index.tsx'],
+            // Konsol `data_barang.php`: tabel 7 kolom dengan aksi di kanan.
+            'data barang' => ['DataBarang/Index.tsx'],
         ];
     }
 

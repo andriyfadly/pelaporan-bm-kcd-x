@@ -334,19 +334,38 @@ Isi `/etc/cron.d/pelaporan-bm-staging`:
 
 ### 8.5 Update staging
 
+Rilis Pencatatan BM memakai branch `feat/distribusi-bhp`. Jangan menjalankan
+`deploy.sh` produksi di checkout staging karena script menarik `main`.
+Pastikan checkout bersih, lalu simpan backup PostgreSQL sebelum migrasi.
+
 ```bash
-cd /var/www/pelaporan-bm-staging
-git pull origin <branch>
-composer install --no-dev --optimize-autoloader
-php artisan migrate --force
+git fetch origin
+git merge --ff-only origin/feat/distribusi-bhp
+composer install --no-dev --optimize-autoloader --no-interaction
+php artisan down --no-interaction
+# Buat pg_dump -Fc memakai koneksi staging; pastikan berkas tidak kosong
+# dan pg_restore --list berhasil sebelum melanjutkan.
+php artisan migrate --force --no-interaction
 npm ci && npm run build
 php artisan config:cache && php artisan route:cache && php artisan view:cache
 php artisan permission:cache-reset
-sudo systemctl restart pelaporan-bm-staging-queue.service
+php artisan up --no-interaction
 ```
 
-`migrate --force` di staging aman karena databasenya terpisah. Jangan menyalin
-perintah ini ke produksi tanpa backup (lihat §5).
+Gunakan trap untuk selalu mengembalikan situs online saat langkah rilis gagal.
+Jangan reset data atau menjalankan `migrate:fresh`.
+
+Rilis revisi inventaris memerlukan migrasi
+`2026_12_02_000001_add_pembelian_id_and_keadaan_perolehan_to_inventaris_unit`:
+kolom `pembelian_id`, `keadaan_perolehan`, dan indeks batch pengadaan. Data lama
+diisi `pembelian_id = id`; jumlah unit dan histori tidak dihapus. Migrasi
+`2026_12_02_000002_add_jabatan_to_master_data_pegawai` menambah jabatan teks
+nullable, tanpa mengubah penugasan struktural.
+
+Setelah rilis, periksa tidak ada migrasi pending, jumlah unit tetap sama,
+`pembelian_id` data lama terisi, serta daftar inventaris dan penyaluran terbuka.
+Kode klasifikasi BAST/Pakta wajib diisi di Struktur Manajemen sebelum generate.
+
 
 ### 8.6 Reset data QA
 

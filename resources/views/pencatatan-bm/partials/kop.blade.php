@@ -4,6 +4,9 @@
     (hardcoded), sedangkan identitas sekolah diambil dari snapshot payload.
 --}}
 @php
+    // Varian `kir` mengikuti `cetak_kir.php:133-140`: nama sekolah 16 pt.
+    $varian = $varian ?? 'umum';
+
     // Logo unggahan sekolah (data_kop.php) menang; tanpa itu pakai logo provinsi.
     $logoSrc = null;
     $logoPath = $sekolah['logo_path'] ?? null;
@@ -31,7 +34,7 @@
             <div class="kop-baris">PEMERINTAH DAERAH PROVINSI JAWA BARAT</div>
             <div class="kop-baris">DINAS PENDIDIKAN</div>
             <div class="kop-baris">CABANG DINAS PENDIDIKAN WILAYAH X</div>
-            <div class="kop-sekolah">{{ $namaSekolah }}</div>
+            <div class="kop-sekolah {{ $varian === 'kir' ? 'kop-sekolah-kir' : '' }}">{{ $namaSekolah }}</div>
             <div class="kop-kontak">
                 {{ $alamat }}@if($email !== '') &nbsp; Email: {{ $email }}@endif
             </div>
@@ -53,6 +56,8 @@
          nilai itu ditulis `pt` supaya ukurannya sama. --}}
     .kop-baris { font-size: 14pt; }
     .kop-sekolah { font-size: 14pt; font-weight: bold; }
+    /* Kop KIR acuan memberi nama sekolah 16 pt (`cetak_kir.php:136`). */
+    .kop-sekolah-kir { font-size: 16pt; }
     .kop-kontak { font-size: 10pt; }
     .kop-kota { font-size: 10pt; font-weight: bold; }
     /* Dua garis kop: tebal di atas, tipis di bawah (TCPDF 2.1 px / 0.8 px ≡ pt). */

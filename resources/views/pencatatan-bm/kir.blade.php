@@ -44,7 +44,9 @@
         $kolom[] = ['label' => 'Wakasek Sarpras', 'nama' => $tengah['nama'] ?? null, 'nip' => $tengah['nip'] ?? null, 'ks' => false];
     }
     if (($opsi['show_pb'] ?? false)) {
-        $kolom[] = ['label' => 'Pengurus Barang Pembantu', 'nama' => $kananPejabat['nama'] ?? null, 'nip' => $kananPejabat['nip'] ?? null, 'ks' => false];
+        // Acuan mencetak NIP Kepala Sekolah untuk baris Pengurus Barang
+        // (`cetak_kir.php:81-84`); tiru bug itu khusus KIR.
+        $kolom[] = ['label' => 'Pengurus Barang Pembantu', 'nama' => $kananPejabat['nama'] ?? null, 'nip' => $kiri['nip'] ?? null, 'ks' => false];
     }
 
     $pjItem = ($opsi['show_pj'] ?? false)
@@ -67,26 +69,31 @@
         $p3 = $pjItem ?? ($kolom[0] ?? null);
     }
 
-    // Kelompokkan unit per (nama, merek Title Case, tahun) seperti acuan.
+    // Acuan mengurutkan `nama_barang ASC, no_reg ASC` lalu mengelompokkan per
+    // (nama, merek Title Case, tahun) (`cetak_kir.php:90-92,222-232`).
     $kelompok = $units
+        ->sortBy(fn ($unit): array => [$unit->nama_barang ?? '', (int) $unit->nomor_register])
         ->groupBy(fn ($unit): string => implode('|', [
             $unit->nama_barang,
             $unit->merk_tipe ? ucwords(mb_strtolower($unit->merk_tipe)) : '-',
             $unit->tahun_perolehan,
         ]))
         ->map(function ($baris) {
+            $keadaan = fn ($unit): string => strtoupper(trim((string) $unit->kondisi));
+            $rr = $baris->filter(fn ($unit): bool => in_array($keadaan($unit), ['RR', 'KB'], true))->count();
+
             return [
                 'unit' => $baris->first(),
                 'jumlah' => $baris->count(),
-                'B' => $baris->where('kondisi', 'B')->count(),
-                'RR' => $baris->where('kondisi', 'RR')->count(),
-                'RB' => $baris->where('kondisi', 'RB')->count(),
+                'B' => $baris->filter(fn ($unit): bool => ! in_array($keadaan($unit), ['RR', 'KB', 'RB'], true))->count(),
+                'RR' => $rr,
+                'RB' => $baris->filter(fn ($unit): bool => $keadaan($unit) === 'RB')->count(),
             ];
         })
         ->values();
 @endphp
 
-@include('pencatatan-bm.partials.kop', ['sekolah' => $sekolah])
+@include('pencatatan-bm.partials.kop', ['sekolah' => $sekolah, 'varian' => 'kir'])
 
 <div class="judul-dokumen">
     <div class="judul-baris" style="font-size: 13pt;">KARTU INVENTARIS RUANGAN (KIR)</div>
@@ -140,7 +147,9 @@
             <td class="mid">{{ $item['B'] ?: '' }}</td>
             <td class="mid">{{ $item['RR'] ?: '' }}</td>
             <td class="mid">{{ $item['RB'] ?: '' }}</td>
-            <td>{{ $unit->keterangan ?: '' }}</td>
+            {{-- Acuan mencetak keterangan mutasi penyaluran terakhir
+                (`cetak_kir.php:249`); `$opsi['keterangan']` menyimpan peta itu. --}}
+            <td>{{ $opsi['keterangan'][$unit->id] ?? ($unit->keterangan ?: '') }}</td>
         </tr>
     @empty
         <tr><td colspan="13" class="kosong">Data barang tidak ditemukan.</td></tr>

@@ -10,9 +10,11 @@ use App\Http\Requests\PencatatanBm\PenyaluranAksiMassalRequest;
 use App\Http\Requests\PencatatanBm\PenyaluranMassalRequest;
 use App\Models\Master\Pegawai;
 use App\Models\Master\Ruang;
+use App\Models\Master\Sekolah;
 use App\Models\PencatatanBm\Dokumen;
 use App\Models\PencatatanBm\InventarisUnit;
 use App\Models\PencatatanBm\Mutasi;
+use App\Services\PencatatanBm\DokumenInventarisService;
 use App\Services\PencatatanBm\MutasiInventarisService;
 use App\Services\PencatatanBm\NomorDokumenInventarisService;
 use App\Support\PencatatanBm\KelompokPengadaan;
@@ -49,14 +51,11 @@ class PenyaluranController extends Controller
             ->with(['ruang:id,nama_ruang', 'pegawai:id,nama_lengkap'])
             ->when($sekolahId, fn (Builder $q) => $q->where('sekolah_id', $sekolahId))
             ->whereIn('status', [InventarisUnit::STATUS_AKTIF, InventarisUnit::STATUS_DIKEMBALIKAN])
-            // Acuan hanya mencocokkan nama jenis barang dan merek/tipe
-            // (`buku_salur.php:906-909`); kode barang dan nomor register tidak
-            // ikut dicari supaya hasil query sama dengan acuan.
-            ->when($search, fn (Builder $q) => $this->whereAnyLike(
-                $q,
-                ['nama_barang', 'merk_tipe'],
-                $search,
-            ))
+            ->when($search !== '', fn (Builder $q) => $q->where(function (Builder $q) use ($search): void {
+                $this->whereAnyLike($q, ['nama_barang', 'merk_tipe'], $search);
+                $q->orWhereHas('pegawai', fn (Builder $p) => $p->whereLike('nama_lengkap', $this->likePattern($search)))
+                    ->orWhereHas('ruang', fn (Builder $r) => $r->whereLike('nama_ruang', $this->likePattern($search)));
+            }))
             ->when($bulan !== '', fn (Builder $q) => $q->where('bulan_perolehan', (int) $bulan))
             ->when($tahun !== '', fn (Builder $q) => $q->where('tahun_perolehan', (int) $tahun))
             ->orderByDesc('tahun_perolehan')
@@ -66,6 +65,18 @@ class PenyaluranController extends Controller
             ->orderByRaw('CAST(nomor_register AS INTEGER)')
             ->orderBy('nomor_register')
             ->get();
+
+        $nomor = ['bast' => null, 'fakta_integritas' => null];
+        $nomorError = [];
+        if ($sekolahId !== null) {
+            foreach (array_keys($nomor) as $jenis) {
+                try {
+                    $nomor[$jenis] = app(NomorDokumenInventarisService::class)->pratinjau($sekolahId, $jenis);
+                } catch (ValidationException $exception) {
+                    $nomorError[$jenis] = $exception->errors()['nomor'][0];
+                }
+            }
+        }
 
         return Inertia::render('PencatatanBm/Penyaluran/Index', [
             'baris' => $this->susunBaris($units, $this->keteranganPenyaluran($units)),
@@ -109,14 +120,9 @@ class PenyaluranController extends Controller
                 ->pluck('asal_perolehan'),
             'canMutasi' => $request->user()->can('mutasi-inventaris-bm'),
             'canCetak' => $request->user()->can('cetak-inventaris-bm'),
-            'nomorBastBerikutnya' => $sekolahId
-                ? app(NomorDokumenInventarisService::class)->pratinjau($sekolahId, 'bast')
-                : null,
-            // Acuan mengisi nomor Pakta di modal (`buku_salur.php:1730-1745`);
-            // pratinjau server menggantikannya, sama seperti BAST (§2 paritas).
-            'nomorFaktaBerikutnya' => $sekolahId
-                ? app(NomorDokumenInventarisService::class)->pratinjau($sekolahId, 'fakta_integritas')
-                : null,
+            'nomorBastBerikutnya' => $nomor['bast'],
+            'nomorFaktaBerikutnya' => $nomor['fakta_integritas'],
+            'nomorDokumenError' => $nomorError,
         ]);
     }
 
@@ -131,11 +137,13 @@ class PenyaluranController extends Controller
         $jumlah = 0;
 
         DB::transaction(function () use ($request, $sekolahId, &$jumlah): void {
+            Sekolah::whereKey($sekolahId)->lockForUpdate()->firstOrFail();
             foreach ($request->validated()['baris'] as $baris) {
                 $units = InventarisUnit::query()
                     ->where('sekolah_id', $sekolahId)
                     ->whereIn('id', $baris['unit_ids'])
                     ->orderBy('nomor_register')
+                    ->lockForUpdate()
                     ->get();
 
                 if ($units->count() !== count($baris['unit_ids'])) {
@@ -190,7 +198,14 @@ class PenyaluranController extends Controller
         $jumlah = 0;
 
         DB::transaction(function () use ($request, $sekolahId, $unitIds, &$jumlah): void {
+            Sekolah::whereKey($sekolahId)->lockForUpdate()->firstOrFail();
             $units = $this->kunciUnits($sekolahId, $unitIds);
+            if (app(DokumenInventarisService::class)->dokumenCustody($units, 'bast') !== []
+                || app(DokumenInventarisService::class)->dokumenCustody($units, 'fakta_integritas') !== []) {
+                throw ValidationException::withMessages([
+                    'unit' => 'Penyaluran sudah memiliki dokumen. Kembalikan barang terlebih dahulu; restart tidak membatalkan penitipan.',
+                ]);
+            }
 
             foreach ($units as $unit) {
                 Gate::authorize('mutasi', $unit);
@@ -236,6 +251,7 @@ class PenyaluranController extends Controller
         $jumlah = 0;
 
         DB::transaction(function () use ($request, $sekolahId, $data, &$jumlah): void {
+            Sekolah::whereKey($sekolahId)->lockForUpdate()->firstOrFail();
             $units = $this->kunciUnits($sekolahId, $data['unit_ids']);
 
             foreach ($units as $unit) {
@@ -255,10 +271,7 @@ class PenyaluranController extends Controller
     }
 
     /**
-     * Riwayat BAST/Pakta Integritas untuk satu baris Buku Penyaluran, padanan
-     * panel history modal acuan (`buku_salur.php:2199-2284`). Baris selalu satu
-     * unit: BAST dicari lewat `inventaris_unit_id`, Pakta Integritas lewat
-     * penerima baris tersebut (dokumennya diterbitkan per pegawai).
+     * Riwayat BAST/Pakta untuk unit fisik yang diminta, termasuk penitipan lama.
      *
      * @return array<int, array<string, mixed>>
      */
@@ -271,25 +284,29 @@ class PenyaluranController extends Controller
             'jenis' => ['required', 'string', Rule::in(['bast', 'fakta_integritas'])],
         ]);
 
+        $ids = array_values(array_unique($validated['unit_ids']));
         $units = InventarisUnit::query()
-            ->with('pegawai:id,nama_lengkap')
             ->where('sekolah_id', $sekolahId)
-            ->whereIn('id', array_values(array_unique($validated['unit_ids'])))
-            ->get(['id', 'pegawai_id']);
-
-        $query = Dokumen::query()
-            ->where('sekolah_id', $sekolahId)
-            ->where('jenis', $validated['jenis'])
-            ->latest('created_at');
-
-        if ($validated['jenis'] === 'bast') {
-            $query->whereIn('inventaris_unit_id', $units->pluck('id')->all());
-        } else {
-            $query->whereIn('inventaris_pegawai_id', $units->pluck('pegawai_id')->filter()->unique()->all());
+            ->whereIn('id', $ids)
+            ->get(['id']);
+        if ($units->count() !== count($ids)) {
+            abort(404);
         }
 
-        return $query
-            ->get(['id', 'nomor', 'tanggal', 'created_at', 'inventaris_pegawai_id', 'payload'])
+        return Dokumen::query()
+            ->where('sekolah_id', $sekolahId)
+            ->where('jenis', $validated['jenis'])
+            ->latest('created_at')
+            ->get(['id', 'nomor', 'tanggal', 'created_at', 'inventaris_unit_id', 'inventaris_pegawai_id', 'payload'])
+            ->filter(function (Dokumen $dokumen) use ($ids): bool {
+                if (in_array($dokumen->inventaris_unit_id, $ids, true)) {
+                    return true;
+                }
+
+                return collect($dokumen->payload['units'] ?? [])->contains(
+                    fn (mixed $snapshot): bool => is_array($snapshot) && in_array($snapshot['id'] ?? null, $ids, true),
+                );
+            })
             ->map(fn (Dokumen $dokumen): array => [
                 'id' => $dokumen->id,
                 'nomor' => $dokumen->nomor,
@@ -403,6 +420,7 @@ class PenyaluranController extends Controller
                 'kode_barang' => $unit->kode_barang,
                 'nama_barang' => $unit->nama_barang,
                 'merk_tipe' => $unit->merk_tipe,
+                'kondisi' => in_array($unit->kondisi, ['B', 'RR', 'RB'], true) ? $unit->kondisi : 'B',
                 // Acuan mencetak kolom TGL sebagai nomor hari, bukan tanggal
                 // lengkap (`buku_salur.php:1040`).
                 'hari_perolehan' => $unit->tanggal_perolehan?->day,

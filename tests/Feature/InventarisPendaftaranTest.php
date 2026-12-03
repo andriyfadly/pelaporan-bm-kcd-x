@@ -61,13 +61,16 @@ class InventarisPendaftaranTest extends TestCase
         $this->actingAs($this->operator)
             ->post(route('pencatatan-bm.inventaris.store'), [
                 'kode_barang' => '1.3.2.10.01.02.002',
+                'bahan' => 'Bahan',
+                'satuan' => 'Unit',
                 'nama_barang' => 'Laptop Lenovo',
                 'merk_tipe' => 'Lenovo',
                 'volume' => 3,
                 'harga_satuan' => 9000000,
                 'asal_perolehan' => 'BOSP',
                 'tanggal_perolehan' => '2026-02-10',
-            ])
+
+                'keadaan_perolehan' => 'B', ])
             ->assertRedirect();
 
         $units = InventarisUnit::orderBy('nomor_register')->get();
@@ -94,9 +97,15 @@ class InventarisPendaftaranTest extends TestCase
         $this->actingAs($this->operator)
             ->post(route('pencatatan-bm.inventaris.store'), [
                 'kode_barang' => '1.3.2.10.01.02.002',
+                'merk_tipe' => 'Lenovo',
+                'bahan' => 'Bahan',
+                'satuan' => 'Unit',
+                'harga_satuan' => 1000000,
+                'nama_barang' => 'Laptop',
                 'volume' => 2,
                 'tanggal_perolehan' => '2026-02-10',
-            ])
+
+                'keadaan_perolehan' => 'B', ])
             ->assertRedirect();
 
         $this->assertSame(
@@ -110,17 +119,29 @@ class InventarisPendaftaranTest extends TestCase
         $this->actingAs($this->operator)
             ->post(route('pencatatan-bm.inventaris.store'), [
                 'kode_barang' => '1.3.2.10.01.02.002',
+                'merk_tipe' => 'Lenovo',
+                'bahan' => 'Bahan',
+                'satuan' => 'Unit',
+                'harga_satuan' => 1000000,
+                'nama_barang' => 'Laptop',
                 'volume' => 2,
                 'tanggal_perolehan' => '2025-05-10',
-            ])
+
+                'keadaan_perolehan' => 'B', ])
             ->assertRedirect();
 
         $this->actingAs($this->operator)
             ->post(route('pencatatan-bm.inventaris.store'), [
                 'kode_barang' => '1.3.2.10.01.02.002',
+                'merk_tipe' => 'Lenovo',
+                'bahan' => 'Bahan',
+                'satuan' => 'Unit',
+                'harga_satuan' => 1000000,
+                'nama_barang' => 'Laptop',
                 'volume' => 2,
                 'tanggal_perolehan' => '2026-02-10',
-            ])
+
+                'keadaan_perolehan' => 'B', ])
             ->assertRedirect();
 
         $perTahun = InventarisUnit::orderBy('tahun_perolehan')
@@ -137,17 +158,29 @@ class InventarisPendaftaranTest extends TestCase
         $this->actingAs($this->operator)
             ->post(route('pencatatan-bm.inventaris.store'), [
                 'kode_barang' => '1.3.2.10.01.02.002',
+                'merk_tipe' => 'Lenovo',
+                'bahan' => 'Bahan',
+                'satuan' => 'Unit',
+                'harga_satuan' => 1000000,
+                'nama_barang' => 'Laptop',
                 'volume' => 1,
                 'tanggal_perolehan' => '2025-05-10',
-            ])
+
+                'keadaan_perolehan' => 'B', ])
             ->assertRedirect();
 
         $this->actingAs($this->operator)
             ->post(route('pencatatan-bm.inventaris.store'), [
                 'kode_barang' => '1.3.2.10.01.02.002',
+                'merk_tipe' => 'Lenovo',
+                'bahan' => 'Bahan',
+                'satuan' => 'Unit',
+                'harga_satuan' => 1000000,
+                'nama_barang' => 'Laptop',
                 'volume' => 1,
                 'tanggal_perolehan' => '2025-11-20',
-            ])
+
+                'keadaan_perolehan' => 'B', ])
             ->assertRedirect();
 
         $this->assertSame(
@@ -162,9 +195,15 @@ class InventarisPendaftaranTest extends TestCase
         $this->actingAs($this->operator)
             ->post(route('pencatatan-bm.inventaris.store'), [
                 'kode_barang' => '1.3.2.10.01.02.002',
+                'merk_tipe' => 'Lenovo',
+                'bahan' => 'Bahan',
+                'satuan' => 'Unit',
+                'harga_satuan' => 1000000,
+                'nama_barang' => 'Laptop',
                 'volume' => 1,
                 'tanggal_perolehan' => '2026-02-10',
-            ])
+
+                'keadaan_perolehan' => 'B', ])
             ->assertRedirect();
 
         $unit = InventarisUnit::firstOrFail();
@@ -180,10 +219,15 @@ class InventarisPendaftaranTest extends TestCase
         $this->actingAs($this->operator)
             ->post(route('pencatatan-bm.inventaris.store'), [
                 'kode_barang' => '9.9.9.99.99',
+                'merk_tipe' => 'Lenovo',
+                'bahan' => 'Bahan',
+                'satuan' => 'Unit',
+                'harga_satuan' => 1000000,
                 'nama_barang' => 'Barang Baru',
                 'volume' => 1,
                 'tanggal_perolehan' => '2026-02-10',
-            ])
+
+                'keadaan_perolehan' => 'B', ])
             ->assertRedirect();
 
         $unit = InventarisUnit::firstOrFail();
@@ -201,16 +245,28 @@ class InventarisPendaftaranTest extends TestCase
         $this->actingAs($this->operator)
             ->post(route('pencatatan-bm.inventaris.store'), [
                 'kode_barang' => '1.3.2.10.01.02.002',
+                'merk_tipe' => 'Lenovo',
+                'bahan' => 'Bahan',
+                'satuan' => 'Unit',
+                'harga_satuan' => 1000000,
+                'nama_barang' => 'Laptop',
                 'volume' => 0,
                 'tanggal_perolehan' => '2026-02-10',
-            ])
+
+                'keadaan_perolehan' => 'B', ])
             ->assertSessionHasErrors('volume');
 
         $this->actingAs($this->operator)
             ->post(route('pencatatan-bm.inventaris.store'), [
                 'kode_barang' => '1.3.2.10.01.02.002',
+                'merk_tipe' => 'Lenovo',
+                'bahan' => 'Bahan',
+                'satuan' => 'Unit',
+                'harga_satuan' => 1000000,
+                'nama_barang' => 'Laptop',
                 'volume' => 1,
-            ])
+
+                'keadaan_perolehan' => 'B', ])
             ->assertSessionHasErrors('tanggal_perolehan');
 
         $this->assertSame(0, InventarisUnit::count());
@@ -250,15 +306,15 @@ class InventarisPendaftaranTest extends TestCase
 
     public function test_impor_tanpa_kondisi_menyimpan_strip_dan_masuk_agregat_baik(): void
     {
-        // Jalur impor mewajibkan kondisi di halaman verifikasi; layanan tetap
-        // menyimpan strip bila dipanggil tanpa kondisi (perilaku acuan).
+        // Jalur impor tidak menulis rincian kondisi (`simpan_import.php:11-136`);
+        // sisa volume tetap menambah kartu "Baik" (`index.php:52-54`).
         $unit = (new PendaftaranInventarisService)->daftarkan($this->sekolah->id, [
             'kode_barang' => '1.3.2.10.01.02.002',
             'nama_barang' => 'Laptop',
             'tanggal_perolehan' => '2026-02-10',
             'volume' => 1,
             'harga_satuan' => 9000000,
-        ]);
+        ], true);
 
         $this->assertSame(InventarisUnit::KONDISI_BELUM_DISET, $unit[0]->kondisi);
 
@@ -288,13 +344,17 @@ class InventarisPendaftaranTest extends TestCase
                     'kondisi' => 'B',
                 ]],
             ])
-            ->assertRedirect(route('pencatatan-bm.inventaris.index'))
+            // Acuan mendarat di dashboard setelah simpan (`preview_import.php:481`).
+            ->assertRedirect(route('pencatatan-bm.dashboard'))
             ->assertSessionHas('success', 'Berhasil! Seluruh 1 data barang sukses disimpan ke database.');
 
         $unit = InventarisUnit::firstOrFail();
         $this->assertSame('Logam', $unit->bahan);
         $this->assertSame('BOSP', $unit->asal_perolehan);
-        $this->assertSame('B', $unit->kondisi);
+        // Impor tidak menulis rincian kondisi; pilihan verifikasi masuk ke
+        // keadaan perolehan (`data_barang.keadaan_barang`).
+        $this->assertSame(InventarisUnit::KONDISI_BELUM_DISET, $unit->kondisi);
+        $this->assertSame('B', $unit->keadaan_perolehan);
         $this->assertSame('2026-02-10', $unit->tanggal_perolehan->toDateString());
         $this->assertNull(session('inventaris_import_baris'));
     }
@@ -462,10 +522,16 @@ class InventarisPendaftaranTest extends TestCase
         $this->actingAs($this->operator)
             ->post(route('pencatatan-bm.inventaris.store'), [
                 'kode_barang' => '1.3.2.10.01.02.002',
+                'merk_tipe' => 'Lenovo',
+                'bahan' => 'Bahan',
+                'satuan' => 'Unit',
+                'harga_satuan' => 1000000,
+                'nama_barang' => 'Laptop',
                 'volume' => 1,
                 'tanggal_perolehan' => '2026-02-10',
                 'sekolah_id' => $lain->id,
-            ])
+
+                'keadaan_perolehan' => 'B', ])
             ->assertRedirect();
 
         $this->assertSame($this->sekolah->id, InventarisUnit::firstOrFail()->sekolah_id);
@@ -485,8 +551,14 @@ class InventarisPendaftaranTest extends TestCase
         $this->actingAs($pengguna)
             ->post(route('pencatatan-bm.inventaris.store'), [
                 'kode_barang' => '1.3.2.10.01.02.002',
+                'merk_tipe' => 'Lenovo',
+                'bahan' => 'Bahan',
+                'satuan' => 'Unit',
+                'harga_satuan' => 1000000,
+                'nama_barang' => 'Laptop',
                 'volume' => 1,
-            ])
+
+                'keadaan_perolehan' => 'B', ])
             ->assertForbidden();
 
         $this->assertSame(0, InventarisUnit::count());
@@ -513,7 +585,7 @@ class InventarisPendaftaranTest extends TestCase
             ->assertForbidden();
     }
 
-    public function test_cari_kode_barang_mengembalikan_leaf_dan_mengecualikan_induk(): void
+    public function test_cari_kode_barang_hanya_membuang_pola_titik_acuan(): void
     {
         KodeBarang::create([
             'kode_barang' => '1.3.2.10.01',
@@ -537,12 +609,13 @@ class InventarisPendaftaranTest extends TestCase
             ->assertOk()
             ->assertExactJson([]);
 
-        // Pencarian berdasarkan kode hanya mengembalikan leaf (bukan induk / padding titik)
+        // Acuan hanya membuang kode berpola titik ganda dan berakhiran titik
+        // (`import_barang.php:139-155`): kode induk normal tetap muncul.
         $this->actingAs($this->operator)
             ->getJson(route('pencatatan-bm.inventaris.cari-kode-barang', ['q' => '1.3.2.10']))
             ->assertOk()
             ->assertJsonFragment(['kode_barang' => '1.3.2.10.01.02.003', 'uraian' => 'Notebook', 'satuan' => 'Unit'])
-            ->assertJsonMissing(['kode_barang' => '1.3.2.10.01'])
+            ->assertJsonFragment(['kode_barang' => '1.3.2.10.01', 'uraian' => 'Komputer Unit Induk', 'satuan' => 'Unit'])
             ->assertJsonMissing(['kode_barang' => '1.3.2.10..']);
 
         // Pencarian berdasarkan nama barang (case-insensitive)
@@ -552,5 +625,37 @@ class InventarisPendaftaranTest extends TestCase
             ->assertJsonCount(1)
             ->assertJsonPath('0.kode_barang', '1.3.2.10.01.02.003')
             ->assertJsonPath('0.uraian', 'Notebook');
+    }
+
+    public function test_urutan_item_impor_mengikuti_kode_dan_tahun(): void
+    {
+        // Acuan mengurutkan `strtolower(kode)`, lalu tahun (`preview_import.php:49-55`).
+        $csv = "Kode Barang,Nama Barang,Merek / Type,Tanggal,Bulan Perolehan,Tahun Perolehan,Satuan,Volume,Harga Satuan\n"
+            ."9.9.9.99.99,Zeta,Lenovo,10,2,2026,Unit,1,1000000\n"
+            ."1.3.2.10.01.02.002,Alpha Tua,Lenovo,10,2,2027,Unit,1,1000000\n"
+            ."1.3.2.10.01.02.002,Alpha Baru,Lenovo,10,2,2026,Unit,1,1000000\n";
+
+        $this->actingAs($this->operator)
+            ->post(route('pencatatan-bm.inventaris.import'), [
+                'file' => UploadedFile::fake()->createWithContent('inventaris.csv', $csv),
+            ])
+            ->assertRedirect(route('pencatatan-bm.inventaris.verifikasi'));
+
+        $this->actingAs($this->operator)
+            ->get(route('pencatatan-bm.inventaris.verifikasi'))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('items.0.nama_barang', 'Alpha Baru')
+                ->where('items.1.nama_barang', 'Alpha Tua')
+                ->where('items.2.nama_barang', 'Zeta'));
+    }
+
+    public function test_batal_impor_kembali_ke_dashboard(): void
+    {
+        // Acuan mendarat di dashboard, bukan daftar inventaris
+        // (`preview_import.php:36`).
+        $this->actingAs($this->operator)
+            ->get(route('pencatatan-bm.inventaris.verifikasi.batalkan'))
+            ->assertRedirect(route('pencatatan-bm.dashboard'));
     }
 }

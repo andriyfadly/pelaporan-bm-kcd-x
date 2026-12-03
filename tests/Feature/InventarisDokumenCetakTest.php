@@ -42,6 +42,8 @@ class InventarisDokumenCetakTest extends TestCase
             'nama_sekolah' => 'sma cetak',
             'kota_kab' => 'Kota Bandung',
             'kode_pos' => '40123',
+            'kode_bast' => 'BAST/2026',
+            'kode_fakta' => 'FAKTA/2026',
         ]));
 
         $this->operator = activity()->withoutLogging(fn () => User::create([
@@ -103,6 +105,18 @@ class InventarisDokumenCetakTest extends TestCase
 
         $this->assertStringContainsString('PEMERINTAH DAERAH PROVINSI JAWA BARAT', $html);
         $this->assertStringContainsString('KARTU INVENTARIS RUANGAN (KIR)', $html);
+    }
+
+    public function test_kir_menghitung_kondisi_unit_terbaru_bukan_keadaan_perolehan(): void
+    {
+        $units = InventarisUnit::where('tahun_perolehan', 2026)->get();
+        $units->first()->update(['kondisi' => 'RB', 'keadaan_perolehan' => 'B']);
+        $html = view('pencatatan-bm.kir', [
+            'judul' => 'KIR', 'ruang' => $this->ruang, 'sekolah' => $this->sekolah,
+            'units' => $units->fresh(), 'pejabat' => [], 'opsi' => ['tanggal' => now()],
+        ])->render();
+
+        $this->assertMatchesRegularExpression('/<td class="mid">1<\/td>\s*<td class="mid"><\/td>\s*<td class="mid"><\/td>\s*<td class="mid">1<\/td>/', $html);
     }
 
     public function test_kir_menerima_opsi_penanda_tangan(): void
@@ -544,7 +558,7 @@ class InventarisDokumenCetakTest extends TestCase
         $unit = InventarisUnit::query()->where('sekolah_id', $this->sekolah->id)->firstOrFail();
 
         $this->actingAs($this->operator)
-            ->post(route('pencatatan-bm.dokumen.bast', $unit), ['tanggal' => '2026-03-12', 'nomor' => 'BAST-01'])
+            ->post(route('pencatatan-bm.dokumen.bast-baris'), ['unit_ids' => [$unit->id], 'tanggal' => '2026-03-12', 'nomor' => 'BAST-01'])
             ->assertRedirect();
 
         $dokumen = Dokumen::firstOrFail();
@@ -719,5 +733,37 @@ class InventarisDokumenCetakTest extends TestCase
             'keterangan' => '',
             'disalurkan' => $unit->ruang_id !== null || $unit->pegawai_id !== null,
         ])->all();
+    }
+
+    public function test_buku_inventaris_merender_satu_tabel_untuk_banyak_baris(): void
+    {
+        // DomPDF memaginasi sendiri; satu tabel panjang adalah bentuk yang
+        // terukur memberi 7/12 baris per halaman, bukan chunk manual.
+        $html = view('pencatatan-bm.buku-inventaris', [
+            'judul' => 'Buku Inventaris',
+            'tahun' => 2026,
+            'units' => collect(range(1, 13))->map(fn (int $i) => new InventarisUnit([
+                'nomor_register' => sprintf('%03d', $i),
+                'kode_barang' => '1.3.2.10.01.02.002',
+                'nama_barang' => 'Laptop',
+                'merk_tipe' => 'Lenovo',
+                'harga_satuan' => 9000000,
+                'tahun_perolehan' => 2026,
+                'bulan_perolehan' => 3,
+                'tanggal_perolehan' => '2026-03-10',
+                'kondisi' => 'B',
+                'pembelian_id' => 'beli-'.$i,
+            ])),
+            'sekolah' => $this->sekolah,
+            'pejabat' => [],
+            'labelJabatan' => ['kepala_sekolah' => 'Kepala Sekolah'],
+            'tanggal' => now(),
+        ])->render();
+
+        $this->assertSame(1, substr_count($html, 'class="main"'));
+        $this->assertSame(0, substr_count($html, 'page-break-before: always;'));
+        $this->assertMatchesRegularExpression('/<td class="mid">13<\/td>/', $html);
+        // Harga kosong tidak mencetak "0".
+        $this->assertSame(0, substr_count($html, '>0</td>'));
     }
 }

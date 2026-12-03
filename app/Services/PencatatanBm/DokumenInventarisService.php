@@ -13,6 +13,7 @@ use App\Models\PencatatanBm\Mutasi;
 use App\Services\Master\PenugasanPegawaiService;
 use App\Support\NamaGelar;
 use Barryvdh\DomPDF\Facade\Pdf;
+use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Storage;
@@ -59,6 +60,19 @@ class DokumenInventarisService
             ? Pegawai::where('sekolah_id', $ruang->sekolah_id)->find($opsi['penanggung_jawab'])
             : null;
 
+        // Kolom KET acuan membaca `penyaluran.keterangan` terakhir per unit
+        // (`cetak_kir.php:105,249`).
+        $keterangan = Mutasi::query()
+            ->whereIn('inventaris_unit_id', $units->pluck('id')->all())
+            ->where('jenis', 'penyaluran')
+            ->orderBy('tanggal')
+            ->orderBy('created_at')
+            ->get(['inventaris_unit_id', 'keterangan'])
+            ->mapWithKeys(fn (Mutasi $mutasi): array => [
+                $mutasi->inventaris_unit_id => (string) ($mutasi->keterangan ?? ''),
+            ])
+            ->all();
+
         return $this->pdf('pencatatan-bm.kir', [
             'judul' => 'Kartu Inventaris Ruangan',
             'ruang' => $ruang,
@@ -73,6 +87,7 @@ class DokumenInventarisService
                 'show_pj' => (bool) ($opsi['show_pj'] ?? false),
                 'tanggal' => Carbon::parse($tanggal),
                 'penanggung_jawab' => $pj,
+                'keterangan' => $keterangan,
             ],
         ], self::F4_LANDSCAPE, 'landscape')->stream($this->namaFile('KIR', (string) $ruang->nama_ruang));
     }
@@ -251,101 +266,73 @@ class DokumenInventarisService
     }
 
     /**
-     * Peta unit => nomor BAST aktif yang snapshot penitipannya masih cocok
-     * dengan penerima/ruang unit saat ini. BAST lama tanpa snapshot custody
-     * hanya bisa dibandingkan lewat `inventaris_pegawai_id`.
+     * Dokumen yang telah terbit dalam siklus penitipan sejak pengembalian
+     * terakhir. Edit penerima, restart, dan pembatalan nomor bukan pengembalian.
      *
-     * @param  array<int, string>|null  $unitIds  null = seluruh unit sekolah
-     * @return array<string, string>
+     * @param  Collection<int, InventarisUnit>  $units
+     * @return array<string, Dokumen>
      */
-    public function petaBastAktif(string $sekolahId, ?array $unitIds = null): array
+    public function dokumenCustody(Collection $units, string $jenis, bool $aktif = false): array
     {
+        if ($units->isEmpty()) {
+            return [];
+        }
+
+        $sekolahId = (string) $units->first()->sekolah_id;
+        $custody = $units->keyBy('id');
+        $pengembalian = Mutasi::query()
+            ->where('sekolah_id', $sekolahId)
+            ->whereIn('inventaris_unit_id', $custody->keys())
+            ->where('jenis', 'pengembalian')
+            ->orderByDesc('created_at')
+            ->orderByDesc('id')
+            ->get(['id', 'inventaris_unit_id', 'created_at'])
+            ->unique('inventaris_unit_id')
+            ->keyBy('inventaris_unit_id');
         $dokumen = Dokumen::query()
             ->where('sekolah_id', $sekolahId)
-            ->where('jenis', 'bast')
-            ->whereNotNull('nomor')
-            ->whereNull('nomor_dibatalkan_pada')
-            ->orderByDesc('tanggal')
+            ->where('jenis', $jenis)
+            ->when($aktif, fn ($q) => $q->whereNotNull('nomor')->whereNull('nomor_dibatalkan_pada'))
             ->orderByDesc('created_at')
-            ->get(['id', 'nomor', 'inventaris_unit_id', 'inventaris_pegawai_id', 'payload']);
-
-        if ($dokumen->isEmpty()) {
-            return [];
-        }
-
-        $kandidatIds = $unitIds ?? $dokumen->flatMap(function (Dokumen $bast): array {
-            $ids = [];
-
-            if ($bast->inventaris_unit_id !== null) {
-                $ids[] = $bast->inventaris_unit_id;
-            }
-
-            foreach (($bast->payload['units'] ?? []) as $snapshot) {
-                if (is_array($snapshot) && is_string($snapshot['id'] ?? null)) {
-                    $ids[] = $snapshot['id'];
-                }
-            }
-
-            return $ids;
-        })->unique()->values()->all();
-
-        if ($kandidatIds === []) {
-            return [];
-        }
-
-        $custody = InventarisUnit::query()
-            ->where('sekolah_id', $sekolahId)
-            ->whereIn('id', $kandidatIds)
-            ->get(['id', 'pegawai_id', 'ruang_id'])
-            ->keyBy('id');
-
+            ->orderByDesc('id')
+            ->get(['id', 'nomor', 'inventaris_unit_id', 'inventaris_pegawai_id', 'payload', 'created_at']);
         $peta = [];
 
-        foreach ($dokumen as $bast) {
-            foreach (($bast->payload['units'] ?? []) as $snapshot) {
-                $id = is_array($snapshot) ? ($snapshot['id'] ?? null) : null;
+        foreach ($dokumen as $baris) {
+            $snapshots = $baris->payload['units'] ?? [];
+            if ($snapshots === [] && $baris->inventaris_unit_id !== null) {
+                $snapshots = [($baris->payload['unit'] ?? []) + ['id' => $baris->inventaris_unit_id]];
+            }
 
-                if (! is_string($id) || isset($peta[$id])) {
+            foreach ($snapshots as $snapshot) {
+                $id = is_array($snapshot) ? ($snapshot['id'] ?? null) : null;
+                if (! is_string($id) || isset($peta[$id]) || ! $custody->has($id)) {
+                    continue;
+                }
+
+                $kembali = $pengembalian->get($id);
+                if (array_key_exists('custody_pengembalian_id', $snapshot)) {
+                    if ($snapshot['custody_pengembalian_id'] !== $kembali?->id) {
+                        continue;
+                    }
+                } elseif ($kembali !== null && $kembali->created_at->greaterThanOrEqualTo($baris->created_at)) {
                     continue;
                 }
 
                 $unit = $custody->get($id);
-
-                if ($unit === null) {
-                    continue;
+                if ($aktif) {
+                    if ($unit->pegawai_id === null && $unit->ruang_id === null) {
+                        continue;
+                    }
+                    $pegawaiId = $snapshot['pegawai_id'] ?? $baris->inventaris_pegawai_id;
+                    if ((string) $pegawaiId !== (string) $unit->pegawai_id
+                        || (array_key_exists('ruang_id', $snapshot)
+                            && (string) $snapshot['ruang_id'] !== (string) $unit->ruang_id)) {
+                        continue;
+                    }
                 }
 
-                $punyaCustody = array_key_exists('pegawai_id', $snapshot) || array_key_exists('ruang_id', $snapshot);
-
-                if (! $punyaCustody) {
-                    continue;
-                }
-
-                if ((string) ($snapshot['pegawai_id'] ?? '') === (string) $unit->pegawai_id
-                    && (string) ($snapshot['ruang_id'] ?? '') === (string) $unit->ruang_id) {
-                    $peta[$id] = (string) $bast->nomor;
-                }
-            }
-
-            // Dokumen lama satu unit tidak menyimpan ruang, jadi hanya pegawai
-            // yang bisa dibandingkan. Jangan menebak ruang yang tidak disnapshot.
-            $id = $bast->inventaris_unit_id;
-
-            if ($id === null || isset($peta[$id])) {
-                continue;
-            }
-
-            $punyaCustody = collect($bast->payload['units'] ?? [])->contains(
-                fn (mixed $snapshot): bool => is_array($snapshot)
-                    && ($snapshot['id'] ?? null) === $id
-                    && (array_key_exists('pegawai_id', $snapshot) || array_key_exists('ruang_id', $snapshot)),
-            );
-
-            $unit = $custody->get($id);
-
-            if (! $punyaCustody && $unit !== null
-                && (string) $bast->inventaris_pegawai_id === (string) $unit->pegawai_id) {
-                $peta[$id] = (string) $bast->nomor;
+                $peta[$id] = $baris;
             }
         }
 
@@ -353,21 +340,36 @@ class DokumenInventarisService
     }
 
     /**
+     * @param  array<int, string>|null  $unitIds
+     * @return array<string, string>
+     */
+    public function petaBastAktif(string $sekolahId, ?array $unitIds = null): array
+    {
+        $units = InventarisUnit::query()
+            ->where('sekolah_id', $sekolahId)
+            ->when($unitIds !== null, fn ($q) => $q->whereIn('id', $unitIds))
+            ->get(['id', 'sekolah_id', 'pegawai_id', 'ruang_id']);
+
+        return array_map(fn (Dokumen $bast): string => (string) $bast->nomor, $this->dokumenCustody($units, 'bast', true));
+    }
+
+    /**
      * Payload Berita Acara Pengembalian untuk satu baris register: banyak unit +
      * mutasi pengembalian + nomor BAST terakhir, semuanya dibekukan ke dokumen.
      *
      * @param  Collection<int, InventarisUnit>  $units
-     * @param  Collection<int, Mutasi>  $mutasis
+     * @param  EloquentCollection<int, Mutasi>  $mutasis
+     * @param  array<string, string>|null  $bastPerUnit  Hasil preflight sebelum penitipan dikosongkan.
      * @return array<string, mixed>
      */
-    public function payloadPengembalianBanyak(Collection $units, Collection $mutasis, string $tanggal): array
+    public function payloadPengembalianBanyak(Collection $units, EloquentCollection $mutasis, string $tanggal, ?array $bastPerUnit = null): array
     {
         $pertama = $units->first();
         $unitIds = $units->pluck('id')->all();
         $mutasiPertama = $mutasis->first();
-        $mutasiPertama->loadMissing('asalPegawai');
+        $mutasis->loadMissing(['asalPegawai', 'asalRuang']);
 
-        $bastPerUnit = $this->petaBastAktif((string) $pertama->sekolah_id, $unitIds);
+        $bastPerUnit ??= $this->petaBastAktif((string) $pertama->sekolah_id, $unitIds);
         $nomorUnik = collect($bastPerUnit)->unique()->values();
 
         $penerima = $mutasiPertama->asalPegawai;
@@ -388,7 +390,21 @@ class DokumenInventarisService
             // `unit` dipertahankan untuk pembaca payload lama; `units` adalah
             // sumber rincian pada template.
             'unit' => $this->qr->snapshotUnit($pertama),
-            'units' => $units->map(fn (InventarisUnit $unit): array => $this->qr->snapshotUnit($unit))->values()->all(),
+            'units' => $units->map(function (InventarisUnit $unit) use ($mutasis): array {
+                $mutasi = $mutasis->firstWhere('inventaris_unit_id', $unit->id);
+
+                return array_replace($this->qr->snapshotUnit($unit), [
+                    'pembelian_id' => $unit->pembelian_id ?? $unit->id,
+                    'pegawai_id' => $mutasi?->asal_pegawai_id,
+                    'ruang_id' => $mutasi?->asal_ruang_id,
+                    'pegawai' => $mutasi?->asalPegawai?->nama_lengkap,
+                    'ruang' => $mutasi?->asalRuang?->nama_ruang,
+                    'asal_pegawai' => $mutasi?->asalPegawai?->nama_lengkap,
+                    'asal_ruang' => $mutasi?->asalRuang?->nama_ruang,
+                    'tanggal_salur' => $unit->mutasi->firstWhere('jenis', 'penyaluran')?->tanggal?->toDateString(),
+                    'keterangan' => $mutasi?->keterangan,
+                ]);
+            })->values()->all(),
             'penerima' => [
                 'nama' => $penerima?->nama_lengkap,
                 'nip' => $penerima?->nip,

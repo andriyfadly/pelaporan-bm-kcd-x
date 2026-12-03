@@ -104,32 +104,35 @@ class UnitInventarisController extends Controller
         $search = trim((string) $request->input('search', ''));
         $tahun = (int) ($request->input('tahun') ?: 0);
 
+        // Acuan mencari `kode_barang.uraian` (join katalog), tanpa batas baris,
+        // dan mengurutkan uraian → kode → register (`cetak_label.php:23-29`).
         $units = InventarisUnit::query()
-            ->with('ruang:id,nama_ruang')
+            ->with(['ruang:id,nama_ruang', 'katalog:id,kode_barang,uraian'])
             ->where('sekolah_id', $sekolahId)
             ->whereIn('status', [InventarisUnit::STATUS_AKTIF, InventarisUnit::STATUS_DIKEMBALIKAN])
             ->when($tahun > 0, fn ($q) => $q->where('tahun_perolehan', $tahun))
-            ->when($search !== '', fn ($q) => $this->whereAnyLike(
-                $q,
-                ['nama_barang', 'merk_tipe'],
-                $search,
-            ))
-            ->orderBy('nama_barang')
-            ->orderBy('kode_barang')
-            ->orderBy('nomor_register')
-            ->limit(500)
-            ->get();
+            ->when($search !== '', fn ($q) => $q->where(fn ($match) => $match
+                ->whereLike('merk_tipe', $this->likePattern($search))
+                ->orWhereLike('nama_barang', $this->likePattern($search))
+                ->orWhereLike('kode_barang', $this->likePattern($search))
+                ->orWhereHas('katalog', fn ($catalog) => $catalog->whereLike('uraian', $this->likePattern($search)))))
+            ->get()
+            ->sortBy(fn (InventarisUnit $unit): array => $this->urutanLabel($unit))
+            ->values();
 
         return Inertia::render('PencatatanBm/Label/Index', [
             'units' => $units->map(fn (InventarisUnit $unit): array => [
                 'id' => $unit->id,
                 'kode_barang' => $unit->kode_barang,
                 'nama_barang' => $unit->nama_barang,
+                'uraian' => $unit->katalog?->uraian,
                 'merk_tipe' => $unit->merk_tipe,
                 'nomor_register' => $unit->nomor_register,
                 'tahun_perolehan' => $unit->tahun_perolehan,
                 'ruang' => $unit->ruang?->nama_ruang,
+                'qr_url' => route('pencatatan-bm.label.qr', $unit),
             ])->all(),
+            'sekolah' => $this->sekolah($sekolahId)->only(['kode_wilayah', 'kode_sub_pengguna', 'logo_path']),
             'tahunList' => InventarisUnit::query()
                 ->where('sekolah_id', $sekolahId)
                 ->distinct()
@@ -159,17 +162,29 @@ class UnitInventarisController extends Controller
         }
 
         $units = InventarisUnit::query()
+            ->with('katalog')
             ->where('sekolah_id', $sekolahId)
             ->whereIn('id', $unitIds)
-            ->orderBy('kode_barang')
-            ->orderBy('nomor_register')
-            ->get();
+            ->whereIn('status', [InventarisUnit::STATUS_AKTIF, InventarisUnit::STATUS_DIKEMBALIKAN])
+            ->get()
+            ->sortBy(fn (InventarisUnit $unit): array => $this->urutanLabel($unit))
+            ->values();
 
         if ($units->count() !== count($unitIds)) {
             abort(404);
         }
 
         return $this->dokumen->labelMassal($this->sekolah($sekolahId), $units);
+    }
+
+    /** @return array{string, string, int} */
+    private function urutanLabel(InventarisUnit $unit): array
+    {
+        return [
+            mb_strtolower((string) ($unit->katalog->uraian ?? $unit->nama_barang ?? '')),
+            (string) $unit->kode_barang,
+            (int) $unit->nomor_register,
+        ];
     }
 
     private function sekolah(string $sekolahId): Sekolah

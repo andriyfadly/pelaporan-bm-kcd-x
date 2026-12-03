@@ -1,4 +1,4 @@
-import { Head } from '@inertiajs/react';
+import { Head, router } from '@inertiajs/react';
 import { useState } from 'react';
 import AppLayout from '@/Layouts/AppLayout';
 import { FileDown } from 'lucide-react';
@@ -12,7 +12,10 @@ interface RuangRingkas {
 interface Props {
     ruangList: RuangRingkas[];
     pjPerRuang: Record<string, { id: string; nama: string }[]>;
+    sekolahList: { id: string; nama_sekolah: string }[] | null;
+    sekolahTerpilih: string | null;
     canCetak: boolean;
+    pejabat: Record<'kepala_sekolah' | 'wakasek_sarpras' | 'pembantu_pengurus_barang', { nama: string } | null>;
 }
 
 /**
@@ -20,7 +23,9 @@ interface Props {
  * pilih ruangan + tanggal cetak + maksimal tiga penanda tangan (PJ ruangan
  * opsional), lalu buka PDF di tab baru.
  */
-export default function Index({ ruangList, pjPerRuang, canCetak }: Props) {
+export default function Index({ ruangList, pjPerRuang, sekolahList, sekolahTerpilih, canCetak, pejabat }: Props) {
+    // Admin tanpa sekolah memilih sekolah dulu; user sekolah selalu tetap.
+    const [sekolahId, setSekolahId] = useState(sekolahTerpilih ?? '');
     // Acuan mulai dengan ruangan kosong dan nol centang
     // (`kartu_inventaris_ruangan.php:353-380,428`): tombol baru aktif setelah
     // ruangan dipilih dan minimal dua penanda tangan dicentang.
@@ -38,6 +43,12 @@ export default function Index({ ruangList, pjPerRuang, canCetak }: Props) {
 
     const jumlahPenandaTangan =
         (['show_ks', 'show_wks', 'show_pb'] as const).filter((k) => penandaTangan[k]).length + (showPj ? 1 : 0);
+
+    // Acuan memvalidasi saat load dan menonaktifkan tombol, bukan hanya saat klik
+    // (`kartu_inventaris_ruangan.php:340-380,428`).
+    const butuhSekolah = sekolahList !== null && sekolahId === '';
+    const siapCetak =
+        canCetak && !butuhSekolah && ruangId !== '' && jumlahPenandaTangan >= 2 && jumlahPenandaTangan <= 3;
 
     const togglePenandaTangan = (kunci: 'show_ks' | 'show_wks' | 'show_pb', nilai: boolean) => {
         setGalatKir(null);
@@ -71,20 +82,22 @@ export default function Index({ ruangList, pjPerRuang, canCetak }: Props) {
     };
 
     const bukaKir = () => {
-        if (!ruangId) {
-            setGalatKir('Silakan pilih lokasi ruangan terlebih dahulu.');
-
-            return;
-        }
-
-        if (jumlahPenandaTangan < 2) {
-            setGalatKir('Pilih minimal 2 penanda tangan untuk laporan ini.');
+        if (!siapCetak) {
+            setGalatKir(
+                ruangId === ''
+                    ? 'Silakan pilih lokasi ruangan terlebih dahulu.'
+                    : 'Pilih minimal 2 penanda tangan untuk laporan ini.',
+            );
 
             return;
         }
 
         setGalatKir(null);
         const params = new URLSearchParams({ ruang: ruangId, tanggal: tanggalKir });
+
+        if (sekolahList !== null) {
+            params.set('sekolah_id', sekolahId);
+        }
         (['show_ks', 'show_wks', 'show_pb'] as const).forEach((k) => {
             if (penandaTangan[k]) {
                 params.set(k, '1');
@@ -113,6 +126,27 @@ export default function Index({ ruangList, pjPerRuang, canCetak }: Props) {
                 </header>
 
                 <section className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5">
+                    {sekolahList !== null && (
+                        <label htmlFor="kir-sekolah" className="block text-xs font-semibold text-slate-600">
+                            Sekolah (khusus admin)
+                            <select
+                                id="kir-sekolah"
+                                value={sekolahId}
+                                onChange={(e) => {
+                                    setSekolahId(e.target.value);
+                                    setRuangId('');
+                                    setPenanggungJawab('');
+                                    router.get('/pencatatan-bm/dokumen', { sekolah_id: e.target.value }, { preserveState: true, preserveScroll: true });
+                                }}
+                                className="mt-1 min-h-10 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
+                            >
+                                <option value="">-- Pilih Sekolah --</option>
+                                {sekolahList.map((sekolah) => (
+                                    <option key={sekolah.id} value={sekolah.id}>{sekolah.nama_sekolah}</option>
+                                ))}
+                            </select>
+                        </label>
+                    )}
                     <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                         <label htmlFor="kir-ruang" className="block text-xs font-semibold text-slate-600 sm:col-span-2">
                             Lokasi Ruangan
@@ -156,7 +190,7 @@ export default function Index({ ruangList, pjPerRuang, canCetak }: Props) {
 
                         <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-3">
                             <label htmlFor="kir-show-ks" className="flex min-h-9 items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700">
-                                Kepala Sekolah
+                                <span>Kepala Sekolah<span className="mt-1 block font-normal text-slate-600">{pejabat.kepala_sekolah?.nama ?? '-'}</span></span>
                                 <input
                                     id="kir-show-ks"
                                     type="checkbox"
@@ -167,7 +201,7 @@ export default function Index({ ruangList, pjPerRuang, canCetak }: Props) {
                             </label>
 
                             <label htmlFor="kir-show-wks" className="flex min-h-9 items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700">
-                                Wakasek Sarpras
+                                <span>Wakasek Sarpras<span className="mt-1 block font-normal text-slate-600">{pejabat.wakasek_sarpras?.nama ?? '-'}</span></span>
                                 <input
                                     id="kir-show-wks"
                                     type="checkbox"
@@ -178,7 +212,7 @@ export default function Index({ ruangList, pjPerRuang, canCetak }: Props) {
                             </label>
 
                             <label htmlFor="kir-show-pb" className="flex min-h-9 items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700">
-                                Pengurus Barang
+                                <span>Pengurus Barang<span className="mt-1 block font-normal text-slate-600">{pejabat.pembantu_pengurus_barang?.nama ?? '-'}</span></span>
                                 <input
                                     id="kir-show-pb"
                                     type="checkbox"
@@ -191,7 +225,7 @@ export default function Index({ ruangList, pjPerRuang, canCetak }: Props) {
 
                         <div className="mt-3 rounded-lg border border-slate-200 bg-white p-3">
                             <div className="flex items-center justify-between">
-                                <span className="text-xs font-bold text-slate-700">PJ Ruangan (Opsional)</span>
+                                <label htmlFor="kir-show-pj" className="text-xs font-bold text-slate-700">PJ Ruangan (Opsional)</label>
                                 <input
                                     id="kir-show-pj"
                                     type="checkbox"
@@ -200,23 +234,36 @@ export default function Index({ ruangList, pjPerRuang, canCetak }: Props) {
                                     className="rounded border-slate-300"
                                 />
                             </div>
+                            <label htmlFor="kir-pj" className="sr-only">Penanggung Jawab Ruangan</label>
                             <select
                                 id="kir-pj"
                                 value={penanggungJawab}
                                 onChange={(e) => setPenanggungJawab(e.target.value)}
-                                disabled={!showPj || !ruangId}
+                                disabled={ruangId === ''}
                                 className="mt-2 min-h-10 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm disabled:bg-slate-50 disabled:text-slate-400"
                             >
-                                <option value="">-- Pilih Lokasi Dahulu --</option>
+                                <option value="">
+                                    {ruangId === '' ? '-- Pilih Lokasi Dahulu --' : opsiPj.length === 0 ? 'Tidak ada pemegang aset di ruangan ini' : '-- Pilih PJ --'}
+                                </option>
                                 {opsiPj.map((pegawai) => (
                                     <option key={pegawai.id} value={pegawai.id}>{pegawai.nama}</option>
                                 ))}
                             </select>
-                            {/* Acuan menampilkan status pemuatan di bawah select
-                                (`kartu_inventaris_ruangan.php:332-334`). */}
-                            <p className="mt-1 text-xs font-semibold text-rose-600" id="pj_status">
-                                Data akan dimuat otomatis.
-                            </p>
+                            {/* Acuan mengganti status setelah ruangan dipilih
+                                (`kartu_inventaris_ruangan.php:394-425`). */}
+                            {ruangId === '' ? (
+                                <p className="mt-1 text-xs font-semibold text-rose-600" id="pj_status">
+                                    Pilih Ruangan untuk memuat data PJ.
+                                </p>
+                            ) : opsiPj.length === 0 ? (
+                                <p className="mt-1 text-xs font-semibold text-rose-600" id="pj_status">
+                                    Tidak ada pegawai pemegang aset pada ruangan ini.
+                                </p>
+                            ) : (
+                                <p className="mt-1 text-xs font-semibold text-emerald-600" id="pj_status">
+                                    Data penanggung jawab tersedia.
+                                </p>
+                            )}
                         </div>
                     </div>
 
@@ -226,11 +273,23 @@ export default function Index({ ruangList, pjPerRuang, canCetak }: Props) {
                         </p>
                     )}
 
+                    {!siapCetak && (
+                        <p className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-800">
+                            {!canCetak
+                                ? 'Butuh izin cetak inventaris.'
+                                : butuhSekolah
+                                  ? 'Pilih sekolah terlebih dahulu.'
+                                  : ruangId === ''
+                                  ? 'Silakan pilih lokasi ruangan terlebih dahulu.'
+                                  : 'Pilih minimal 2 penanda tangan untuk laporan ini.'}
+                        </p>
+                    )}
+
                     <button
                         type="button"
                         onClick={bukaKir}
-                        disabled={!canCetak}
-                        title={canCetak ? undefined : 'Butuh izin cetak inventaris'}
+                        disabled={!siapCetak}
+                        title={siapCetak ? undefined : 'Lengkapi pilihan sebelum mencetak'}
                         className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 text-sm font-bold tracking-wide text-white disabled:opacity-50"
                     >
                         <FileDown className="h-4 w-4" /> GENERATE PDF

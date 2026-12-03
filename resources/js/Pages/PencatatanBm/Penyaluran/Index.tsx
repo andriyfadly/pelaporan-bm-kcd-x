@@ -16,6 +16,7 @@ interface Baris {
     kode_barang: string;
     nama_barang: string | null;
     merk_tipe: string | null;
+    kondisi: 'B' | 'RR' | 'RB';
     hari_perolehan: number | null;
     tanggal_perolehan: string | null;
     bulan_perolehan: number | null;
@@ -61,6 +62,7 @@ interface Props {
     asalList: string[];
     nomorBastBerikutnya: string | null;
     nomorFaktaBerikutnya: string | null;
+    nomorDokumenError: Partial<Record<'bast' | 'fakta_integritas', string>>;
     canMutasi: boolean;
     canCetak: boolean;
 }
@@ -75,7 +77,7 @@ const KUNCI_DRAFT = 'penyaluranDrafts';
 const nominal = (nilai: number) =>
     nilai.toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
-export default function Index({ baris, ruangList, pegawaiList, bulanList, tahunList, filter, asalList, nomorBastBerikutnya, nomorFaktaBerikutnya, canMutasi, canCetak }: Props) {
+export default function Index({ baris, ruangList, pegawaiList, bulanList, tahunList, filter, asalList, nomorBastBerikutnya, nomorFaktaBerikutnya, nomorDokumenError, canMutasi, canCetak }: Props) {
     const halaman = usePage<{ auth: { user: { sekolah: { nama_sekolah: string } | null } } }>().props;
     const namaSekolah = halaman.auth.user.sekolah?.nama_sekolah ?? '';
 
@@ -107,6 +109,11 @@ export default function Index({ baris, ruangList, pegawaiList, bulanList, tahunL
     const [tanggalDokumen, setTanggalDokumen] = useState(tanggal);
     const [riwayat, setRiwayat] = useState<RiwayatDokumen[]>([]);
     const [riwayatMemuat, setRiwayatMemuat] = useState(false);
+    const [cariRuang, setCariRuang] = useState('');
+    const [cariPegawai, setCariPegawai] = useState('');
+    const ruangCocok = useMemo(() => new Set(ruangList.filter((r) => (r.nama_ruang ?? '').toLocaleLowerCase('id').includes(cariRuang.toLocaleLowerCase('id'))).map((r) => r.id)), [ruangList, cariRuang]);
+    const pegawaiCocok = useMemo(() => new Set(pegawaiList.filter((p) => (p.nama_lengkap ?? '').toLocaleLowerCase('id').includes(cariPegawai.toLocaleLowerCase('id'))).map((p) => p.id)), [pegawaiList, cariPegawai]);
+    const warnaKondisi = { B: 'bg-emerald-100 text-emerald-800', RR: 'bg-amber-100 text-amber-800', RB: 'bg-red-100 text-red-800' };
 
     const nilaiBaris = (b: Baris) => ({
         ruang_id: draft[b.id]?.ruang_id ?? b.ruang_id ?? '',
@@ -325,12 +332,12 @@ export default function Index({ baris, ruangList, pegawaiList, bulanList, tahunL
     };
 
     const bukaAksi = (jenis: 'bast' | 'fakta' | 'edit', b: Baris) => {
-        if (!b.sudah_disalurkan) {
+        if (jenis === 'edit' && !b.sudah_disalurkan) {
             setPeringatan('Belum Disalurkan! Silahkan lakukan penyaluran dan "SIMPAN DATA" terlebih dahulu.');
             return;
         }
 
-        setGalatModal(null);
+        setGalatModal(jenis === 'edit' ? null : nomorDokumenError[jenis === 'bast' ? 'bast' : 'fakta_integritas'] ?? null);
         setTanggalDokumen(tanggal);
         setRiwayat([]);
 
@@ -358,9 +365,13 @@ export default function Index({ baris, ruangList, pegawaiList, bulanList, tahunL
                 headers: { Accept: 'application/json' },
             });
 
-            if (res.ok) {
-                setRiwayat((await res.json()) as RiwayatDokumen[]);
+            if (!res.ok) {
+                setGalatModal('Riwayat dokumen gagal dimuat. Tutup dan buka kembali untuk mencoba lagi.');
+                return;
             }
+            setRiwayat((await res.json()) as RiwayatDokumen[]);
+        } catch {
+            setGalatModal('Riwayat dokumen gagal dimuat. Periksa koneksi lalu buka kembali.');
         } finally {
             setRiwayatMemuat(false);
         }
@@ -466,7 +477,7 @@ export default function Index({ baris, ruangList, pegawaiList, bulanList, tahunL
         setGalatModal(null);
         router.post(
             `/pencatatan-bm/dokumen/fakta-integritas/${pegawaiId}`,
-            { tanggal: tanggalDokumen },
+            { unit_ids: b.unit_ids, tanggal: tanggalDokumen },
             {
                 preserveScroll: true,
                 onSuccess: (page) => {
@@ -606,6 +617,14 @@ export default function Index({ baris, ruangList, pegawaiList, bulanList, tahunL
                             Refresh Filter
                         </button>
                     </div>
+                    <div className="mt-3 grid gap-3 md:grid-cols-2">
+                        <FieldLabel label="Cari opsi ruang" htmlFor="cari-opsi-ruang">
+                            <SearchInput id="cari-opsi-ruang" value={cariRuang} onChange={setCariRuang} placeholder="Cari nama ruang dalam dropdown" debounceMs={0} />
+                        </FieldLabel>
+                        <FieldLabel label="Cari opsi penerima" htmlFor="cari-opsi-pegawai">
+                            <SearchInput id="cari-opsi-pegawai" value={cariPegawai} onChange={setCariPegawai} placeholder="Cari nama pegawai dalam dropdown" debounceMs={0} />
+                        </FieldLabel>
+                    </div>
                 </section>
 
                 {peringatan && (
@@ -626,7 +645,7 @@ export default function Index({ baris, ruangList, pegawaiList, bulanList, tahunL
                             {baris.map((b, index) => {
                                 const nilai = nilaiBaris(b);
                                 return (
-                                    <li key={b.id} className="space-y-3 p-4">
+                                    <li key={b.id} className={`space-y-3 p-4 ${index % 2 === 0 ? 'bg-white' : 'bg-slate-50'}`}>
                                         <div className="flex items-start justify-between gap-2">
                                             {modePilih && (
                                                 <input
@@ -657,10 +676,11 @@ export default function Index({ baris, ruangList, pegawaiList, bulanList, tahunL
                                             <dd className="text-right text-slate-700">{b.volume_pengadaan} {b.satuan ?? 'Unit'}</dd>
                                             <dt className="text-slate-500">Harga satuan</dt>
                                             <dd className="text-right text-slate-700">{nominal(b.harga_satuan)}</dd>
+                                            <dt className="text-slate-500">Kondisi</dt>
+                                            <dd className="text-right"><span className={`rounded px-2 py-0.5 font-semibold ${warnaKondisi[b.kondisi]}`}>{b.kondisi}</span></dd>
                                             <dt className="text-slate-500">Vol Penyaluran</dt>
                                             <dd className="text-right text-slate-700">
                                                 {b.volume}
-                                                {b.sudah_disalurkan ? ' (sudah)' : ` (sisa ${b.sisa})`}
                                             </dd>
                                         </dl>
 
@@ -675,7 +695,7 @@ export default function Index({ baris, ruangList, pegawaiList, bulanList, tahunL
                                                     className="mt-1 min-h-10 w-full rounded-lg border border-slate-300 px-2 py-1 text-xs"
                                                 >
                                                     <option value="">-- Pilih Lokasi --</option>
-                                                    {ruangList.map((r) => (
+                                                    {ruangList.filter((r) => ruangCocok.has(r.id) || r.id === nilai.ruang_id).map((r) => (
                                                         <option key={r.id} value={r.id}>{r.nama_ruang}</option>
                                                     ))}
                                                 </select>
@@ -690,7 +710,7 @@ export default function Index({ baris, ruangList, pegawaiList, bulanList, tahunL
                                                     className="mt-1 min-h-10 w-full rounded-lg border border-slate-300 px-2 py-1 text-xs uppercase"
                                                 >
                                                     <option value="">-- Pilih Penerima --</option>
-                                                    {pegawaiList.map((p) => (
+                                                    {pegawaiList.filter((p) => pegawaiCocok.has(p.id) || p.id === nilai.pegawai_id).map((p) => (
                                                         <option key={p.id} value={p.id}>{(p.nama_lengkap ?? '').toUpperCase()}</option>
                                                     ))}
                                                 </select>
@@ -711,7 +731,7 @@ export default function Index({ baris, ruangList, pegawaiList, bulanList, tahunL
                                                     Keterangan
                                                     <input
                                                         value={nilai.keterangan}
-                                                        disabled={b.sudah_disalurkan}
+                                                        disabled={b.sudah_disalurkan || !canMutasi}
                                                         onChange={(e) => setBaris(b, { keterangan: e.target.value })}
                                                         aria-label={`Keterangan baris ${index + 1}`}
                                                         placeholder="Keterangan"
@@ -725,7 +745,7 @@ export default function Index({ baris, ruangList, pegawaiList, bulanList, tahunL
                                         <div className="flex flex-wrap items-center gap-1">
                                             {canCetak && (
                                                 <>
-                                            <button type="button" onClick={() => bukaAksi('bast', b)} aria-label={`BAST baris ${index + 1}`} className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-slate-200 px-2 text-xs font-bold text-slate-700">
+                                            <button type="button" onClick={() => bukaAksi('bast', b)} aria-label={`BAST baris ${index + 1}`} className={`inline-flex min-h-9 items-center gap-1 rounded-lg border px-2 text-xs font-bold ${b.sudah_disalurkan ? 'border-blue-700 bg-blue-600 text-white hover:bg-blue-700' : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-100'}`}>
                                                 <FileText className="h-4 w-4" /> BAST
                                             </button>
                                             <button type="button" onClick={() => bukaAksi('fakta', b)} aria-label={`Fakta Integritas baris ${index + 1}`} className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-slate-200 px-2 text-xs font-bold text-slate-700">
@@ -805,11 +825,9 @@ export default function Index({ baris, ruangList, pegawaiList, bulanList, tahunL
                                                     <td colSpan={modePilih ? 17 : 16} className="p-0" />
                                                 </tr>
                                             )}
-                                            {/* Acuan mewarnai baris yang sudah disalurkan abu-abu
-                                                (`buku_salur.php:692-699`). */}
-                                            <tr className={b.sudah_disalurkan ? 'bg-slate-200 text-slate-600' : 'text-slate-700'}>
+                                            <tr className={`text-slate-700 ${index % 2 === 0 ? 'bg-white' : 'bg-slate-50'}`}>
                                                 <td className="border border-slate-100 px-2 py-2 text-center">{index + 1}</td>
-                                                <td className="border border-slate-100 px-2 py-2">{b.nama_barang ?? '-'}</td>
+                                                <td className="border border-slate-100 px-2 py-2">{b.nama_barang ?? '-'} <span className={`ml-1 inline-block rounded px-1.5 py-0.5 font-semibold ${warnaKondisi[b.kondisi]}`} title="Kondisi fisik unit">{b.kondisi}</span></td>
                                                 <td className="border border-slate-100 px-2 py-2">{b.merk_tipe ?? '-'}</td>
                                                 <td className="border border-slate-100 px-2 py-2 font-mono">{b.kode_barang}</td>
                                                 <td className="border border-slate-100 px-2 py-2 text-center">{b.hari_perolehan ?? '-'}</td>
@@ -828,7 +846,7 @@ export default function Index({ baris, ruangList, pegawaiList, bulanList, tahunL
                                                         className="min-h-9 w-36 rounded-lg border border-slate-300 px-2 py-1 text-xs"
                                                     >
                                                         <option value="">-- Pilih Lokasi --</option>
-                                                        {ruangList.map((r) => (
+                                                        {ruangList.filter((r) => ruangCocok.has(r.id) || r.id === nilai.ruang_id).map((r) => (
                                                             <option key={r.id} value={r.id}>{r.nama_ruang}</option>
                                                         ))}
                                                     </select>
@@ -843,7 +861,7 @@ export default function Index({ baris, ruangList, pegawaiList, bulanList, tahunL
                                                         className="min-h-9 w-40 rounded-lg border border-slate-300 px-2 py-1 text-xs uppercase"
                                                     >
                                                         <option value="">-- Pilih Penerima --</option>
-                                                        {pegawaiList.map((p) => (
+                                                        {pegawaiList.filter((p) => pegawaiCocok.has(p.id) || p.id === nilai.pegawai_id).map((p) => (
                                                             <option key={p.id} value={p.id}>{(p.nama_lengkap ?? '').toUpperCase()}</option>
                                                         ))}
                                                     </select>
@@ -899,7 +917,7 @@ export default function Index({ baris, ruangList, pegawaiList, bulanList, tahunL
                                                             <div className="absolute right-0 z-20 mt-1 w-32 rounded-lg border border-slate-200 bg-white p-1 shadow-lg">
                                                                 {canCetak && (
                                                                     <>
-                                                                        <button type="button" onClick={() => { setMenuAksi(null); bukaAksi('bast', b); }} className="flex min-h-9 w-full items-center gap-1.5 rounded px-2 text-left text-xs font-semibold text-slate-700 hover:bg-slate-100">
+                                                                        <button type="button" onClick={() => { setMenuAksi(null); bukaAksi('bast', b); }} className={`flex min-h-9 w-full items-center gap-1.5 rounded px-2 text-left text-xs font-semibold ${b.sudah_disalurkan ? 'bg-blue-600 text-white hover:bg-blue-700' : 'bg-white text-slate-700 hover:bg-slate-100'}`}>
                                                                             <FileText className="h-3.5 w-3.5" /> BAST
                                                                         </button>
                                                                         <button type="button" onClick={() => { setMenuAksi(null); bukaAksi('fakta', b); }} className="flex min-h-9 w-full items-center gap-1.5 rounded px-2 text-left text-xs font-semibold text-slate-700 hover:bg-slate-100">
@@ -1077,6 +1095,7 @@ export default function Index({ baris, ruangList, pegawaiList, bulanList, tahunL
                                     className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
                                 />
                             </FieldLabel>
+                            <p className="text-sm text-slate-700">Tahun Perolehan: <strong>{barisAktif(modal.id)?.tahun_perolehan}</strong></p>
                         </section>
 
                         <div className="md:col-span-2">
@@ -1089,7 +1108,7 @@ export default function Index({ baris, ruangList, pegawaiList, bulanList, tahunL
                                 <button type="button" onClick={() => setModal(null)} className="min-h-10 rounded-xl border border-slate-300 px-4 py-2 text-sm font-semibold">
                                     Tutup
                                 </button>
-                                <button type="button" disabled={prosesModal} onClick={() => cetakBast(modal.id)} className="min-h-10 rounded-xl bg-blue-600 px-4 py-2 text-sm font-bold text-white disabled:opacity-60">
+                                <button type="button" disabled={prosesModal || !barisAktif(modal.id)?.sudah_disalurkan || !nomorBastBerikutnya} onClick={() => cetakBast(modal.id)} className="min-h-11 rounded-xl bg-blue-600 px-4 py-2 text-sm font-bold text-white disabled:opacity-60">
                                     {prosesModal ? 'Membuat...' : 'Generate PDF'}
                                 </button>
                             </div>
@@ -1130,7 +1149,7 @@ export default function Index({ baris, ruangList, pegawaiList, bulanList, tahunL
                                     className="mt-1 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 font-mono text-sm text-slate-500"
                                 />
                             </FieldLabel>
-                            <p className="text-xs text-slate-500">Tanggal otomatis mengikuti waktu generate.</p>
+                            <p className="text-sm text-slate-700">Tahun Perolehan: <strong>{barisAktif(modal.id)?.tahun_perolehan}</strong></p>
                         </section>
 
                         <div className="md:col-span-2">
@@ -1143,7 +1162,7 @@ export default function Index({ baris, ruangList, pegawaiList, bulanList, tahunL
                                 <button type="button" onClick={() => setModal(null)} className="min-h-10 rounded-xl border border-slate-300 px-4 py-2 text-sm font-semibold">
                                     Tutup
                                 </button>
-                                <button type="button" disabled={prosesModal} onClick={() => cetakFakta(modal.id)} className="min-h-10 rounded-xl bg-blue-600 px-4 py-2 text-sm font-bold text-white disabled:opacity-60">
+                                <button type="button" disabled={prosesModal || !barisAktif(modal.id)?.sudah_disalurkan || !nomorFaktaBerikutnya} onClick={() => cetakFakta(modal.id)} className="min-h-11 rounded-xl bg-blue-600 px-4 py-2 text-sm font-bold text-white disabled:opacity-60">
                                     {prosesModal ? 'Membuat...' : 'Generate PDF'}
                                 </button>
                             </div>
@@ -1153,6 +1172,9 @@ export default function Index({ baris, ruangList, pegawaiList, bulanList, tahunL
 
                 {modal?.jenis === 'edit' && (
                     <div className="space-y-3 p-5">
+                        <FieldLabel label="Cari penerima" htmlFor="edit-cari-pegawai">
+                            <SearchInput id="edit-cari-pegawai" value={cariPegawai} onChange={setCariPegawai} placeholder="Cari nama pegawai" debounceMs={0} />
+                        </FieldLabel>
                         <FieldLabel label="Nama Penerima" htmlFor="edit-penerima-pegawai" required>
                             <select
                                 id="edit-penerima-pegawai"
@@ -1161,10 +1183,13 @@ export default function Index({ baris, ruangList, pegawaiList, bulanList, tahunL
                                 className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
                             >
                                 <option value="">-- Pilih Penerima --</option>
-                                {pegawaiList.map((p) => (
+                                {pegawaiList.filter((p) => pegawaiCocok.has(p.id) || p.id === editPenerima.pegawai_id).map((p) => (
                                     <option key={p.id} value={p.id}>{p.nama_lengkap}</option>
                                 ))}
                             </select>
+                        </FieldLabel>
+                        <FieldLabel label="Cari ruang" htmlFor="edit-cari-ruang">
+                            <SearchInput id="edit-cari-ruang" value={cariRuang} onChange={setCariRuang} placeholder="Cari nama ruang" debounceMs={0} />
                         </FieldLabel>
                         <FieldLabel label="Ruangan" htmlFor="edit-penerima-ruang">
                             <select
@@ -1174,7 +1199,7 @@ export default function Index({ baris, ruangList, pegawaiList, bulanList, tahunL
                                 className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
                             >
                                 <option value="">-- Pilih Ruangan --</option>
-                                {ruangList.map((r) => (
+                                {ruangList.filter((r) => ruangCocok.has(r.id) || r.id === editPenerima.ruang_id).map((r) => (
                                     <option key={r.id} value={r.id}>{r.nama_ruang}</option>
                                 ))}
                             </select>

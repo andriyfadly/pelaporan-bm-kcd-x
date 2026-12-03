@@ -434,7 +434,7 @@ bukan 403, agar UUID sekolah lain tidak membocorkan keberadaan data.
 | GET | `/pencatatan-bm/mutasi` | `MutasiController::index` | `lihat-pencatatan-bm` |
 | POST | `/pencatatan-bm/mutasi/{unit}` | `MutasiController::store` | `mutasi-inventaris-bm` |
 | GET | `/pencatatan-bm/pengembalian` | `PengembalianController::index` | `lihat-pencatatan-bm` |
-| POST | `/pencatatan-bm/pengembalian/{unit}` | `PengembalianController::store` | `proses-pengembalian-bm` |
+| POST | `/pencatatan-bm/pengembalian` | `PengembalianController::store` | `proses-pengembalian-bm` |
 | GET | `/pencatatan-bm/pengguna` | `DataPenggunaController::index` | `lihat-pencatatan-bm` |
 | GET | `/pencatatan-bm/berita-acara` | `BeritaAcaraController::index` | `cetak-inventaris-bm` |
 | GET | `/pencatatan-bm/berita-acara/export` | `BeritaAcaraController::export` | `cetak-inventaris-bm` + `throttle:30,1` |
@@ -446,7 +446,6 @@ bukan 403, agar UUID sekolah lain tidak membocorkan keberadaan data.
 | GET | `/pencatatan-bm/dokumen/kir?ruang={id}` | `DokumenInventarisController::kir` | `cetak-inventaris-bm` (`stream()` inline, nama berkas `KIR_{ruang}.pdf`) |
 | GET | `/pencatatan-bm/dokumen/buku-inventaris?tahun=&tanggal=` | `DokumenInventarisController::bukuInventaris` | `cetak-inventaris-bm` (`stream()` inline; `tahun` kosong/`0` = semua tahun, `tanggal` = cutoff cetak) |
 | GET | `/pencatatan-bm/dokumen/sensus?search=` | `DokumenInventarisController::sensus` | `cetak-inventaris-bm` (`stream()` inline) |
-| POST | `/pencatatan-bm/dokumen/bast/{unit}` | `DokumenInventarisController::bast` | `cetak-inventaris-bm` |
 | POST | `/pencatatan-bm/dokumen/bast-baris` | `DokumenInventarisController::bastBaris` | `cetak-inventaris-bm` |
 | POST | `/pencatatan-bm/dokumen/fakta-integritas/{pegawai}` | `DokumenInventarisController::faktaIntegritas` | `cetak-inventaris-bm` |
 | POST | `/pencatatan-bm/dokumen/surat-pengembalian-pegawai/{pegawai}` | `DokumenInventarisController::suratPengembalianPegawai` | `cetak-inventaris-bm` (`stream()` inline; acuan `Output(..., 'I')`) |

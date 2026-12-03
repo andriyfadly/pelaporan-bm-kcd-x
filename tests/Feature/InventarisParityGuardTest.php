@@ -58,6 +58,8 @@ class InventarisParityGuardTest extends TestCase
             'kode_barang' => '1.3.2.10.01.02.002',
             'nama_barang' => 'Laptop',
             'merk_tipe' => 'Lenovo',
+            'bahan' => 'Kayu',
+            'satuan' => 'Unit',
             'volume' => 1,
             'tanggal_perolehan' => '2026-03-10',
         ])[0];
@@ -90,22 +92,57 @@ class InventarisParityGuardTest extends TestCase
     private function terbitkanBast(string $nomor = 'BAST-01'): void
     {
         $this->actingAs($this->operator)
-            ->post(route('pencatatan-bm.dokumen.bast', $this->unit), [
+            ->post(route('pencatatan-bm.dokumen.bast-baris'), [
+                'unit_ids' => [$this->unit->id],
                 'tanggal' => '2026-03-12',
                 'nomor' => $nomor,
             ])
             ->assertRedirect();
     }
 
-    public function test_detail_kondisi_b_memuat_unit_sentinel(): void
+    public function test_input_manual_menyimpan_rincian_b_dan_keadaan_terpilih(): void
     {
-        // Hasil impor menyimpan '-' dan dashboard menghitungnya sebagai Baik.
-        $this->assertSame(InventarisUnit::KONDISI_BELUM_DISET, $this->unit->kondisi);
+        // Acuan menulis `kondisi_barang_detail = 'B'` untuk setiap unit hasil
+        // input manual, sedangkan `keadaan_barang` menyimpan pilihan operator
+        // (`import_barang.php:371-405`).
+        $this->assertSame('B', $this->unit->kondisi);
+        $this->assertSame('B', $this->unit->keadaan_perolehan);
 
         $this->actingAs($this->operator)
             ->getJson(route('pencatatan-bm.kondisi.rincian', 'B'))
             ->assertOk()
             ->assertJsonPath('0.nomor_register', $this->unit->nomor_register);
+    }
+
+    public function test_kartu_baik_menghitung_sentinel_impor(): void
+    {
+        // Impor acuan tidak menulis rincian kondisi: sisa volume masuk kartu
+        // "Baik" (`index.php:52-54`) tetapi tidak muncul di modal rincian
+        // (`index.php:68-79`).
+        $unitImpor = app(PendaftaranInventarisService::class)->daftarkan($this->sekolah->id, [
+            'kode_barang' => '1.3.2.10.01.02.003',
+            'nama_barang' => 'Meja',
+            'merk_tipe' => 'Kayu',
+            'bahan' => 'Kayu',
+            'satuan' => 'Unit',
+            'volume' => 1,
+            'tanggal_perolehan' => '2026-03-10',
+            'kondisi' => 'RR',
+        ], true)[0];
+
+        $this->assertSame(InventarisUnit::KONDISI_BELUM_DISET, $unitImpor->kondisi);
+        $this->assertSame('RR', $unitImpor->keadaan_perolehan);
+
+        $this->actingAs($this->operator)
+            ->get(route('pencatatan-bm.dashboard'))
+            ->assertInertia(fn ($page) => $page->where('ringkasan.kondisi.B', 2)
+                ->where('ringkasan.kondisi.RR', 0)
+                ->where('ringkasan.kondisi.H', 0));
+
+        $this->actingAs($this->operator)
+            ->getJson(route('pencatatan-bm.kondisi.rincian', 'RR'))
+            ->assertOk()
+            ->assertJsonCount(0);
     }
 
     public function test_unit_retired_ditolak_untuk_edit_hapus_dan_kondisi(): void
@@ -152,7 +189,8 @@ class InventarisParityGuardTest extends TestCase
 
         $unit = $this->unit->fresh();
         $this->assertSame('Laptop Baru', $unit->nama_barang);
-        $this->assertSame(InventarisUnit::KONDISI_BELUM_DISET, $unit->kondisi);
+        // Kondisi tidak berubah saat form mengirim string kosong.
+        $this->assertSame('B', $unit->kondisi);
         $this->assertSame(0, Mutasi::where('inventaris_unit_id', $unit->id)->count());
     }
 
@@ -178,63 +216,36 @@ class InventarisParityGuardTest extends TestCase
         $this->assertSame('001/PENG', $dokumen->fresh()->nomor);
     }
 
-    public function test_bast_hilang_kelayakan_setelah_penerima_berubah_dan_pulih_setelah_bast_baru(): void
+    public function test_edit_penerima_setelah_bast_ditolak_tanpa_pengembalian(): void
     {
         $this->tempatkan();
         $this->terbitkanBast();
-
-        $this->actingAs($this->operator)
-            ->get(route('pencatatan-bm.pengembalian.index'))
-            ->assertInertia(fn ($page) => $page->has('baris', 1));
-
-        // Pindah penerima: BAST lama tidak lagi mewakili penitipan.
         $this->actingAs($this->operator)
             ->post(route('pencatatan-bm.penyaluran.penerima-massal'), [
                 'unit_ids' => [$this->unit->id],
                 'ruang_id' => $this->ruang->id,
                 'pegawai_id' => $this->pegawaiLain->id,
-            ])
-            ->assertRedirect();
-
-        $this->actingAs($this->operator)
-            ->get(route('pencatatan-bm.pengembalian.index'))
-            ->assertInertia(fn ($page) => $page->has('baris', 0));
-
-        $this->actingAs($this->operator)
-            ->post(route('pencatatan-bm.pengembalian.store'), [
-                'unit_ids' => [$this->unit->id],
-                'kondisi' => 'B',
-                'tanggal' => '2026-05-01',
-            ])
-            ->assertSessionHasErrors('unit');
-
-        // BAST baru untuk penerima saat ini mengembalikan kelayakan.
-        $this->terbitkanBast('BAST-02');
-
-        $this->actingAs($this->operator)
-            ->get(route('pencatatan-bm.pengembalian.index'))
+            ])->assertSessionHasErrors('unit');
+        $this->assertSame($this->pegawai->id, $this->unit->fresh()->pegawai_id);
+        $this->actingAs($this->operator)->get(route('pencatatan-bm.pengembalian.index'))
             ->assertInertia(fn ($page) => $page->has('baris', 1));
     }
 
-    public function test_reset_setelah_bast_menghilangkan_kelayakan_pengembalian(): void
+    public function test_reset_setelah_bast_ditolak_tanpa_pengembalian(): void
     {
         $this->tempatkan();
         $this->terbitkanBast();
-
         $this->actingAs($this->operator)
             ->post(route('pencatatan-bm.penyaluran.reset-massal'), ['unit_ids' => [$this->unit->id]])
-            ->assertRedirect();
-
-        $this->actingAs($this->operator)
-            ->get(route('pencatatan-bm.pengembalian.index'))
-            ->assertInertia(fn ($page) => $page->has('baris', 0));
+            ->assertSessionHasErrors('unit');
+        $this->assertSame($this->pegawai->id, $this->unit->fresh()->pegawai_id);
     }
 
     public function test_nomor_bast_aktif_tidak_boleh_dipakai_ulang(): void
     {
         $this->tempatkan();
         $this->terbitkanBast('BAST-01');
-        $this->terbitkanBast('BAST-02');
+        $this->terbitkanBastLain('BAST-02');
 
         $dokumen = Dokumen::where('jenis', 'bast')->where('nomor', 'BAST-01')->firstOrFail();
 
@@ -245,11 +256,11 @@ class InventarisParityGuardTest extends TestCase
         $this->assertSame('BAST-01', $dokumen->fresh()->nomor);
     }
 
-    public function test_serial_bast_yang_dibatalkan_tidak_boleh_dipakai_ulang(): void
+    public function test_serial_bast_yang_dibatalkan_boleh_dipakai_lagi(): void
     {
         $this->tempatkan();
         $this->terbitkanBast('BAST-01');
-        $this->terbitkanBast('BAST-02');
+        $this->terbitkanBastLain('BAST-02');
 
         $pertama = Dokumen::where('jenis', 'bast')->where('nomor', 'BAST-01')->firstOrFail();
         $kedua = Dokumen::where('jenis', 'bast')->where('nomor', 'BAST-02')->firstOrFail();
@@ -259,9 +270,26 @@ class InventarisParityGuardTest extends TestCase
             ->assertRedirect()
             ->assertSessionHas('success');
 
+        // Acuan mengosongkan nomor lalu mengizinkannya diisi lagi
+        // (`rekapan_ba.php:19-47`); serial yang sudah bebas boleh dipakai.
         $this->actingAs($this->operator)
             ->put(route('pencatatan-bm.berita-acara.update', $pertama), ['nomor' => 'BAST-02'])
-            ->assertSessionHasErrors('nomor');
+            ->assertRedirect()
+            ->assertSessionHas('success');
+
+        $this->assertSame('BAST-02', $pertama->fresh()->nomor);
+    }
+
+    private function terbitkanBastLain(string $nomor): void
+    {
+        $unit = app(PendaftaranInventarisService::class)->daftarkan($this->sekolah->id, [
+            'kode_barang' => '1.3.2.10.01.02.002', 'nama_barang' => 'Laptop', 'volume' => 1,
+            'tanggal_perolehan' => '2026-03-10',
+        ])[0];
+        $unit->update(['pegawai_id' => $this->pegawai->id, 'ruang_id' => $this->ruang->id]);
+        $this->actingAs($this->operator)->post(route('pencatatan-bm.dokumen.bast-baris'), [
+            'unit_ids' => [$unit->id], 'tanggal' => '2026-03-12', 'nomor' => $nomor,
+        ])->assertSessionHasNoErrors();
     }
 
     /**

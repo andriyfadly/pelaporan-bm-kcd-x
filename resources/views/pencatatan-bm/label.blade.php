@@ -3,8 +3,10 @@
     kode barang + register 4 digit, uraian dari katalog kode barang, QR ke kartu barang.
 --}}
 @php
-    $logoSrc = is_file(public_path('images/logo-jabar.png'))
-        ? 'data:image/png;base64,'.base64_encode((string) file_get_contents(public_path('images/logo-jabar.png')))
+    $logoPath = $sekolah->logo_path;
+    $logoFile = $logoPath ? storage_path('app/public/'.$logoPath) : null;
+    $logoSrc = $logoFile && is_file($logoFile)
+        ? 'data:'.mime_content_type($logoFile).';base64,'.base64_encode((string) file_get_contents($logoFile))
         : null;
 
     $kodeWilayah = trim((string) ($sekolah->kode_wilayah ?? '')) ?: '00';
@@ -17,25 +19,23 @@
     <title>Label Aset — {{ $sekolah->nama_sekolah }}</title>
     <style>
         @page { size: 21.5cm 33cm portrait; margin: 0.7cm; }
-        {{-- Ukuran mengikuti `cetak_label.php:156-196` apa adanya: DomPDF dan
-             TCPDF sama-sama memperlakukan `px` sebagai 1/96 inci. --}}
-        body { font-family: 'DejaVu Sans', sans-serif; font-size: 9px; color: #000; margin: 0; }
-        table.label-row { width: 100%; border-collapse: collapse; page-break-inside: avoid; }
+        * { box-sizing: border-box; }
+        body { font-family: Arial, Helvetica, sans-serif; font-size: 9px; color: #000; margin: 0; }
+        table.label-row { width: 100%; border-collapse: collapse; page-break-inside: avoid; border-bottom: 1px dashed #000; }
         table.label-row td { width: 50%; vertical-align: top; padding: 4px; }
         table.label-row td + td { border-left: 1px dashed #000; }
         .label-box { height: 80px; border: 2px solid #000; display: table; width: 100%; overflow: hidden; }
         .label-box > div { display: table-cell; vertical-align: middle; }
-        .label-logo { width: 68px; text-align: center; border-right: 2px solid #000; }
-        .label-logo img { width: 90%; }
+        .label-logo { width: 68px; height: 76px; text-align: center; border-right: 2px solid #000; }
+        .label-logo img { width: 61px; height: 68px; object-fit: contain; }
         .label-isi { padding: 5px; text-align: center; }
-        .label-qr { width: 68px; text-align: center; border-left: 2px solid #000; }
-        .label-qr img { width: 90%; height: 90%; }
+        .label-qr { width: 68px; height: 76px; text-align: center; border-left: 2px solid #000; }
+        .label-qr img { width: 61px; height: 68px; object-fit: contain; }
         .kode1, .kode2 { font-size: 12px; margin: 0; }
         {{-- Acuan: `.garis` melebar 105% agar menembus padding 5px kotak isi
              dan menyambung ke garis tepi (`cetak_label.php:188`). --}}
         .garis { border-top: 2px solid #000; width: 105%; margin: 3px 0; }
-        .uraian { font-size: 10px; line-height: 1.15; word-break: break-word; }
-        .jarak { height: 6px; }
+        .uraian { font-size: 10px; line-height: 1.15; word-break: break-word; padding-top: 3px; }
     </style>
 </head>
 <body>
@@ -76,7 +76,6 @@
             @endif
         </tr>
     </table>
-    <div class="jarak"></div>
 @endforeach
 </body>
 </html>

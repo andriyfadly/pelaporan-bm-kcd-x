@@ -50,6 +50,8 @@ class QrLabelService
             'satuan' => $unit->satuan,
             'ukuran_bangunan' => $unit->ukuran_bangunan,
             'tanggal_perolehan' => $unit->tanggal_perolehan?->format('Y-m-d'),
+            'tahun_perolehan' => $unit->tahun_perolehan,
+            'bulan_perolehan' => $unit->bulan_perolehan,
             'harga_satuan' => (float) $unit->harga_satuan,
             'nilai_perolehan_unit' => (float) $unit->nilai_perolehan_unit,
             'kondisi' => $unit->kondisi,

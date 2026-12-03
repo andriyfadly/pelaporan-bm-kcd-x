@@ -182,7 +182,9 @@ export default function Dashboard({ ringkasan }: Props) {
                                             {item.ruang ?? <span className="italic text-slate-500">Belum disalurkan</span>}
                                         </td>
                                         <td className="px-3 py-2 text-slate-600">
-                                            {item.pegawai ?? <span className="italic text-slate-500">Belum disalurkan</span>}
+                                            {/* Acuan mencetak '-' untuk penerima kosong
+                                                (`index.php:118`), bukan "Belum disalurkan". */}
+                                            {item.pegawai ?? '-'}
                                         </td>
                                     </tr>
                                 ))}

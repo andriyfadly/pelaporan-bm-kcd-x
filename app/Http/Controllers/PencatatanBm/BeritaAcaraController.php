@@ -82,9 +82,9 @@ class BeritaAcaraController extends Controller
                 ['payload->nama_format', 'payload->penerima->nama'],
                 $search,
             ))
+            // Acuan mengurutkan `tanggal ASC, CAST(no_reg AS UNSIGNED) ASC` dan
+            // tidak membatasi jumlah baris (`rekapan_ba.php:61-66`).
             ->orderBy('tanggal')
-            ->orderBy('nomor')
-            ->limit(100)
             ->get(['id', 'nomor', 'tanggal', 'nomor_dibatalkan_pada', 'payload', 'created_at'])
             ->map(function (Dokumen $dokumen): array {
                 $payload = $dokumen->payload ?? [];
@@ -97,12 +97,25 @@ class BeritaAcaraController extends Controller
                     'nomor' => $dokumen->nomor,
                     'no_urut' => $nomor !== '' ? explode('/', $nomor)[0] : '',
                     'tanggal' => $dokumen->tanggal?->translatedFormat('d M Y'),
+                    'tanggal_urut' => $dokumen->tanggal?->format('Y-m-d') ?? '',
                     'dibatalkan' => $dokumen->nomor_dibatalkan_pada !== null,
                     'penerima' => $payload['nama_format'] ?? $payload['penerima']['nama'] ?? '-',
                     'nama_barang' => $unit['nama_barang'] ?? '-',
                     'no_reg' => $unit['nomor_register'] ?? '-',
+                    // Nomor register bisa berupa rentang (`001-003`); acuan
+                    // meng-cast ke integer sehingga memakai angka awal run.
+                    'no_reg_order' => (int) ltrim((string) explode('-', (string) ($unit['nomor_register'] ?? ''))[0], '0'),
                     'kondisi' => $labelPenerima[$unit['kondisi'] ?? ''] ?? '-',
                 ];
+            })
+            ->sortBy([
+                ['tanggal_urut', 'asc'],
+                ['no_reg_order', 'asc'],
+            ])
+            ->map(function (array $item): array {
+                unset($item['no_reg_order'], $item['tanggal_urut']);
+
+                return $item;
             })
             ->values()
             ->all();

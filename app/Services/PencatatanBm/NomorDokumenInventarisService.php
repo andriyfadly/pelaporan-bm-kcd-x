@@ -4,6 +4,7 @@ namespace App\Services\PencatatanBm;
 
 use App\Models\Master\Sekolah;
 use App\Models\PencatatanBm\Dokumen;
+use Illuminate\Validation\ValidationException;
 
 /**
  * Penomoran surat dinas inventaris: `{serial}/{kode klasifikasi}` per jenis
@@ -56,10 +57,10 @@ class NomorDokumenInventarisService
 
         $sekolah = $query->firstOrFail();
 
-        $serial = $this->serialBerikutnya($sekolahId, $jenis);
         $kode = $this->kodeKlasifikasi($sekolah, $jenis);
+        $serial = $this->serialBerikutnya($sekolahId, $jenis);
 
-        return $kode === '' ? $serial : "{$serial}/{$kode}";
+        return "{$serial}/{$kode}";
     }
 
     private function serialBerikutnya(string $sekolahId, string $jenis): string
@@ -93,7 +94,7 @@ class NomorDokumenInventarisService
         $kolom = self::KOLOM_KODE[$jenis] ?? null;
 
         if ($kolom === null) {
-            return '';
+            throw ValidationException::withMessages(['nomor' => 'Jenis penomoran dokumen tidak didukung.']);
         }
 
         $kode = trim((string) $sekolah->{$kolom});
@@ -103,6 +104,13 @@ class NomorDokumenInventarisService
         // `kode_bast` adalah padanan terdekat yang tersedia.
         if ($kode === '' && $jenis === 'pengembalian') {
             $kode = trim((string) $sekolah->kode_bast);
+        }
+
+        if ($kode === '') {
+            $label = Dokumen::LABEL_JENIS[$jenis];
+            throw ValidationException::withMessages([
+                'nomor' => "Kode klasifikasi surat {$label} belum diisi. Lengkapi Struktur Manajemen sebelum membuat dokumen.",
+            ]);
         }
 
         return $kode;

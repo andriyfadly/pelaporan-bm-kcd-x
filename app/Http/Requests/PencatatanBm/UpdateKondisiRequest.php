@@ -43,7 +43,9 @@ class UpdateKondisiRequest extends FormRequest
             'keterangan' => ['nullable', 'string', 'max:1000'],
             'ruang_id' => $ruangRule,
             'pegawai_id' => $pegawaiRule,
-            'items' => ['sometimes', 'array', 'min:1', 'max:200'],
+            // Acuan tidak membatasi jumlah unit per suntingan; samakan dengan
+            // batas volume form (500) supaya modal edit seluruh baris tidak ditolak.
+            'items' => ['sometimes', 'array', 'min:1', 'max:500'],
             'items.*.id' => ['required_with:items', 'uuid', 'exists:inventaris_unit,id'],
             'items.*.kondisi' => ['required_with:items', Rule::in(array_keys(InventarisUnit::KONDISI))],
             'items.*.keterangan' => ['nullable', 'string', 'max:1000'],

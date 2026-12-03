@@ -24,8 +24,8 @@ class BastBarisRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'unit_ids' => ['required', 'array', 'min:1'],
-            'unit_ids.*' => ['required', 'uuid', 'distinct', 'exists:inventaris_unit,id'],
+            'unit_ids' => ['required', 'array', 'min:1', 'max:500'],
+            'unit_ids.*' => ['required', 'uuid', 'distinct'],
             'nomor' => ['nullable', 'string', 'max:150'],
             'tanggal' => ['nullable', 'date'],
         ];

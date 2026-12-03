@@ -7,6 +7,7 @@ use App\Models\Master\Ruang;
 use App\Models\Master\Sekolah;
 use App\Models\PencatatanBm\Dokumen;
 use App\Models\PencatatanBm\InventarisUnit;
+use App\Models\PencatatanBm\Mutasi;
 use App\Models\User;
 use App\Services\PencatatanBm\PendaftaranInventarisService;
 use Database\Seeders\PeranDanHakAksesSeeder;
@@ -65,7 +66,10 @@ class InventarisDashboardPenggunaTest extends TestCase
 
     public function test_dashboard_menampilkan_lima_kartu_termasuk_barang_hilang(): void
     {
-        $this->unit->update(['kondisi' => 'H']);
+        // `H` adalah keadaan saat dibeli (`data_barang.keadaan_barang`), bukan
+        // rincian kondisi unit; acuan menghitungnya terpisah
+        // (`index.php:56-59`).
+        $this->unit->update(['keadaan_perolehan' => 'H']);
 
         $this->actingAs($this->operator)
             ->get(route('pencatatan-bm.dashboard'))
@@ -73,7 +77,10 @@ class InventarisDashboardPenggunaTest extends TestCase
             ->assertInertia(fn ($page) => $page
                 ->where('ringkasan.totalUnit', 1)
                 ->where('ringkasan.kondisi.H', 1)
-                ->where('ringkasan.kondisi.B', 0)
+                // Acuan menjumlahkan rincian kondisi dan keadaan hilang secara
+                // terpisah: satu unit bisa masuk kartu Baik dan Hilang
+                // (`index.php:34-59`).
+                ->where('ringkasan.kondisi.B', 1)
                 ->where('ringkasan.kondisi.RR', 0)
                 ->where('ringkasan.kondisi.RB', 0));
     }
@@ -189,5 +196,45 @@ class InventarisDashboardPenggunaTest extends TestCase
                 ->where('kelompok.0.pegawai.nama', 'Budi Santoso')
                 ->where('kelompok.0.jumlah_unit', 1)
                 ->where('kelompok.0.items.0.tanggal_bast', '2026-03-12'));
+    }
+
+    public function test_hilang_ikut_menambah_baik_tanpa_mengurangi(): void
+    {
+        // Acuan menghitung keadaan `H` terpisah dari rincian kondisi
+        // (`index.php:34-59`): unit Baik yang hilang tetap dihitung Baik.
+        $this->unit->update(['keadaan_perolehan' => 'H']);
+
+        $this->actingAs($this->operator)
+            ->get(route('pencatatan-bm.dashboard'))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('ringkasan.totalUnit', 1)
+                ->where('ringkasan.kondisi.B', 1)
+                ->where('ringkasan.kondisi.H', 1));
+    }
+
+    public function test_tanpa_bast_waktu_penyaluran_kosong(): void
+    {
+        // Acuan hanya mencetak tanggal BAST tersimpan (`data_pengguna.php:203`);
+        // tidak ada fallback ke tanggal penyaluran.
+        $ruang = activity()->withoutLogging(fn () => Ruang::create([
+            'sekolah_id' => $this->sekolah->id,
+            'nama_ruang' => 'Ruang Guru',
+        ]));
+
+        $this->unit->update(['ruang_id' => $ruang->id, 'pegawai_id' => $this->pegawai->id]);
+
+        activity()->withoutLogging(fn () => Mutasi::create([
+            'sekolah_id' => $this->sekolah->id,
+            'inventaris_unit_id' => $this->unit->id,
+            'jenis' => 'penyaluran',
+            'tanggal' => '2026-03-11',
+            'user_id' => $this->operator->id,
+        ]));
+
+        $this->actingAs($this->operator)
+            ->get(route('pencatatan-bm.pengguna.index'))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page->where('kelompok.0.items.0.tanggal_bast', null));
     }
 }

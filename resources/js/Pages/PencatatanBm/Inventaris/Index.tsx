@@ -36,6 +36,8 @@ interface UnitItem {
     no_sertifikat: string | null;
     keterangan: string | null;
     kondisi: string;
+    keadaan_perolehan: string | null;
+    kondisi_counts: { B: number; RR: number; RB: number };
     status: string;
     ruang?: { id: string; nama_ruang: string } | null;
     pegawai?: { id: string; nama_lengkap: string } | null;
@@ -53,27 +55,12 @@ interface Props {
 }
 
 /**
- * Ringkasan kondisi per baris seperti acuan: tiga badge Baik/RR/RB. Baris yang
- * belum punya rincian kondisi dihitung seluruhnya "Baik".
+ * Ringkasan kondisi per baris dihitung backend dari anggota baris pembelian
+ * (`barisRentang()`), sama seperti acuan yang menjumlah `kondisi_barang_detail`
+ * per `data_barang`.
  */
 function hitungKondisi(unit: UnitItem): { B: number; RR: number; RB: number } {
-    const hasil = { B: 0, RR: 0, RB: 0 };
-
-    unit.unit_detail.forEach((d) => {
-        if (d.kondisi === 'RR') {
-            hasil.RR++;
-        } else if (d.kondisi === 'RB') {
-            hasil.RB++;
-        } else if (d.kondisi === 'B') {
-            hasil.B++;
-        }
-    });
-
-    if (hasil.B + hasil.RR + hasil.RB === 0) {
-        hasil.B = unit.volume;
-    }
-
-    return hasil;
+    return unit.kondisi_counts;
 }
 
 const BADGE_KONDISI: readonly [keyof ReturnType<typeof hitungKondisi>, string, string][] = [
@@ -301,7 +288,7 @@ const KOSONG = {
     harga_satuan: 0,
     asal_perolehan: '',
     no_sertifikat: '',
-    kondisi: 'B',
+    keadaan_perolehan: 'B',
     keterangan: '',
 };
 
@@ -326,6 +313,8 @@ export default function Index({ units, filter, tahunList, asalList, kondisiList,
     const [kondisiPerUnit, setKondisiPerUnit] = useState<Record<string, string>>({});
     const [kondisiSemuaUnit, setKondisiSemuaUnit] = useState('');
     const [halamanKondisi, setHalamanKondisi] = useState(1);
+    const [prosesKondisi, setProsesKondisi] = useState(false);
+    const [galatKondisi, setGalatKondisi] = useState<string | null>(null);
     const [fotoProses, setFotoProses] = useState<string | null>(null);
     const [galatFoto, setGalatFoto] = useState<Record<string, string>>({});
 
@@ -526,13 +515,14 @@ export default function Index({ units, filter, tahunList, asalList, kondisiList,
         const awal: Record<string, string> = {};
 
         unit.unit_detail.forEach((d) => {
-            awal[d.id] = d.kondisi === '-' ? '' : d.kondisi;
+            awal[d.id] = d.kondisi === '-' ? 'B' : d.kondisi;
         });
 
         setKondisiUnit(unit);
         setKondisiPerUnit(awal);
         setKondisiSemuaUnit('');
         setHalamanKondisi(1);
+        setGalatKondisi(null);
     };
 
     const pilihKondisiSemuaUnit = (kode: string) => {
@@ -555,6 +545,8 @@ export default function Index({ units, filter, tahunList, asalList, kondisiList,
         if (!kondisiUnit) {
             return;
         }
+        setProsesKondisi(true);
+        setGalatKondisi(null);
 
         router.put(
             `/pencatatan-bm/inventaris/${kondisiUnit.id}/kondisi`,
@@ -567,6 +559,8 @@ export default function Index({ units, filter, tahunList, asalList, kondisiList,
             {
                 preserveScroll: true,
                 onSuccess: () => setKondisiUnit(null),
+                onError: (errors) => setGalatKondisi(Object.values(errors)[0] ?? 'Kondisi gagal disimpan.'),
+                onFinish: () => setProsesKondisi(false),
             },
         );
     };
@@ -600,7 +594,7 @@ export default function Index({ units, filter, tahunList, asalList, kondisiList,
                                         <input
                                             id="berkas-impor"
                                             type="file"
-                                            accept=".xlsx"
+                                            accept=".xlsx,.xls,.csv"
                                             onChange={(e) => setBerkasImpor(e.target.files?.[0] ?? null)}
                                             className="min-h-10 flex-1 text-xs text-slate-600 file:mr-2 file:cursor-pointer file:rounded-lg file:border file:border-slate-200 file:bg-white file:px-3 file:py-1.5 file:text-xs file:font-bold file:text-slate-700"
                                         />
@@ -963,6 +957,7 @@ export default function Index({ units, filter, tahunList, asalList, kondisiList,
                         <label htmlFor="input-nama-barang" className="block text-xs font-semibold text-slate-600">
                             Nama Jenis Barang (Otomatis dari Kode Barang)
                             <input
+                                required
                                 id="input-nama-barang"
                                 type="text"
                                 readOnly
@@ -975,6 +970,7 @@ export default function Index({ units, filter, tahunList, asalList, kondisiList,
 
                         <FieldLabel htmlFor="input-merk-tipe" label="Merek / Type" required>
                             <input
+                                required
                                 id="input-merk-tipe"
                                 type="text"
                                 placeholder="Contoh: Lenovo ThinkPad"
@@ -986,6 +982,7 @@ export default function Index({ units, filter, tahunList, asalList, kondisiList,
 
                         <FieldLabel htmlFor="input-bahan" label="Bahan / Material" required>
                             <input
+                                required
                                 id="input-bahan"
                                 type="text"
                                 placeholder="Contoh: Besi"
@@ -997,6 +994,7 @@ export default function Index({ units, filter, tahunList, asalList, kondisiList,
 
                         <FieldLabel htmlFor="input-volume" label="Volume" required>
                             <input
+                                required
                                 id="input-volume"
                                 type="number"
                                 min={1}
@@ -1014,6 +1012,7 @@ export default function Index({ units, filter, tahunList, asalList, kondisiList,
 
                         <FieldLabel htmlFor="input-satuan" label="Satuan" required>
                             <input
+                                required
                                 id="input-satuan"
                                 type="text"
                                 value={form.data.satuan}
@@ -1023,12 +1022,12 @@ export default function Index({ units, filter, tahunList, asalList, kondisiList,
                             />
                         </FieldLabel>
 
-                        <label htmlFor="input-kondisi" className="block text-xs font-semibold text-slate-600">
+                        <label htmlFor="input-keadaan" className="block text-xs font-semibold text-slate-600">
                             Keadaan Barang
                             <select
-                                id="input-kondisi"
-                                value={form.data.kondisi}
-                                onChange={(e) => form.setData('kondisi', e.target.value)}
+                                id="input-keadaan"
+                                value={form.data.keadaan_perolehan}
+                                onChange={(e) => form.setData('keadaan_perolehan', e.target.value)}
                                 className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
                             >
                                 {Object.entries(kondisiList).map(([kode, label]) => (
@@ -1039,6 +1038,7 @@ export default function Index({ units, filter, tahunList, asalList, kondisiList,
 
                         <FieldLabel htmlFor="input-harga-satuan" label="Harga Satuan (Rp)" required>
                             <input
+                                required
                                 id="input-harga-satuan"
                                 type="text"
                                 inputMode="numeric"
@@ -1109,6 +1109,8 @@ export default function Index({ units, filter, tahunList, asalList, kondisiList,
                 title="EDIT KONDISI BARANG PER UNIT"
             >
                 <form onSubmit={simpanKondisiUnit} className="space-y-3">
+                    <WajibNote />
+                    {galatKondisi && <p role="alert" className="text-sm text-rose-700">{galatKondisi}</p>}
                     <div>
                         <p className="font-bold text-slate-800">
                             {kondisiUnit?.merk_tipe
@@ -1119,12 +1121,12 @@ export default function Index({ units, filter, tahunList, asalList, kondisiList,
                     </div>
 
                     <div className="flex items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2">
-                        <span className="text-xs font-bold text-slate-600">Ubah Semua Sekaligus:</span>
+                        <label htmlFor="input-kondisi-semua" className="text-xs font-bold text-slate-600">Ubah Semua Sekaligus:</label>
                         <select
                             id="input-kondisi-semua"
                             value={kondisiSemuaUnit}
                             onChange={(e) => pilihKondisiSemuaUnit(e.target.value)}
-                            className="w-40 rounded-lg border border-slate-300 px-2 py-1.5 text-xs font-bold"
+                            className="min-h-10 w-40 rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-xs font-bold focus:ring-2 focus:ring-blue-500"
                         >
                             <option value="">-- Pilih Kondisi --</option>
                             {Object.entries(kondisiList).map(([kode, label]) => (
@@ -1138,19 +1140,19 @@ export default function Index({ units, filter, tahunList, asalList, kondisiList,
                             .slice((halamanKondisi - 1) * KONDISI_PER_HALAMAN, halamanKondisi * KONDISI_PER_HALAMAN)
                             .map((unit) => (
                             <div key={unit.id} className="flex items-center gap-3 rounded-xl border border-slate-100 px-3 py-2">
-                                <p className="min-w-0 flex-1 truncate text-sm font-bold text-slate-700">
-                                    Nomor Unit: {unit.nomor_register.padStart(3, '0')}
-                                </p>
-                                <select
-                                    value={kondisiPerUnit[unit.id] ?? ''}
-                                    onChange={(e) => setKondisiPerUnit((s2) => ({ ...s2, [unit.id]: e.target.value }))}
-                                    aria-label={`Kondisi unit ${unit.nomor_register}`}
-                                    className="w-40 rounded-lg border border-slate-300 px-2 py-1.5 text-xs font-bold"
-                                >
-                                    {Object.entries(kondisiList).map(([kode, label]) => (
-                                        <option key={kode} value={kode}>{`${kode} (${label})`}</option>
-                                    ))}
-                                </select>
+                                <FieldLabel label={`Nomor Unit: ${unit.nomor_register.padStart(3, '0')}`} htmlFor={`kondisi-unit-${unit.id}`} required className="flex w-full flex-wrap items-center justify-between gap-3 text-sm font-bold text-slate-700">
+                                    <select
+                                        id={`kondisi-unit-${unit.id}`}
+                                        value={kondisiPerUnit[unit.id] ?? 'B'}
+                                        onChange={(e) => setKondisiPerUnit((s2) => ({ ...s2, [unit.id]: e.target.value }))}
+                                        aria-label={`Kondisi unit ${unit.nomor_register}`}
+                                        className="min-h-10 w-40 rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-xs font-bold focus:ring-2 focus:ring-blue-500"
+                                    >
+                                        {Object.entries(kondisiList).map(([kode, label]) => (
+                                            <option key={kode} value={kode}>{`${kode} (${label})`}</option>
+                                        ))}
+                                    </select>
+                                </FieldLabel>
                             </div>
                         ))}
                     </div>
@@ -1188,7 +1190,8 @@ export default function Index({ units, filter, tahunList, asalList, kondisiList,
                         </button>
                         <button
                             type="submit"
-                            className="rounded-xl bg-emerald-600 px-4 py-2 text-sm font-bold text-white"
+                            disabled={prosesKondisi}
+                            className="min-h-11 rounded-xl bg-emerald-600 px-4 py-2 text-sm font-bold text-white disabled:opacity-50"
                         >
                             Simpan Kondisi
                         </button>
@@ -1250,6 +1253,7 @@ export default function Index({ units, filter, tahunList, asalList, kondisiList,
                     <label htmlFor="edit-nama-barang" className="block text-xs font-semibold text-slate-600">
                         Nama Jenis Barang (otomatis dari kode barang)
                         <input
+                                required
                             id="edit-nama-barang"
                             type="text"
                             readOnly
@@ -1264,6 +1268,7 @@ export default function Index({ units, filter, tahunList, asalList, kondisiList,
                         <label htmlFor="edit-merk-tipe" className="block text-xs font-semibold text-slate-600">
                             Merek / Type
                             <input
+                                required
                                 id="edit-merk-tipe"
                                 type="text"
                                 placeholder="Contoh: Lenovo ThinkPad"
@@ -1276,6 +1281,7 @@ export default function Index({ units, filter, tahunList, asalList, kondisiList,
                         <label htmlFor="edit-bahan" className="block text-xs font-semibold text-slate-600">
                             Bahan / Material
                             <input
+                                required
                                 id="edit-bahan"
                                 type="text"
                                 placeholder="Contoh: Besi"
@@ -1287,6 +1293,7 @@ export default function Index({ units, filter, tahunList, asalList, kondisiList,
 
                         <FieldLabel htmlFor="edit-volume" label="Volume" required>
                             <input
+                                required
                                 id="edit-volume"
                                 type="number"
                                 min={1}
@@ -1305,6 +1312,7 @@ export default function Index({ units, filter, tahunList, asalList, kondisiList,
                         <label htmlFor="edit-satuan" className="block text-xs font-semibold text-slate-600">
                             Satuan
                             <input
+                                required
                                 id="edit-satuan"
                                 type="text"
                                 placeholder="Unit"
@@ -1316,6 +1324,7 @@ export default function Index({ units, filter, tahunList, asalList, kondisiList,
 
                         <FieldLabel htmlFor="edit-harga-satuan" label="Harga Satuan (Rp)" required>
                             <input
+                                required
                                 id="edit-harga-satuan"
                                 type="text"
                                 inputMode="numeric"

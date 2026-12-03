@@ -23,7 +23,7 @@ matriks, tidak menyatakan paritas.
 
 | Hal | Jumlah |
 |---|---|
-| Rute di bawah `/pencatatan-bm` | **53 entri method+URI** (46 path unik — beberapa path punya GET dan PUT/DELETE) |
+| Rute di bawah `/pencatatan-bm` | **52 entri method+URI** (45 path unik — beberapa path punya GET dan PUT/DELETE) |
 | Controller | 14 (`app/Http/Controllers/PencatatanBm/`) |
 | Service | 9 kelas (`app/Services/PencatatanBm/`): `DokumenInventarisService`, `MutasiInventarisService`, `PendaftaranInventarisService`, `SinkronisasiInventarisService`, `RegisterKronologisService`, `NomorDokumenInventarisService`, `NomorDokumenGuard`, `QrLabelService`, `SyncResult` |
 | Halaman Inertia (`resources/js/Pages/PencatatanBm/`) | 14 |
@@ -144,8 +144,8 @@ tercatat `docs/parity-pencatatan-bm.md` §2).
 | GET | `/pencatatan-bm/pengembalian` | `PengembalianController::index` | `lihat-pencatatan-bm` |
 | POST | `/pencatatan-bm/pengembalian` | `PengembalianController::store` | `proses-pengembalian-bm` |
 
-**Halaman:** `PencatatanBm/Pengembalian/Index.tsx` — 9 kolom; modal `Metode
-Pengembalian` hanya tampil untuk register rentang.
+**Halaman:** `PencatatanBm/Pengembalian/Index.tsx` — 9 kolom dengan tanggal salur;
+metode sebagian hanya untuk banyak unit, history per unit fisik dan unduh ulang BA.
 
 ### 2.7 Data Pengguna Barang — `pencatatan-bm.pengguna.index`
 
@@ -165,14 +165,13 @@ transaksi penyaluran** (bukan per unit). Grup per pegawai, register rentang,
 | GET | `/pencatatan-bm/dokumen/kir` | `DokumenInventarisController::kir` | `cetak-inventaris-bm` (FILE, inline) |
 | GET | `/pencatatan-bm/dokumen/sensus` | `DokumenInventarisController::sensus` | `cetak-inventaris-bm` (FILE, inline) |
 | GET | `/pencatatan-bm/dokumen/{dokumen}/pdf` | `DokumenInventarisController::pdf` | `cetak-inventaris-bm` (FILE, attachment) |
-| POST | `/pencatatan-bm/dokumen/bast/{unit}` | `DokumenInventarisController::bast` | `cetak-inventaris-bm` |
 | POST | `/pencatatan-bm/dokumen/bast-baris` | `DokumenInventarisController::bastBaris` | `cetak-inventaris-bm` |
 | POST | `/pencatatan-bm/dokumen/fakta-integritas/{pegawai}` | `DokumenInventarisController::faktaIntegritas` | `cetak-inventaris-bm` |
 | POST | `/pencatatan-bm/dokumen/surat-pengembalian-pegawai/{pegawai}` | `DokumenInventarisController::suratPengembalianPegawai` | `cetak-inventaris-bm` (FILE, inline) |
 | GET | `/pencatatan-bm/penomoran/{bast,fakta_integritas,pengembalian}` | `PenomoranController::pratinjau` | `cetak-inventaris-bm` (JSON) |
 
 **Halaman:** `PencatatanBm/Dokumen/Index.tsx` — KIR per ruang (4 penanda tangan,
-maks 3, minimal 2) + tombol Sensus.
+maks 3, minimal 2), dengan nama pejabat dan kondisi fisik terbaru.
 
 Route order: `/dokumen/{dokumen}/pdf` **paling akhir** di grup dokumen, setelah
 `/dokumen/kir`, `/dokumen/sensus`, `/dokumen/buku-inventaris`.
@@ -244,7 +243,7 @@ Semua PDF dibuat `DokumenInventarisService` (DomPDF). Kolom `Kertas` =
 | `pencatatan-bm.kir` | `kirRuang()` | F4 landscape | `stream()` inline | `GET /dokumen/kir` |
 | `pencatatan-bm.sensus` | `sensus()` | F4 landscape | `stream()` inline | `GET /dokumen/sensus` |
 | `pencatatan-bm.buku-inventaris` | `bukuInventaris()` | F4 landscape | `stream()` inline | `GET /dokumen/buku-inventaris` |
-| `pencatatan-bm.bast` | `bast()` | F4 | `download()` | `POST /dokumen/bast`, `bast-baris` |
+| `pencatatan-bm.bast` | `bastBaris()` | F4 | `download()` | `POST /dokumen/bast-baris` dari Buku Penyaluran |
 | `pencatatan-bm.fakta-integritas` | `faktaIntegritas()` | F4 | `download()` | `POST /dokumen/fakta-integritas/{pegawai}` |
 | `pencatatan-bm.berita-acara-pengembalian` | `pengembalian()` | F4 | `download()` | `POST /pengembalian` |
 | `pencatatan-bm.surat-pengembalian` | `suratPengembalian()` | F4 | **`stream()` inline** | `POST /dokumen/surat-pengembalian-pegawai/{pegawai}` |
@@ -296,7 +295,7 @@ lain (include/modal/endpoint) dan tidak punya halaman sendiri.
 | `cetak_label.php` | Labeling | `PencatatanBm/Label/Index.tsx`, `pencatatan-bm/label.blade.php` |
 | `generate_qr.php` | QR label (pendukung) | `QrLabelService`, `GET /label/{unit}/qr` |
 | `salur.php` | Kartu Barang publik (tujuan QR) | `pencatatan-bm/kartu-publik.blade.php` |
-| `bast.php` | Form BAST mandiri, **tidak ditautkan** | Tercakup `POST /dokumen/bast` dari Buku Penyaluran |
+| `bast.php` | Form BAST mandiri, **tidak ditautkan** | Tercakup `POST /dokumen/bast-baris` dari Buku Penyaluran |
 | `fakta_integritas.php` | Form Pakta mandiri, **tidak ditautkan** | Tercakup `POST /dokumen/fakta-integritas` |
 | `bast_pdf.php` | PDF BAST | `pencatatan-bm/bast.blade.php` |
 | `fakta_pdf.php` | PDF Pakta Integritas | `pencatatan-bm/fakta-integritas.blade.php` |

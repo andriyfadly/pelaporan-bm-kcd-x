@@ -11,7 +11,7 @@ use App\Models\PencatatanBm\InventarisUnit;
 use App\Models\PencatatanBm\Mutasi;
 use App\Services\PencatatanBm\DokumenInventarisService;
 use App\Services\PencatatanBm\MutasiInventarisService;
-use App\Services\PencatatanBm\NomorDokumenInventarisService;
+use App\Support\PencatatanBm\KelompokPengadaan;
 use App\Support\RentangRegister;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
@@ -61,60 +61,87 @@ class PengembalianController extends Controller
             ->filter(fn (InventarisUnit $unit): bool => isset($petaBast[$unit->id]))
             ->values();
 
+        $penyaluran = Mutasi::query()
+            ->where('sekolah_id', $sekolahId ?? '')
+            ->where('jenis', 'penyaluran')
+            ->whereIn('inventaris_unit_id', $units->pluck('id'))
+            ->orderBy('tanggal')
+            ->orderBy('created_at')
+            ->get(['inventaris_unit_id', 'tanggal'])
+            ->keyBy('inventaris_unit_id');
+
+        $request->validate(['unit_id' => ['nullable', 'uuid']]);
+        $unitRiwayat = $request->input('unit_id');
+        if ($unitRiwayat !== null) {
+            InventarisUnit::query()->where('sekolah_id', $sekolahId ?? '')->findOrFail($unitRiwayat);
+        }
+
         $riwayat = Mutasi::query()
-            ->with(['unit:id,nomor_register,nama_barang,merk_tipe,tahun_perolehan', 'asalRuang:id,nama_ruang', 'asalPegawai:id,nama_lengkap'])
+            ->with(['unit:id,kode_barang,pembelian_id,nomor_register,nama_barang,merk_tipe,tahun_perolehan', 'asalRuang:id,nama_ruang', 'asalPegawai:id,nama_lengkap'])
             ->when($sekolahId, fn (Builder $q) => $q->where('sekolah_id', $sekolahId))
+            ->when($unitRiwayat, fn (Builder $q) => $q->where('inventaris_unit_id', $unitRiwayat))
             ->where('jenis', 'pengembalian')
             ->latest('tanggal')
             ->latest('created_at')
             ->get();
 
-        // Satu dokumen BA mencakup banyak mutasi; petakan lewat payload.mutasi_ids.
         $dokumenPengembalian = Dokumen::query()
             ->where('sekolah_id', $sekolahId ?? '')
             ->where('jenis', 'pengembalian')
+            ->latest('created_at')
             ->get(['id', 'nomor', 'tanggal', 'payload']);
 
         $petaMutasi = [];
         foreach ($dokumenPengembalian as $dokumen) {
+            $snapshot = collect($dokumen->payload['units'] ?? [])->keyBy('id')->all();
             foreach (($dokumen->payload['mutasi_ids'] ?? []) as $mutasiId) {
-                $petaMutasi[$mutasiId] ??= ['dokumen_id' => $dokumen->id, 'nomor' => $dokumen->nomor];
+                $petaMutasi[$mutasiId] ??= ['dokumen' => $dokumen, 'units' => $snapshot];
             }
         }
 
+        $riwayatBaris = $riwayat->map(fn (Mutasi $mutasi): array => $this->barisRiwayat(
+            $mutasi,
+            $petaMutasi[$mutasi->id]['dokumen'] ?? null,
+            $petaMutasi[$mutasi->id]['units'][$mutasi->inventaris_unit_id] ?? [],
+        ));
+
         return Inertia::render('PencatatanBm/Pengembalian/Index', [
-            'baris' => $this->susunBaris($units, $petaBast),
-            'riwayatRingkas' => $riwayat->take(5)->map(fn (Mutasi $mutasi): array => $this->barisRiwayat($mutasi, $petaMutasi))->all(),
-            'riwayat' => $riwayat->map(fn (Mutasi $mutasi): array => $this->barisRiwayat($mutasi, $petaMutasi))->all(),
+            'baris' => $this->susunBaris($units, $petaBast, $penyaluran),
+            'riwayatRingkas' => $riwayatBaris->take(5)->values()->all(),
+            'riwayat' => $riwayatBaris->all(),
             'kondisiList' => InventarisUnit::KONDISI_FORM,
             'canProsesPengembalian' => $request->user()->can('proses-pengembalian-bm'),
-            'nomorBerikutnya' => $sekolahId
-                ? app(NomorDokumenInventarisService::class)->pratinjau($sekolahId, 'pengembalian')
-                : null,
         ]);
     }
 
     /**
-     * @param  array<string, array{dokumen_id: string, nomor: string|null}>  $petaMutasi
+     * Satu baris per unit fisik. Nomor register dan penitipan dibaca dari
+     * snapshot BA, sehingga renumber dan suntingan master tidak mengubahnya.
+     *
+     * @param  array<string, mixed>  $snapshot
      * @return array<string, mixed>
      */
-    private function barisRiwayat(Mutasi $mutasi, array $petaMutasi): array
+    private function barisRiwayat(Mutasi $mutasi, ?Dokumen $dokumen, array $snapshot): array
     {
         return [
             'id' => $mutasi->id,
-            'tanggal' => $mutasi->tanggal->format('Y-m-d'),
+            'unit_id' => $mutasi->inventaris_unit_id,
+            'pembelian_id' => $snapshot['pembelian_id'] ?? $mutasi->unit->pembelian_id ?? $mutasi->inventaris_unit_id,
+            'tanggal' => ($dokumen->tanggal ?? $mutasi->tanggal)->format('Y-m-d'),
+            'tanggal_salur' => $snapshot['tanggal_salur'] ?? null,
             'waktu' => $mutasi->created_at?->toIso8601String(),
-            'kode_barang' => $mutasi->unit?->kode_barang,
-            'nomor_register' => $mutasi->unit?->nomor_register,
-            'nama_barang' => $mutasi->unit?->nama_barang,
-            'merk_tipe' => $mutasi->unit?->merk_tipe,
-            'tahun_perolehan' => $mutasi->unit?->tahun_perolehan,
-            'asal_pegawai' => $mutasi->asalPegawai?->nama_lengkap,
-            'asal_ruang' => $mutasi->asalRuang?->nama_ruang,
+            'kode_barang' => $snapshot !== [] ? ($snapshot['kode_barang'] ?? null) : $mutasi->unit?->kode_barang,
+            'nomor_register' => $snapshot !== [] ? ($snapshot['nomor_register'] ?? null) : $mutasi->unit?->nomor_register,
+            'nama_barang' => $snapshot !== [] ? ($snapshot['nama_barang'] ?? null) : $mutasi->unit?->nama_barang,
+            'merk_tipe' => $snapshot !== [] ? ($snapshot['merk_tipe'] ?? null) : $mutasi->unit?->merk_tipe,
+            'tahun_perolehan' => $snapshot !== [] ? ($snapshot['tahun_perolehan'] ?? null) : $mutasi->unit?->tahun_perolehan,
+            'asal_pegawai' => $snapshot !== [] ? ($snapshot['asal_pegawai'] ?? $snapshot['pegawai'] ?? null) : $mutasi->asalPegawai?->nama_lengkap,
+            'asal_ruang' => $snapshot !== [] ? ($snapshot['asal_ruang'] ?? $snapshot['ruang'] ?? null) : $mutasi->asalRuang?->nama_ruang,
             'volume' => 1,
-            'kondisi_akhir' => $mutasi->tujuan_kondisi,
-            'dokumen_id' => $petaMutasi[$mutasi->id]['dokumen_id'] ?? null,
-            'nomor' => $petaMutasi[$mutasi->id]['nomor'] ?? null,
+            'kondisi_akhir' => $snapshot['kondisi'] ?? $mutasi->tujuan_kondisi,
+            'keterangan' => $snapshot['keterangan'] ?? $mutasi->keterangan,
+            'dokumen_id' => $dokumen?->id,
+            'nomor' => $dokumen?->nomor,
         ];
     }
 
@@ -134,10 +161,10 @@ class PengembalianController extends Controller
             abort(404);
         }
 
-        if (! empty($validated['unit_reg'])) {
-            $nomor = (int) ltrim((string) $validated['unit_reg'], '0');
+        if (isset($validated['unit_reg'])) {
+            $nomor = ltrim($validated['unit_reg'], '0');
             $units = $units
-                ->filter(fn (InventarisUnit $unit): bool => (int) ltrim($unit->nomor_register, '0') === $nomor)
+                ->filter(fn (InventarisUnit $unit): bool => ltrim($unit->nomor_register, '0') === $nomor)
                 ->values();
 
             if ($units->isEmpty()) {
@@ -176,41 +203,48 @@ class PengembalianController extends Controller
      * @param  array<string, string>  $nomorBast
      * @return array<int, array<string, mixed>>
      */
-    private function susunBaris(Collection $units, array $nomorBast): array
+    private function susunBaris(Collection $units, array $nomorBast, Collection $penyaluran): array
     {
         $baris = [];
 
+        // Acuan memisahkan baris per pembelian + penitipan; memakai kunci
+        // atribut saja melebur dua pembelian barang identik.
         foreach ($units->groupBy(fn (InventarisUnit $unit): string => implode('|', [
-            $unit->kode_barang,
-            $unit->tahun_perolehan,
-            $unit->pegawai_id,
-            $unit->ruang_id,
+            KelompokPengadaan::kunci($unit),
+            (string) $unit->tahun_perolehan,
+            (string) $unit->pegawai_id,
+            (string) $unit->ruang_id,
+            $penyaluran->get($unit->id)?->tanggal->toDateString() ?? '',
         ])) as $kelompok) {
-            foreach (RentangRegister::potongRun($kelompok->sortBy('nomor_register')->values()) as $run) {
-                $pertama = $run->first();
-                $nomorRun = $run
-                    ->map(fn (InventarisUnit $unit): ?string => $nomorBast[$unit->id] ?? null)
-                    ->unique();
+            foreach (RentangRegister::potongRun($kelompok->sortBy(fn (InventarisUnit $unit): int => (int) $unit->nomor_register)->values()) as $runLengkap) {
+                foreach ($runLengkap->chunk(500) as $run) {
+                    $pertama = $run->first();
+                    $nomorRun = $run
+                        ->map(fn (InventarisUnit $unit): ?string => $nomorBast[$unit->id] ?? null)
+                        ->unique();
 
-                $baris[] = [
-                    'unit_ids' => $run->pluck('id')->all(),
-                    'unit_registers' => $run->map(fn (InventarisUnit $unit): array => [
-                        'id' => $unit->id,
-                        'nomor_register' => $unit->nomor_register,
-                    ])->values()->all(),
-                    'kode_barang' => $pertama->kode_barang,
-                    'nama_barang' => $pertama->nama_barang,
-                    'merk_tipe' => $pertama->merk_tipe,
-                    'tahun_perolehan' => $pertama->tahun_perolehan,
-                    'nomor_register' => RentangRegister::dari($run->pluck('nomor_register')->all()),
-                    'volume' => $run->count(),
-                    'satuan' => $pertama->satuan,
-                    'harga_satuan' => (float) $pertama->harga_satuan,
-                    'ruang' => $pertama->ruang?->nama_ruang,
-                    'pegawai' => $pertama->pegawai?->nama_lengkap,
-                    'pegawai_id' => $pertama->pegawai_id,
-                    'nomor_bast_terakhir' => $nomorRun->count() === 1 ? $nomorRun->first() : null,
-                ];
+                    $baris[] = [
+                        'pembelian_id' => $pertama->pembelian_id ?? $pertama->id,
+                        'tanggal_salur' => $penyaluran->get($pertama->id)?->tanggal->toDateString(),
+                        'unit_ids' => $run->pluck('id')->all(),
+                        'unit_registers' => $run->map(fn (InventarisUnit $unit): array => [
+                            'id' => $unit->id,
+                            'nomor_register' => $unit->nomor_register,
+                        ])->values()->all(),
+                        'kode_barang' => $pertama->kode_barang,
+                        'nama_barang' => $pertama->nama_barang,
+                        'merk_tipe' => $pertama->merk_tipe,
+                        'tahun_perolehan' => $pertama->tahun_perolehan,
+                        'nomor_register' => RentangRegister::dari($run->pluck('nomor_register')->all()),
+                        'volume' => $run->count(),
+                        'satuan' => $pertama->satuan,
+                        'harga_satuan' => (float) $pertama->harga_satuan,
+                        'ruang' => $pertama->ruang?->nama_ruang,
+                        'pegawai' => $pertama->pegawai?->nama_lengkap,
+                        'pegawai_id' => $pertama->pegawai_id,
+                        'nomor_bast_terakhir' => $nomorRun->count() === 1 ? $nomorRun->first() : null,
+                    ];
+                }
             }
         }
 

@@ -41,6 +41,8 @@ class InventarisHalamanTest extends TestCase
             'nama_sekolah' => 'SMA Halaman',
             'kota_kab' => 'Kota Bandung',
             'npsn' => '20246369',
+            'kode_bast' => 'AR.03.05-CADISDIK.WIL-X',
+            'kode_fakta' => 'AR.03.05-CADISDIK.WIL-X',
         ]));
 
         $this->operator = activity()->withoutLogging(fn () => User::create([
@@ -91,6 +93,27 @@ class InventarisHalamanTest extends TestCase
                 ->has('units', 1)
                 ->where('units.0.nomor_register', '001-004')
                 ->where('units.0.volume', 4));
+    }
+
+    public function test_pencarian_kode_dan_kondisi_campuran_mencakup_unit_impor_yang_belum_diset(): void
+    {
+        $units = app(PendaftaranInventarisService::class)->daftarkan($this->sekolah->id, [
+            'kode_barang' => '1.3.2.10.01.02.010',
+            'nama_barang' => 'Kursi Praktik',
+            'volume' => 3,
+            'tanggal_perolehan' => '2026-04-01',
+        ], true);
+        $units[1]->update(['kondisi' => 'RR']);
+        $units[2]->update(['kondisi' => 'RB']);
+
+        $this->actingAs($this->operator)
+            ->get(route('pencatatan-bm.inventaris.index', ['search' => '1.3.2.10.01.02.010']))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->has('units', 1)
+                ->where('units.0.nama_barang', 'Kursi Praktik')
+                ->where('units.0.volume', 3)
+                ->where('units.0.kondisi_counts', ['B' => 1, 'RR' => 1, 'RB' => 1]));
     }
 
     public function test_detail_inventaris_dan_ubah_kondisi_penempatan_mencakup_semua_unit_dalam_rentang(): void
@@ -147,7 +170,7 @@ class InventarisHalamanTest extends TestCase
                     [
                         'id' => $units[2]->id,
                         'kondisi' => 'RR',
-                        'ruang_id' => $ruangB->id, // harus tetap null karena belum disalurkan
+                        'ruang_id' => $ruangB->id,
                         'pegawai_id' => $pegawai->id,
                         'keterangan' => 'Koreksi gudang',
                     ],
@@ -167,8 +190,10 @@ class InventarisHalamanTest extends TestCase
         $this->assertSame($ruangB->id, $units[1]->ruang_id);
 
         $this->assertSame('RR', $units[2]->kondisi);
-        $this->assertNull($units[2]->ruang_id);
-        $this->assertNull($units[2]->pegawai_id);
+        // Penempatan kedua field ikut tersimpan: acuan tidak punya aturan
+        // "belum disalurkan berarti kosong" pada suntingan kondisi.
+        $this->assertSame($ruangB->id, $units[2]->ruang_id);
+        $this->assertSame($pegawai->id, $units[2]->pegawai_id);
     }
 
     public function test_halaman_mutasi_menampilkan_riwayat_dan_pilihan(): void
@@ -234,7 +259,7 @@ class InventarisHalamanTest extends TestCase
 
         // Daftar pengembalian hanya memuat unit yang BAST-nya sudah terbit.
         $this->actingAs($this->operator)
-            ->post(route('pencatatan-bm.dokumen.bast', $this->unit), ['tanggal' => '2026-03-12'])
+            ->post(route('pencatatan-bm.dokumen.bast-baris'), ['unit_ids' => [$this->unit->id], 'tanggal' => '2026-03-12'])
             ->assertRedirect();
 
         $this->actingAs($this->operator)
@@ -245,10 +270,23 @@ class InventarisHalamanTest extends TestCase
 
     public function test_halaman_dokumen_menyediakan_ruang_untuk_cetak_kir(): void
     {
-        activity()->withoutLogging(fn () => Ruang::create([
+        // Acuan hanya menawarkan ruangan yang berisi aset
+        // (`kartu_inventaris_ruangan.php:261-268`).
+        $ruang = activity()->withoutLogging(fn () => Ruang::create([
             'sekolah_id' => $this->sekolah->id,
             'nama_ruang' => 'Ruang Cetak',
         ]));
+
+        app(PendaftaranInventarisService::class)->daftarkan($this->sekolah->id, [
+            'kode_barang' => '1.3.2.10.01.02.002',
+            'nama_barang' => 'Laptop',
+            'merk_tipe' => 'Lenovo',
+            'bahan' => 'Plastik',
+            'satuan' => 'Unit',
+            'volume' => 1,
+            'tanggal_perolehan' => '2026-03-10',
+            'keadaan_perolehan' => 'B',
+        ])[0]->update(['ruang_id' => $ruang->id]);
 
         $this->actingAs($this->operator)
             ->get(route('pencatatan-bm.dokumen.index'))

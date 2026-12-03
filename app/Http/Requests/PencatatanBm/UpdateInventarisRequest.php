@@ -54,11 +54,13 @@ class UpdateInventarisRequest extends FormRequest
 
         return [
             'kode_barang' => ['required', 'string', 'max:100'],
+            // Sama seperti modal edit acuan (`import_barang.php:744-770%%`):
+            // merek, bahan, satuan, dan harga ditandai required.
             'nama_barang' => ['required', 'string', 'max:255'],
-            'merk_tipe' => ['nullable', 'string', 'max:255'],
-            'bahan' => ['nullable', 'string', 'max:100'],
-            'satuan' => ['nullable', 'string', 'max:50'],
-            'harga_satuan' => ['nullable', 'numeric', 'min:0'],
+            'merk_tipe' => ['required', 'string', 'max:255'],
+            'bahan' => ['required', 'string', 'max:100'],
+            'satuan' => ['required', 'string', 'max:50'],
+            'harga_satuan' => ['required', 'numeric', 'min:0'],
             'nilai_perolehan_unit' => ['nullable', 'numeric', 'min:0'],
             'asal_perolehan' => ['nullable', 'string', 'max:150'],
             'no_sertifikat' => ['nullable', 'string', 'max:255'],

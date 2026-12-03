@@ -2,6 +2,8 @@
 
 namespace Tests\Feature;
 
+use App\Models\Master\Pegawai;
+use App\Models\Master\Ruang;
 use App\Models\Master\Sekolah;
 use App\Models\PencatatanBm\InventarisRegisterSequence;
 use App\Models\PencatatanBm\InventarisUnit;
@@ -168,7 +170,7 @@ class InventarisKonsolTest extends TestCase
             ])
             ->assertNotFound();
 
-        $this->assertSame(InventarisUnit::KONDISI_BELUM_DISET, $this->unit->fresh()->kondisi);
+        $this->assertSame('B', $this->unit->fresh()->kondisi);
     }
 
     public function test_edit_menambah_volume_membuat_unit_baru(): void
@@ -267,5 +269,87 @@ class InventarisKonsolTest extends TestCase
         $this->assertSame(0, InventarisRegisterSequence::query()
             ->where('kode_barang', '1.3.2.10.01.02.999')
             ->count());
+    }
+
+    public function test_kondisi_hanya_tidak_mengosongkan_penempatan(): void
+    {
+        $ruang = activity()->withoutLogging(fn () => Ruang::create([
+            'sekolah_id' => $this->sekolah->id, 'nama_ruang' => 'Ruang Guru',
+        ]));
+        $pegawai = activity()->withoutLogging(fn () => Pegawai::create([
+            'sekolah_id' => $this->sekolah->id, 'nama_lengkap' => 'Budi',
+        ]));
+
+        $this->actingAs($this->operator)
+            ->post(route('pencatatan-bm.penyaluran.massal'), [
+                'baris' => [[
+                    'unit_ids' => [$this->unit->id],
+                    'ruang_id' => $ruang->id,
+                    'pegawai_id' => $pegawai->id,
+                    'tanggal' => '2026-03-11',
+                ]],
+            ])
+            ->assertRedirect();
+
+        // Modal edit kondisi hanya mengirim `id`+`kondisi`; penempatan harus tetap.
+        $this->actingAs($this->operator)
+            ->put(route('pencatatan-bm.inventaris.kondisi', $this->unit), [
+                'items' => [['id' => $this->unit->id, 'kondisi' => 'RR']],
+            ])
+            ->assertRedirect()
+            ->assertSessionHas('success');
+
+        $unit = $this->unit->fresh();
+        $this->assertSame('RR', $unit->kondisi);
+        $this->assertSame($ruang->id, $unit->ruang_id);
+        $this->assertSame($pegawai->id, $unit->pegawai_id);
+    }
+
+    public function test_dua_pembelian_identik_tetap_dua_baris(): void
+    {
+        $kedua = app(PendaftaranInventarisService::class)->daftarkan($this->sekolah->id, [
+            'kode_barang' => '1.3.2.10.01.02.002',
+            'nama_barang' => 'Laptop',
+            'merk_tipe' => 'Lenovo',
+            'bahan' => 'Logam',
+            'satuan' => 'Unit',
+            'volume' => 1,
+            'harga_satuan' => 9000000,
+            'tanggal_perolehan' => '2026-03-10',
+        ])[0];
+
+        $this->assertNotSame($this->unit->pembelian_id, $kedua->pembelian_id);
+
+        $this->actingAs($this->operator)
+            ->get(route('pencatatan-bm.inventaris.index'))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page->has('units', 2));
+    }
+
+    public function test_batas_items_kondisi_lima_ratus_diterima(): void
+    {
+        // Acuan tidak membatasi jumlah unit per suntingan; batas lama 200
+        // menolak modal edit seluruh baris yang lebih besar.
+        $banyak = app(PendaftaranInventarisService::class)->daftarkan($this->sekolah->id, [
+            'kode_barang' => '1.3.2.10.01.02.003',
+            'nama_barang' => 'Kursi',
+            'merk_tipe' => 'Chitose',
+            'bahan' => 'Kayu',
+            'satuan' => 'Unit',
+            'volume' => 201,
+            'harga_satuan' => 500000,
+            'tanggal_perolehan' => '2026-03-10',
+        ]);
+
+        $this->actingAs($this->operator)
+            ->put(route('pencatatan-bm.inventaris.kondisi', $banyak[0]), [
+                'items' => collect($banyak)
+                    ->map(fn ($unit): array => ['id' => $unit->id, 'kondisi' => 'RR'])
+                    ->all(),
+            ])
+            ->assertRedirect()
+            ->assertSessionHas('success');
+
+        $this->assertSame(201, InventarisUnit::where('kondisi', 'RR')->count());
     }
 }

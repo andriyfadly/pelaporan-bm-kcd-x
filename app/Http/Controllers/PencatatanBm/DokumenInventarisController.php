@@ -12,6 +12,7 @@ use App\Models\Master\Ruang;
 use App\Models\Master\Sekolah;
 use App\Models\PencatatanBm\Dokumen;
 use App\Models\PencatatanBm\InventarisUnit;
+use App\Models\PencatatanBm\Mutasi;
 use App\Services\Master\PenugasanPegawaiService;
 use App\Services\PencatatanBm\DokumenInventarisService;
 use App\Services\PencatatanBm\NomorDokumenGuard;
@@ -41,6 +42,8 @@ class DokumenInventarisController extends Controller
 
     public function kir(Request $request): Response
     {
+        // Admin tanpa sekolah memilih sekolah lewat parameter; user sekolah tetap
+        // dipaksa ke sekolahnya sendiri oleh `resolveSekolahId`.
         $sekolahId = $this->resolveSekolahIdWajib($request);
         $ruang = Ruang::where('sekolah_id', $sekolahId)->findOrFail($request->input('ruang'));
 
@@ -186,118 +189,48 @@ class DokumenInventarisController extends Controller
         return $this->dokumen->sensus($this->sekolah($sekolahId), $units, $search);
     }
 
-    public function bast(Request $request, InventarisUnit $unit): RedirectResponse
-    {
-        $this->pastikanSekolahSendiri($request, $unit->sekolah_id);
-        $validated = $request->validate([
-            'nomor' => ['nullable', 'string', 'max:150'],
-            'tanggal' => ['nullable', 'date'],
-        ]);
-
-        $dokumen = DB::transaction(function () use ($request, $unit, $validated): Dokumen {
-            // Kunci sekolah = mutex penomoran; guard dijalankan setelah kunci.
-            Sekolah::whereKey($unit->sekolah_id)->lockForUpdate()->firstOrFail();
-            $nomor = $validated['nomor'] ?? $this->nomor->berikutnya($unit->sekolah_id, 'bast');
-            $this->guard->pastikanTersedia($unit->sekolah_id, 'bast', $nomor);
-
-            $dokumen = Dokumen::create([
-                'sekolah_id' => $unit->sekolah_id,
-                'jenis' => 'bast',
-                'nomor' => $nomor,
-                'tanggal' => $validated['tanggal'] ?? now()->toDateString(),
-                'inventaris_unit_id' => $unit->id,
-                'inventaris_pegawai_id' => $unit->pegawai_id,
-                'payload' => $this->payloadDasar($unit->fresh(), $request, $validated['tanggal'] ?? null),
-                'user_id' => $request->user()->id,
-            ]);
-
-            return $this->dokumen->simpan($dokumen, 'pencatatan-bm.bast');
-        });
-
-        return back()->with('success', 'BAST dibuat.')->with('dokumen_id', $dokumen->id);
-    }
-
     public function faktaIntegritas(Request $request, Pegawai $pegawai): RedirectResponse
     {
         $this->pastikanSekolahSendiri($request, $pegawai->sekolah_id);
-        $validated = $request->validate(['tanggal' => ['nullable', 'date']]);
-
-        $units = $this->unitScope($pegawai->sekolah_id)
-            ->where('pegawai_id', $pegawai->id)
-            ->whereIn('status', [InventarisUnit::STATUS_AKTIF, InventarisUnit::STATUS_DIKEMBALIKAN])
-            ->get();
+        $validated = $request->validate([
+            'tanggal' => ['nullable', 'date'],
+            'unit_ids' => ['required', 'array', 'min:1', 'max:500'],
+            'unit_ids.*' => ['required', 'uuid', 'distinct'],
+        ]);
         $tanggal = $validated['tanggal'] ?? now()->toDateString();
-        $unitIds = $units->pluck('id')->all();
 
-        // Semua cek + create di dalam satu transaksi ber-mutex sekolah: dua
-        // request bersamaan dengan satu BAST eligible harus menghasilkan satu sukses.
-        $dokumen = DB::transaction(function () use ($request, $pegawai, $units, $unitIds, $tanggal): Dokumen {
+        $dokumen = DB::transaction(function () use ($request, $pegawai, $validated, $tanggal): Dokumen {
             Sekolah::whereKey($pegawai->sekolah_id)->lockForUpdate()->firstOrFail();
-
-            $bast = Dokumen::query()
-                ->where('sekolah_id', $pegawai->sekolah_id)
-                ->where('jenis', 'bast')
-                ->whereNotNull('nomor')
-                ->whereNull('nomor_dibatalkan_pada')
-                ->where(fn (Builder $q) => $q
-                    ->where('inventaris_pegawai_id', $pegawai->id)
-                    ->orWhereIn('inventaris_unit_id', $unitIds))
-                ->orderBy('created_at')
-                ->get(['id', 'payload']);
-
-            if ($bast->isEmpty()) {
+            $units = $this->unitsDokumen((string) $pegawai->sekolah_id, $validated['unit_ids']);
+            if (! $units->every(fn (InventarisUnit $unit): bool => $unit->pegawai_id === $pegawai->id)) {
+                throw ValidationException::withMessages(['unit' => 'Unit yang dipilih tidak dipegang oleh penerima ini.']);
+            }
+            $this->pastikanBelumTerbit($units, 'fakta_integritas');
+            $bast = $this->dokumen->dokumenCustody($units, 'bast', true);
+            if (count($bast) !== $units->count()) {
                 throw ValidationException::withMessages([
                     'unit' => 'Kamu harus men-generate BAST terlebih dahulu sebelum bisa Generate FAKTA!',
                 ]);
             }
 
-            $fakta = Dokumen::query()
-                ->where('sekolah_id', $pegawai->sekolah_id)
-                ->where('jenis', 'fakta_integritas')
-                ->where('inventaris_pegawai_id', $pegawai->id)
-                ->get(['id', 'payload']);
-
-            $idTerpakai = $fakta->flatMap(function (Dokumen $lama): array {
-                $ids = $lama->payload['bast_ids'] ?? null;
-
-                return is_array($ids) ? array_values(array_filter($ids, 'is_string')) : [];
-            })->unique();
-
-            // Dokumen lama tanpa `bast_ids` dihitung sebagai satu BAST terpakai
-            // (aturan jumlah: satu BAST hanya mendasari satu pakta).
-            $terpakaiLama = $fakta
-                ->filter(fn (Dokumen $lama): bool => ! isset($lama->payload['bast_ids']))
-                ->count();
-
-            $kandidat = $bast
-                ->reject(fn (Dokumen $d): bool => $idTerpakai->contains($d->id))
-                ->values();
-
-            if ($terpakaiLama >= $kandidat->count()) {
-                throw ValidationException::withMessages([
-                    'unit' => "Kamu harus men-generate BAST TERBARU untuk '{$pegawai->nama_lengkap}' terlebih dahulu! (BAST sebelumnya sudah pernah digunakan).",
-                ]);
-            }
-
-            $dipilih = $kandidat->last();
             $nomor = $this->nomor->berikutnya($pegawai->sekolah_id, 'fakta_integritas');
             $this->guard->pastikanTersedia($pegawai->sekolah_id, 'fakta_integritas', $nomor);
-
             $dokumen = Dokumen::create([
                 'sekolah_id' => $pegawai->sekolah_id,
                 'jenis' => 'fakta_integritas',
                 'nomor' => $nomor,
                 'tanggal' => $tanggal,
                 'inventaris_pegawai_id' => $pegawai->id,
+                'inventaris_unit_id' => $units->first()->id,
                 'payload' => [
                     'sekolah' => $this->snapshotSekolah($pegawai->sekolah),
                     'pegawai' => $this->snapshotPegawai($pegawai, $tanggal),
-                    'units' => $units->map(fn (InventarisUnit $unit) => $this->qr->snapshotUnit($unit))->all(),
+                    'units' => $this->snapshotUnits($units, $tanggal),
                     'penerima' => $this->snapshotPenerima($pegawai),
                     'nama_format' => NamaGelar::format($pegawai->nama_lengkap),
                     'pejabat' => $this->dokumen->pejabat($pegawai->sekolah_id, $tanggal),
                     'dicetak_oleh' => $request->user()->name,
-                    'bast_ids' => [$dipilih->id],
+                    'bast_ids' => array_values(array_unique(array_map(fn (Dokumen $bast): string => $bast->id, $bast))),
                 ],
                 'user_id' => $request->user()->id,
             ]);
@@ -366,46 +299,21 @@ class DokumenInventarisController extends Controller
         $sekolahId = $this->resolveSekolahIdWajib($request);
         $tanggal = $validated['tanggal'] ?? now()->toDateString();
 
-        $units = InventarisUnit::query()
-            ->with(['pegawai', 'ruang'])
-            ->where('sekolah_id', $sekolahId)
-            ->whereIn('id', $validated['unit_ids'])
-            ->orderBy('nomor_register')
-            ->get();
-
-        if ($units->count() !== count($validated['unit_ids'])) {
-            abort(404);
-        }
-
-        $belum = $units->contains(fn (InventarisUnit $unit): bool => $unit->ruang_id === null && $unit->pegawai_id === null);
-
-        if ($belum) {
-            throw ValidationException::withMessages([
-                'unit_ids' => 'Baris ini belum disalurkan. Simpan penyaluran lebih dulu.',
-            ]);
-        }
-
-        $pertama = $units->first();
-        $seragam = $units->every(fn (InventarisUnit $unit): bool => $unit->pegawai_id === $pertama->pegawai_id
-            && $unit->ruang_id === $pertama->ruang_id);
-
-        if (! $seragam) {
-            throw ValidationException::withMessages([
-                'unit_ids' => 'Semua unit dalam satu BAST harus memiliki penerima dan ruang yang sama.',
-            ]);
-        }
-
-        $penerima = $pertama->pegawai;
-
-        // Snapshot custody per unit: dipakai `petaBastAktif()` untuk memastikan
-        // BAST masih mewakili penitipan saat ini, bukan sekadar unit pernah masuk.
-        $snapshotUnits = $this->snapshotUnits($units, $tanggal);
-
-        $dokumen = DB::transaction(function () use ($request, $sekolahId, $tanggal, $validated, $penerima, $snapshotUnits, $pertama): Dokumen {
+        $dokumen = DB::transaction(function () use ($request, $sekolahId, $tanggal, $validated): Dokumen {
             Sekolah::whereKey($sekolahId)->lockForUpdate()->firstOrFail();
+            $units = $this->unitsDokumen($sekolahId, $validated['unit_ids']);
+            $pertama = $units->first();
+            if (! $units->every(fn (InventarisUnit $unit): bool => $unit->pegawai_id === $pertama->pegawai_id
+                && $unit->ruang_id === $pertama->ruang_id)) {
+                throw ValidationException::withMessages([
+                    'unit_ids' => 'Semua unit dalam satu BAST harus memiliki penerima dan ruang yang sama.',
+                ]);
+            }
+            $this->pastikanBelumTerbit($units, 'bast');
+            $penerima = $pertama->pegawai;
+            $snapshotUnits = $this->snapshotUnits($units, $tanggal);
             $nomor = $validated['nomor'] ?? $this->nomor->berikutnya($sekolahId, 'bast');
             $this->guard->pastikanTersedia($sekolahId, 'bast', $nomor);
-
             $dokumen = Dokumen::create([
                 'sekolah_id' => $sekolahId,
                 'jenis' => 'bast',
@@ -470,10 +378,28 @@ class DokumenInventarisController extends Controller
                     ->values()
                     ->all())
                 ->all(),
-            'ruangList' => Ruang::query()
+            // Acuan mengambil `DISTINCT lokasi FROM penyaluran`
+            // (`kartu_inventaris_ruangan.php:261-268`): hanya ruangan yang
+            // benar-benar berisi aset.
+            'ruangList' => InventarisUnit::query()
                 ->when($sekolahId, fn (Builder $q) => $q->where('sekolah_id', $sekolahId))
-                ->orderBy('nama_ruang')
-                ->get(['id', 'nama_ruang']),
+                ->whereNotNull('ruang_id')
+                ->whereIn('status', [InventarisUnit::STATUS_AKTIF, InventarisUnit::STATUS_DIKEMBALIKAN])
+                ->with('ruang:id,nama_ruang')
+                ->get(['id', 'ruang_id'])
+                ->pluck('ruang')
+                ->filter()
+                ->unique('id')
+                ->sortBy('nama_ruang')
+                ->map(fn (Ruang $ruang): array => ['id' => $ruang->id, 'nama_ruang' => $ruang->nama_ruang])
+                ->values(),
+            // Admin tanpa `sekolah_id` tidak bisa menebak sekolah: kirim daftar
+            // agar form bisa memilih sebelum mencetak.
+            'sekolahList' => $sekolahId === null
+                ? Sekolah::query()->orderBy('nama_sekolah')->get(['id', 'nama_sekolah'])
+                : null,
+            'sekolahTerpilih' => $sekolahId,
+            'pejabat' => $sekolahId !== null ? $this->dokumen->pejabat($sekolahId) : [],
             'canCetak' => $request->user()->can('cetak-inventaris-bm'),
         ]);
     }
@@ -495,23 +421,37 @@ class DokumenInventarisController extends Controller
         return Sekolah::findOrFail($sekolahId);
     }
 
-    /**
-     * @return array<string, mixed>
-     */
-    private function payloadDasar(InventarisUnit $unit, Request $request, ?string $tanggal = null): array
+    /** @return Collection<int, InventarisUnit> */
+    private function unitsDokumen(string $sekolahId, array $unitIds): Collection
     {
-        $unit = $unit->loadMissing('pegawai');
-        $snapshot = $this->snapshotUnits(collect([$unit]), $tanggal ?? now()->toDateString());
+        $units = InventarisUnit::query()
+            ->with(['pegawai', 'ruang'])
+            ->where('sekolah_id', $sekolahId)
+            ->whereIn('id', $unitIds)
+            ->orderBy('id')
+            ->lockForUpdate()
+            ->get();
+        if ($units->count() !== count($unitIds)) {
+            abort(404);
+        }
+        if ($units->contains(fn (InventarisUnit $unit): bool => $unit->status !== InventarisUnit::STATUS_AKTIF
+            || ($unit->ruang_id === null && $unit->pegawai_id === null))) {
+            throw ValidationException::withMessages(['unit_ids' => 'Baris ini belum disalurkan. Simpan penyaluran lebih dulu.']);
+        }
 
-        return [
-            'sekolah' => $this->snapshotSekolah($unit->sekolah),
-            'unit' => $snapshot[0],
-            'units' => $snapshot,
-            'penerima' => $this->snapshotPenerima($unit->pegawai),
-            'nama_format' => NamaGelar::format($unit->pegawai?->nama_lengkap),
-            'pejabat' => $this->dokumen->pejabat($unit->sekolah_id, $tanggal),
-            'dicetak_oleh' => $request->user()->name,
-        ];
+        return $units->sortBy(fn (InventarisUnit $unit): int => (int) $unit->nomor_register)->values();
+    }
+
+    /** @param Collection<int, InventarisUnit> $units */
+    private function pastikanBelumTerbit(Collection $units, string $jenis): void
+    {
+        $terbit = $this->dokumen->dokumenCustody($units, $jenis);
+        if ($terbit !== []) {
+            $label = $jenis === 'bast' ? 'BAST' : 'Pakta Integritas';
+            throw ValidationException::withMessages([
+                'unit' => "{$label} sudah dibuat untuk penitipan ini. Unduh dari History; dokumen baru hanya dapat dibuat setelah barang benar-benar dikembalikan dan disalurkan lagi.",
+            ]);
+        }
     }
 
     /**
@@ -523,7 +463,16 @@ class DokumenInventarisController extends Controller
      */
     private function snapshotUnits(Collection $units, string $tanggal): array
     {
-        return $units->map(function (InventarisUnit $unit) use ($tanggal): array {
+        $mutasis = Mutasi::query()
+            ->where('sekolah_id', $units->first()->sekolah_id)
+            ->whereIn('inventaris_unit_id', $units->pluck('id'))
+            ->whereIn('jenis', ['penyaluran', 'pengembalian'])
+            ->orderByDesc('created_at')
+            ->orderByDesc('id')
+            ->get(['id', 'inventaris_unit_id', 'jenis', 'tanggal'])
+            ->groupBy('inventaris_unit_id');
+
+        return $units->map(function (InventarisUnit $unit) use ($tanggal, $mutasis): array {
             $labelJabatan = $unit->pegawai_id !== null
                 ? app(PenugasanPegawaiService::class)
                     ->penugasanPegawaiPada((string) $unit->sekolah_id, (string) $unit->pegawai_id, $tanggal)
@@ -534,6 +483,10 @@ class DokumenInventarisController extends Controller
             return $this->qr->snapshotUnit($unit) + [
                 'pegawai_id' => $unit->pegawai_id,
                 'ruang_id' => $unit->ruang_id,
+                'pembelian_id' => $unit->pembelian_id ?? $unit->id,
+                'custody_pengembalian_id' => $mutasis->get($unit->id)?->firstWhere('jenis', 'pengembalian')?->id,
+                'penyaluran_mutasi_id' => $mutasis->get($unit->id)?->firstWhere('jenis', 'penyaluran')?->id,
+                'tanggal_salur' => $mutasis->get($unit->id)?->firstWhere('jenis', 'penyaluran')?->tanggal?->toDateString(),
                 'labelJabatan' => $labelJabatan,
             ];
         })->values()->all();

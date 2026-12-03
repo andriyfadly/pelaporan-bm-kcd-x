@@ -129,6 +129,33 @@ class InventarisLabelTest extends TestCase
             ->assertSessionHas('error', 'Silakan pilih minimal satu barang untuk dicetak!');
     }
 
+    public function test_pencarian_label_memakai_uraian_katalog_dan_merk(): void
+    {
+        $this->unit->update(['nama_barang' => 'Nama lokal', 'merk_tipe' => 'Lenovo']);
+        foreach (['Laptop', 'Lenovo'] as $search) {
+            $this->actingAs($this->operator)->get(route('pencatatan-bm.label.index', ['search' => $search]))
+                ->assertOk()->assertInertia(fn ($page) => $page->has('units', 1)->where('units.0.id', $this->unit->id));
+        }
+        $this->actingAs($this->operator)->get(route('pencatatan-bm.label.index', ['search' => 'Tidak ada']))
+            ->assertOk()->assertInertia(fn ($page) => $page->has('units', 0));
+    }
+
+    public function test_urutan_cetak_label_sama_dengan_uraian_pada_halaman(): void
+    {
+        KodeBarang::create(['kode_barang' => '9.9', 'uraian' => 'Almari', 'satuan' => 'Unit']);
+        $almari = app(PendaftaranInventarisService::class)->daftarkan($this->sekolah->id, [
+            'kode_barang' => '9.9', 'volume' => 1, 'tanggal_perolehan' => '2026-03-10',
+        ])[0];
+        $this->actingAs($this->operator)->get(route('pencatatan-bm.label.index'))
+            ->assertOk()->assertInertia(fn ($page) => $page->where('units.0.id', $almari->id)->where('units.1.id', $this->unit->id));
+
+        $service = $this->mock(DokumenInventarisService::class);
+        $service->shouldReceive('labelMassal')->once()->withArgs(fn ($sekolah, $units) => $sekolah->id === $this->sekolah->id && $units->pluck('id')->all() === [$almari->id, $this->unit->id]
+        )->andReturn(response('ordered labels'));
+        $this->actingAs($this->operator)->post(route('pencatatan-bm.label.cetak'), ['unit_ids' => [$this->unit->id, $almari->id]])
+            ->assertOk()->assertSee('ordered labels');
+    }
+
     public function test_cetak_label_menolak_unit_sekolah_lain(): void
     {
         $lain = activity()->withoutLogging(fn () => Sekolah::create([

@@ -11,11 +11,13 @@ use App\Http\Requests\PencatatanBm\UpdateKondisiRequest;
 use App\Models\Master\KodeBarang;
 use App\Models\Master\Pegawai;
 use App\Models\Master\Ruang;
+use App\Models\Master\Sekolah;
 use App\Models\PencatatanBm\InventarisRegisterSequence;
 use App\Models\PencatatanBm\InventarisUnit;
 use App\Models\PencatatanBm\Mutasi;
 use App\Services\PencatatanBm\MutasiInventarisService;
 use App\Services\PencatatanBm\RegisterKronologisService;
+use App\Support\PencatatanBm\KelompokPengadaan;
 use App\Support\RentangRegister;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Database\Eloquent\Builder;
@@ -201,6 +203,8 @@ class InventarisController extends Controller
             $diubah = 0;
 
             DB::transaction(function () use ($targets, $itemMap, $request, &$diubah): void {
+                Sekolah::whereKey($targets->first()->sekolah_id)->lockForUpdate()->firstOrFail();
+                $targets = InventarisUnit::whereIn('id', $targets->pluck('id'))->orderBy('id')->lockForUpdate()->get();
                 foreach ($targets as $target) {
                     $this->pastikanSekolahSendiri($request, $target->sekolah_id);
                     Gate::authorize('update', $target);
@@ -208,10 +212,12 @@ class InventarisController extends Controller
 
                     /** @var array<string, mixed> $item */
                     $item = $itemMap->get($target->id);
-                    $belumDisalurkan = $target->ruang_id === null && $target->pegawai_id === null;
 
-                    $ruangBaru = $belumDisalurkan ? null : ($item['ruang_id'] ?? null);
-                    $pegawaiBaru = $belumDisalurkan ? null : ($item['pegawai_id'] ?? null);
+                    // Modal edit kondisi hanya mengirim `id`+`kondisi`: penempatan
+                    // yang sudah ada tidak boleh ikut terhapus (acuan:
+                    // `edit_kondisi_unit.php:87-103` hanya menulis rincian kondisi).
+                    $ruangBaru = array_key_exists('ruang_id', $item) ? $item['ruang_id'] : $target->ruang_id;
+                    $pegawaiBaru = array_key_exists('pegawai_id', $item) ? $item['pegawai_id'] : $target->pegawai_id;
                     $kondisiBaru = $item['kondisi'];
                     $keteranganBaru = array_key_exists('keterangan', $item) ? $item['keterangan'] : $target->keterangan;
 
@@ -299,6 +305,7 @@ class InventarisController extends Controller
         ];
 
         DB::transaction(function () use ($unit, $targetIds, $atribut, $kondisiBaru, $validated, $tanggal, $volumeBaru, $request): void {
+            Sekolah::whereKey($unit->sekolah_id)->lockForUpdate()->firstOrFail();
             $terkunciList = InventarisUnit::query()
                 ->where('sekolah_id', $unit->sekolah_id)
                 ->whereIn('id', $targetIds)
@@ -374,6 +381,7 @@ class InventarisController extends Controller
                 InventarisUnit::create([
                     'sekolah_id' => $contoh->sekolah_id,
                     'realisasi_id' => null,
+                    'pembelian_id' => $contoh->pembelian_id,
                     'unit_index' => null,
                     'kode_barang' => $contoh->kode_barang,
                     'nomor_register' => InventarisRegisterSequence::alokasi($contoh->sekolah_id, $contoh->kode_barang, $tahun),
@@ -391,6 +399,7 @@ class InventarisController extends Controller
                     'nilai_perolehan_unit' => $contoh->nilai_perolehan_unit,
                     'asal_perolehan' => $contoh->asal_perolehan,
                     'kondisi' => $contoh->kondisi,
+                    'keadaan_perolehan' => $contoh->keadaan_perolehan,
                     'keterangan' => $contoh->keterangan,
                 ]);
             }
@@ -423,6 +432,7 @@ class InventarisController extends Controller
             : [$unit->id];
 
         DB::transaction(function () use ($unit, $targetIds, $request): void {
+            Sekolah::whereKey($unit->sekolah_id)->lockForUpdate()->firstOrFail();
             $units = InventarisUnit::query()
                 ->where('sekolah_id', $unit->sekolah_id)
                 ->whereIn('id', $targetIds)
@@ -554,14 +564,10 @@ class InventarisController extends Controller
             ->where(function (Builder $query) use ($term): void {
                 $this->whereAnyLike($query, ['kode_barang', 'uraian'], $term);
             })
+            // Acuan hanya membuang kode induk berpola titik ganda dan kode
+            // berakhiran titik (`import_barang.php:139-155`), tanpa filter anak.
             ->where('kode_barang', 'not like', '%..%')
             ->where('kode_barang', 'not like', '%.')
-            ->whereNotExists(function ($sub): void {
-                $sub->selectRaw(1)
-                    ->from('master_data_kode_barang as k2')
-                    ->whereColumn('k2.kode_barang', 'like', DB::raw("master_data_kode_barang.kode_barang || '%'"))
-                    ->whereColumn('k2.kode_barang', '!=', 'master_data_kode_barang.kode_barang');
-            })
             ->orderBy('kode_barang')
             ->limit(100)
             ->get(['kode_barang', 'uraian', 'satuan']);
@@ -616,24 +622,6 @@ class InventarisController extends Controller
         }
     }
 
-    private function kunciKelompok(InventarisUnit $unit): string
-    {
-        return implode('|', [
-            $unit->sekolah_id,
-            $unit->kode_barang,
-            $unit->tahun_perolehan,
-            $unit->bulan_perolehan,
-            $unit->tanggal_perolehan?->format('Y-m-d'),
-            $unit->harga_satuan,
-            $unit->nama_barang,
-            $unit->merk_tipe,
-            $unit->bahan,
-            $unit->satuan,
-            $unit->asal_perolehan,
-            $unit->no_sertifikat,
-        ]);
-    }
-
     /**
      * Ambil seluruh unit dalam rentang register berurutan yang sama dengan `$unit`.
      *
@@ -641,18 +629,15 @@ class InventarisController extends Controller
      */
     private function ambilRentangUnit(InventarisUnit $unit): Collection
     {
-        $kunci = $this->kunciKelompok($unit);
-
         $kandidat = InventarisUnit::query()
             ->where('sekolah_id', $unit->sekolah_id)
             ->where('kode_barang', $unit->kode_barang)
             ->where('tahun_perolehan', $unit->tahun_perolehan)
+            ->where('pembelian_id', $unit->pembelian_id)
             ->whereIn('status', $this->statusTampil())
             ->with(['ruang:id,nama_ruang', 'pegawai:id,nama_lengkap'])
             ->orderBy('nomor_register')
-            ->get()
-            ->filter(fn (InventarisUnit $u): bool => $this->kunciKelompok($u) === $kunci)
-            ->values();
+            ->get();
 
         foreach (RentangRegister::potongRun($kandidat) as $run) {
             if ($run->contains('id', $unit->id)) {
@@ -664,8 +649,9 @@ class InventarisController extends Controller
     }
 
     /**
-     * Kelompokkan unit dengan atribut barang yang sama menjadi satu baris
-     * rentang nomor register berurutan (mengikuti `import_barang.php` acuan).
+     * Kelompokkan unit dalam satu pembelian menjadi baris rentang nomor
+     * register berurutan (mengikuti `import_barang.php` acuan: satu baris
+     * `data_barang` = satu baris daftar).
      *
      * @param  Collection<int, InventarisUnit>  $units
      * @return Collection<int, array<string, mixed>>
@@ -674,7 +660,7 @@ class InventarisController extends Controller
     {
         $baris = [];
 
-        foreach ($units->groupBy(fn (InventarisUnit $unit): string => $this->kunciKelompok($unit)) as $kelompok) {
+        foreach ($units->groupBy(fn (InventarisUnit $unit): string => KelompokPengadaan::kunci($unit)) as $kelompok) {
             foreach (RentangRegister::potongRun($kelompok->sortBy('nomor_register')->values()) as $run) {
                 $baris[] = $this->barisRentang($run);
             }
@@ -704,6 +690,15 @@ class InventarisController extends Controller
             }
         }
 
+        // Unit impor tanpa rincian kondisi dihitung Baik, sama dengan dashboard.
+        $kondisiCounts = [
+            'B' => $run->where('kondisi', 'B')->count(),
+            'RR' => $run->where('kondisi', 'RR')->count(),
+            'RB' => $run->where('kondisi', 'RB')->count(),
+        ];
+
+        $kondisiCounts['B'] += $run->where('kondisi', InventarisUnit::KONDISI_BELUM_DISET)->count();
+
         return [
             'id' => $pertama->id,
             'sekolah_id' => $pertama->sekolah_id,
@@ -729,6 +724,8 @@ class InventarisController extends Controller
             'no_sertifikat' => $pertama->no_sertifikat,
             'keterangan' => $pertama->keterangan,
             'kondisi' => $pertama->kondisi,
+            'keadaan_perolehan' => $pertama->keadaan_perolehan,
+            'kondisi_counts' => $kondisiCounts,
             'status' => $pertama->status,
             'ruang' => $pertama->ruang ? ['id' => $pertama->ruang->id, 'nama_ruang' => $pertama->ruang->nama_ruang] : null,
             'pegawai' => $pertama->pegawai ? ['id' => $pertama->pegawai->id, 'nama_lengkap' => $pertama->pegawai->nama_lengkap] : null,

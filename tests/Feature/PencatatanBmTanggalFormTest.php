@@ -53,7 +53,6 @@ class PencatatanBmTanggalFormTest extends TestCase
             'Dokumen/Index.tsx',
             'Penyaluran/Index.tsx',
             'Inventaris/Index.tsx',
-            'Inventaris/Show.tsx',
         ] as $halaman) {
             $isi = (string) file_get_contents(base_path("resources/js/Pages/PencatatanBm/{$halaman}"));
 

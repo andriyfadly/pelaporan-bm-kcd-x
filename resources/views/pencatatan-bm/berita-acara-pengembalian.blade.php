@@ -93,6 +93,7 @@
         <tr><td>Tahun Pengadaan</td><td>:</td><td>{{ $unit['tahun_perolehan'] ?? '-' }}</td></tr>
         <tr><td>Kode Barang</td><td>:</td><td>{{ $unit['kode_barang'] ?? '-' }}</td></tr>
         <tr><td>Register</td><td>:</td><td>{{ $unit['nomor_register'] ?? '-' }}</td></tr>
+        <tr><td>Tanggal Penyaluran</td><td>:</td><td>{{ isset($unit['tanggal_salur']) ? \Illuminate\Support\Carbon::parse($unit['tanggal_salur'])->translatedFormat('d F Y') : '-' }}</td></tr>
         <tr>
             <td>Kondisi Barang</td><td>:</td>
             <td><b>{{ $labelPenerima[$unit['kondisi'] ?? ''] ?? ($unit['kondisi'] ?? '-') }}</b></td>

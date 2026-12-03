@@ -156,15 +156,15 @@ menjelaskan **struktur dan pemetaan**.
   (flag `pembatas_barang`), serta tombol `Dashboard` di kop halaman seperti
   acuan. Kolom `KET` diisi keterangan penyaluran terakhir
   (`inventaris_mutasi` jenis `penyaluran`), bukan keterangan aset. Pencarian
-  hanya mencocokkan nama barang dan merek/tipe, dan register diurutkan numerik
-  (`CAST`) seperti acuan. Lokasi **dan** penerima wajib per baris, sama seperti
-  acuan. Isian disimpan sebagai draft di `localStorage` (`penyaluranDrafts`,
+  mencocokkan barang, merek, pegawai, dan ruang; opsi dropdown juga dapat dicari.
+  Register diurutkan numerik. Lokasi dan penerima wajib per baris.
+  Isian disimpan sebagai draft di `localStorage` (`penyaluranDrafts`,
   debounce 400 ms) sehingga bertahan saat halaman dimuat ulang. Satu tombol
-  `AKSI` per baris membuka menu BAST / FAKTA / Edit / Restart; modal BAST/FAKTA
-  memuat nomor surat pratinjau (read-only, dari `NomorDokumenInventarisService`),
-  input `Tanggal`, dan panel `History` (nomor, tanggal, nama penerima, dibuat)
-  dengan unduh ulang PDF lama (`/pencatatan-bm/penyaluran/riwayat`). Modal
-  Edit Penerima terisi dari dropdown baris di grid (termasuk draft yang belum
+  `AKSI` per baris membuka menu BAST / FAKTA / Edit / Restart. Kondisi fisik
+  memakai hijau/kuning/merah, baris selang-seling, dan BAST biru setelah salur.
+  Modal menampilkan nomor klasifikasi dan tahun perolehan, dengan history serta
+  unduh ulang PDF per unit. Dokumen baru memerlukan pengembalian nyata lalu penyaluran lagi.
+  Modal Edit Penerima terisi dari dropdown baris di grid (termasuk draft yang belum
   disimpan). Tombol `Refresh Filter` mengosongkan pencarian/bulan/tahun.
   Simpan massal menyalurkan baris yang diisi; cetak dokumen diunduh langsung
   tanpa popup blocker. Tombol Rekap Penyaluran PDF membuka
@@ -176,10 +176,12 @@ menjelaskan **struktur dan pemetaan**.
   mutasi, melainkan pengembalian. Tanggal riwayat diformat lengkap bahasa
   Indonesia (`formatTanggalLengkap`, mis. `Senin, 30 November 2026`). Setiap
   perubahan state meninggalkan satu baris histori; `sekolah_id` tidak berubah.
-- **Pengembalian Barang** (`/pencatatan-bm/pengembalian`): menutup penyaluran
-  aktif dan **otomatis menerbitkan Berita Acara Pengembalian bernomor** pada
-  transaksi yang sama. Tidak menunggu nomor BAST (mengikuti versi terbaru
-  acuan); kondisi akhir wajib diisi dan histori tetap tersimpan.
+- **Pengembalian Barang** (`/pencatatan-bm/pengembalian`): menutup penitipan
+  dengan BAST aktif dan menerbitkan BA Pengembalian dalam satu transaksi.
+  Satu unit memakai semua; banyak unit dapat sebagian. Tanggal salur terlihat,
+  tanggal kembali wajib hari ini dan tidak sebelum penempatan terakhir.
+  History per unit fisik mempertahankan snapshot tahun, catatan, dan penerima;
+  PDF BA lama tetap dapat diunduh.
 - **Rekapan BA** (`/pencatatan-bm/berita-acara`): rekap BAST dengan kolom nomor
   urut, nomor surat lengkap, barang, register, kondisi, penerima, dan tanggal;
   nomor bisa diisi/dikoreksi atau dibatalkan (dengan alasan) tanpa menghapus

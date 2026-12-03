@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\Master\Pegawai;
 use App\Models\Master\Ruang;
 use App\Models\Master\Sekolah;
+use App\Models\PencatatanBm\Dokumen;
 use App\Models\PencatatanBm\InventarisUnit;
 use App\Models\PencatatanBm\Mutasi;
 use App\Models\User;
@@ -40,6 +41,8 @@ class InventarisPenyaluranMassalTest extends TestCase
         $this->sekolah = activity()->withoutLogging(fn () => Sekolah::create([
             'nama_sekolah' => 'SMA Massal',
             'kota_kab' => 'Kota Bandung',
+            'kode_bast' => 'BAST-X',
+            'kode_fakta' => 'FAKTA-X',
         ]));
 
         $this->operator = activity()->withoutLogging(fn () => User::create([
@@ -116,10 +119,10 @@ class InventarisPenyaluranMassalTest extends TestCase
                 ->where('baris.0.volume', 1)
                 ->where('bulanList', [3])
                 ->where('tahunList', [2026])
-                ->where('nomorBastBerikutnya', '001')
+                ->where('nomorBastBerikutnya', '001/BAST-X')
                 // Modal FAKTA memakai pratinjau server seperti BAST
                 // (`buku_salur.php:1730-1745`).
-                ->where('nomorFaktaBerikutnya', '001'));
+                ->where('nomorFaktaBerikutnya', '001/FAKTA-X'));
     }
 
     public function test_volume_pengadaan_tetap_saat_register_tidak_berurutan(): void
@@ -205,6 +208,7 @@ class InventarisPenyaluranMassalTest extends TestCase
 
         $this->actingAs($this->operator)
             ->post("/pencatatan-bm/dokumen/fakta-integritas/{$pegawai->id}", [
+                'unit_ids' => [$this->units[0]->id],
                 'tanggal' => '2026-03-11',
             ])
             ->assertRedirect()
@@ -274,6 +278,7 @@ class InventarisPenyaluranMassalTest extends TestCase
 
         $this->actingAs($this->operator)
             ->post("/pencatatan-bm/dokumen/fakta-integritas/{$this->pegawai->id}", [
+                'unit_ids' => [$unit->id],
                 'tanggal' => '2026-03-11',
             ])
             ->assertRedirect();
@@ -287,7 +292,7 @@ class InventarisPenyaluranMassalTest extends TestCase
             ->json();
 
         $this->assertCount(1, $bast);
-        $this->assertSame('001', $bast[0]['nomor']);
+        $this->assertSame('001/BAST-X', $bast[0]['nomor']);
 
         $fakta = $this->actingAs($this->operator)
             ->getJson(route('pencatatan-bm.penyaluran.riwayat', [
@@ -318,8 +323,7 @@ class InventarisPenyaluranMassalTest extends TestCase
                 'unit_ids' => [$unit->id],
                 'jenis' => 'bast',
             ]))
-            ->assertOk()
-            ->assertJsonCount(0);
+            ->assertNotFound();
     }
 
     public function test_ket_baris_dibaca_dari_histori_penyaluran_bukan_keterangan_aset(): void
@@ -528,5 +532,42 @@ class InventarisPenyaluranMassalTest extends TestCase
                 'unit_ids' => [$unit->id, $unit->id],
             ])
             ->assertSessionHasErrors('unit_ids.1');
+    }
+
+    public function test_riwayat_bast_rentang_tampil_untuk_anggota_tengah(): void
+    {
+        // Acuan mencetak history per baris `penyaluran` yang memuat rentang
+        // register, jadi BAST satu rentang harus terlihat di semua anggotanya
+        // (`buku_salur.php:1595-1650`).
+        $units = collect($this->units)->take(3)->values();
+        $units->each(fn ($unit) => $unit->update([
+            'ruang_id' => $this->ruang->id,
+            'pegawai_id' => $this->pegawai->id,
+        ]));
+
+        $this->actingAs($this->operator)
+            ->post(route('pencatatan-bm.dokumen.bast-baris'), [
+                'unit_ids' => $units->pluck('id')->all(),
+                'tanggal' => '2026-03-11',
+            ])
+            ->assertRedirect();
+
+        $tengah = $units[1];
+        $bastNomor = (string) Dokumen::query()
+            ->where('jenis', 'bast')
+            ->latest('created_at')
+            ->value('nomor');
+
+        $riwayat = $this->actingAs($this->operator)
+            ->getJson(route('pencatatan-bm.penyaluran.riwayat', [
+                'unit_ids' => [$tengah->id],
+                'jenis' => 'bast',
+            ]))
+            ->assertOk()
+            ->json();
+
+        $this->assertCount(1, $riwayat);
+        $this->assertSame($bastNomor, $riwayat[0]['nomor']);
+        $this->assertSame('Budi Santoso', $riwayat[0]['nama_penerima']);
     }
 }

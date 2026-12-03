@@ -32,6 +32,7 @@ use App\Http\Controllers\PelaporanBm\RekapanController;
 use App\Http\Controllers\PelaporanBm\SpjController;
 use App\Http\Controllers\PencatatanBm\BeritaAcaraController as PencatatanBeritaAcaraController;
 use App\Http\Controllers\PencatatanBm\DashboardController as PencatatanDashboardController;
+use App\Http\Controllers\PencatatanBm\DataBarangController as PencatatanDataBarangController;
 use App\Http\Controllers\PencatatanBm\DataPenggunaController as PencatatanDataPenggunaController;
 use App\Http\Controllers\PencatatanBm\DokumenInventarisController as PencatatanDokumenController;
 use App\Http\Controllers\PencatatanBm\InventarisController as PencatatanInventarisController;
@@ -326,6 +327,13 @@ Route::middleware(['auth'])->group(function () {
         Route::get('/statistik', [PencatatanDashboardController::class, 'statistik'])
             ->middleware('permission:lihat-pencatatan-bm')->name('statistik');
 
+        // Halaman console `data_barang.php` acuan: daftar pembelian + edit
+        // keadaan/harga/keterangan (tanpa menu di acuan).
+        Route::get('/data-barang', [PencatatanDataBarangController::class, 'index'])
+            ->middleware('permission:lihat-pencatatan-bm')->name('data-barang.index');
+        Route::put('/data-barang/{unit}', [PencatatanDataBarangController::class, 'update'])
+            ->middleware('permission:kelola-inventaris-bm')->name('data-barang.update');
+
         Route::middleware('permission:lihat-pencatatan-bm')->group(function () {
             Route::get('/inventaris', [PencatatanInventarisController::class, 'index'])->name('inventaris.index');
             Route::get('/inventaris/register-berikutnya', [PencatatanInventarisController::class, 'nextRegister'])
@@ -400,7 +408,6 @@ Route::middleware(['auth'])->group(function () {
                 Route::get('/kir', [PencatatanDokumenController::class, 'kir'])->name('kir');
                 Route::get('/buku-inventaris', [PencatatanDokumenController::class, 'bukuInventaris'])->name('buku-inventaris');
                 Route::get('/sensus', [PencatatanDokumenController::class, 'sensus'])->name('sensus');
-                Route::post('/bast/{unit}', [PencatatanDokumenController::class, 'bast'])->name('bast');
                 Route::post('/fakta-integritas/{pegawai}', [PencatatanDokumenController::class, 'faktaIntegritas'])->name('fakta-integritas');
                 Route::post('/bast-baris', [PencatatanDokumenController::class, 'bastBaris'])->name('bast-baris');
                 Route::post('/surat-pengembalian-pegawai/{pegawai}', [PencatatanDokumenController::class, 'suratPengembalianPegawai'])->name('surat-pengembalian-pegawai');

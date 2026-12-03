@@ -44,6 +44,8 @@ class InventarisNomorDokumenTest extends TestCase
             'volume' => 1,
             'tanggal_perolehan' => '2026-03-10',
         ])[0];
+        $ruang = Ruang::create(['sekolah_id' => $this->sekolah->id, 'nama_ruang' => 'Gudang']);
+        $this->unit->update(['ruang_id' => $ruang->id]);
     }
 
     private function operator(): User
@@ -65,23 +67,28 @@ class InventarisNomorDokumenTest extends TestCase
         $operator = $this->operator();
 
         $this->actingAs($operator)
-            ->post(route('pencatatan-bm.dokumen.bast', $this->unit), ['tanggal' => '2026-03-12'])
+            ->post(route('pencatatan-bm.dokumen.bast-baris'), ['unit_ids' => [$this->unit->id], 'tanggal' => '2026-03-12'])
             ->assertRedirect();
 
         $this->assertSame('001/BAST-X', Dokumen::firstOrFail()->nomor);
 
-        // Nomor yang dibatalkan lewat Rekapan BA dilewati: serial berikutnya 002.
+        // Pembatalan nomor tidak membuka penitipan; kembalikan unit dahulu.
         $pertama = Dokumen::firstOrFail();
 
+        $this->freezeTime();
+        $this->actingAs($operator)->post(route('pencatatan-bm.pengembalian.store'), [
+            'unit_ids' => [$this->unit->id], 'kondisi' => 'B',
+        ])->assertSessionHasNoErrors();
         $this->actingAs($operator)
             ->delete(route('pencatatan-bm.berita-acara.destroy', $pertama), ['alasan' => 'Salah input'])
             ->assertRedirect();
+        $this->unit->refresh()->update(['ruang_id' => Ruang::firstOrFail()->id, 'status' => InventarisUnit::STATUS_AKTIF]);
 
         $this->actingAs($operator)
-            ->post(route('pencatatan-bm.dokumen.bast', $this->unit), ['tanggal' => '2026-03-13'])
+            ->post(route('pencatatan-bm.dokumen.bast-baris'), ['unit_ids' => [$this->unit->id], 'tanggal' => '2026-03-13'])
             ->assertRedirect();
 
-        $this->assertSame('002/BAST-X', Dokumen::whereNotNull('nomor')->latest('created_at')->firstOrFail()->nomor);
+        $this->assertSame('002/BAST-X', Dokumen::where('jenis', 'bast')->whereNotNull('nomor')->firstOrFail()->nomor);
     }
 
     public function test_fakta_memakai_kode_klasifikasi_sendiri(): void
@@ -99,11 +106,11 @@ class InventarisNomorDokumenTest extends TestCase
         $this->unit->update(['ruang_id' => $ruang->id, 'pegawai_id' => $pegawai->id]);
 
         $this->actingAs($operator)
-            ->post(route('pencatatan-bm.dokumen.bast', $this->unit), ['tanggal' => '2026-03-12'])
+            ->post(route('pencatatan-bm.dokumen.bast-baris'), ['unit_ids' => [$this->unit->id], 'tanggal' => '2026-03-12'])
             ->assertRedirect();
 
         $this->actingAs($operator)
-            ->post(route('pencatatan-bm.dokumen.fakta-integritas', $pegawai), ['tanggal' => '2026-03-12'])
+            ->post(route('pencatatan-bm.dokumen.fakta-integritas', $pegawai), ['unit_ids' => [$this->unit->id], 'tanggal' => '2026-03-12'])
             ->assertRedirect();
 
         $fakta = Dokumen::where('jenis', 'fakta_integritas')->firstOrFail();
@@ -114,6 +121,7 @@ class InventarisNomorDokumenTest extends TestCase
 
     public function test_pengembalian_menerbitkan_berita_acara_bernomor(): void
     {
+        $this->travelTo(now()->setDate(2026, 5, 1)->startOfDay());
         $operator = $this->operator();
         $ruang = activity()->withoutLogging(fn () => Ruang::create([
             'sekolah_id' => $this->sekolah->id,
@@ -123,7 +131,7 @@ class InventarisNomorDokumenTest extends TestCase
         $this->unit->update(['ruang_id' => $ruang->id]);
 
         $this->actingAs($operator)
-            ->post(route('pencatatan-bm.dokumen.bast', $this->unit), ['tanggal' => '2026-05-01'])
+            ->post(route('pencatatan-bm.dokumen.bast-baris'), ['unit_ids' => [$this->unit->id], 'tanggal' => '2026-05-01'])
             ->assertRedirect();
 
         $this->actingAs($operator)
@@ -141,6 +149,7 @@ class InventarisNomorDokumenTest extends TestCase
 
     public function test_pengembalian_fallback_ke_kode_bast(): void
     {
+        $this->travelTo(now()->setDate(2026, 5, 2)->startOfDay());
         $this->sekolah->update(['kode_pengembalian' => null]);
 
         $operator = $this->operator();
@@ -152,7 +161,7 @@ class InventarisNomorDokumenTest extends TestCase
         $this->unit->update(['ruang_id' => $ruang->id]);
 
         $this->actingAs($operator)
-            ->post(route('pencatatan-bm.dokumen.bast', $this->unit), ['tanggal' => '2026-05-01'])
+            ->post(route('pencatatan-bm.dokumen.bast-baris'), ['unit_ids' => [$this->unit->id], 'tanggal' => '2026-05-01'])
             ->assertRedirect();
 
         $this->actingAs($operator)
@@ -167,5 +176,18 @@ class InventarisNomorDokumenTest extends TestCase
             '001/BAST-X',
             Dokumen::where('jenis', 'pengembalian')->firstOrFail()->nomor,
         );
+    }
+
+    public function test_kode_klasifikasi_kosong_menolak_generate_tanpa_membuat_dokumen(): void
+    {
+        $this->sekolah->update(['kode_bast' => null]);
+        $this->actingAs($this->operator())
+            ->get(route('pencatatan-bm.penyaluran.index'))
+            ->assertOk()->assertInertia(fn ($page) => $page
+            ->where('nomorBastBerikutnya', null)
+            ->has('nomorDokumenError.bast'));
+        $this->post(route('pencatatan-bm.dokumen.bast-baris'), ['unit_ids' => [$this->unit->id]])
+            ->assertSessionHasErrors('nomor');
+        $this->assertSame(0, Dokumen::count());
     }
 }

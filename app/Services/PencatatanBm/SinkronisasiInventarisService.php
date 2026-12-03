@@ -177,6 +177,7 @@ class SinkronisasiInventarisService
         InventarisUnit::create([
             'sekolah_id' => $sekolahId,
             'realisasi_id' => $realisasi->id,
+            'pembelian_id' => 'sync-'.$realisasi->id,
             'unit_index' => $index,
             'kode_barang' => $realisasi->kode_barang,
             'nomor_register' => $nomor,

@@ -5,7 +5,7 @@ import EmptyState from '@/Components/EmptyState';
 import Modal from '@/Components/Modal';
 import FieldLabel, { WajibNote } from '@/Components/FieldLabel';
 import { bukaPdfDokumen } from '@/Utils/dokumen';
-import { tanggalHariIni, formatTanggalWaktu } from '@/Utils/format';
+import { formatTanggalWaktu, tanggalHariIni } from '@/Utils/format';
 import { FileText, Undo2 } from 'lucide-react';
 
 interface UnitRegister {
@@ -15,6 +15,8 @@ interface UnitRegister {
 
 interface Baris {
     unit_ids: string[];
+    pembelian_id: string;
+    tanggal_salur: string | null;
     unit_registers: UnitRegister[];
     kode_barang: string;
     nama_barang: string | null;
@@ -32,6 +34,9 @@ interface Baris {
 
 interface Riwayat {
     id: string;
+    unit_id: string;
+    pembelian_id: string;
+    tanggal_salur: string | null;
     tanggal: string | null;
     waktu: string | null;
     kode_barang: string | null;
@@ -43,6 +48,7 @@ interface Riwayat {
     asal_ruang: string | null;
     volume: number;
     kondisi_akhir: string | null;
+    keterangan: string | null;
     dokumen_id: string | null;
     nomor: string | null;
 }
@@ -52,7 +58,6 @@ interface Props {
     riwayatRingkas: Riwayat[];
     riwayat: Riwayat[];
     kondisiList: Record<string, string>;
-    nomorBerikutnya: string | null;
     canProsesPengembalian: boolean;
 }
 
@@ -78,7 +83,7 @@ const waktuWib = (nilai: string | null): string => formatTanggalWaktu(nilai);
 const rupiah = (nilai: number): string =>
     new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(nilai);
 
-export default function Index({ baris, riwayatRingkas, riwayat, kondisiList, nomorBerikutnya, canProsesPengembalian }: Props) {
+export default function Index({ baris, riwayatRingkas, riwayat, kondisiList, canProsesPengembalian }: Props) {
     const [target, setTarget] = useState<Baris | null>(null);
     const [mode, setMode] = useState<'semua' | 'sebagian'>('semua');
     const [unitReg, setUnitReg] = useState('');
@@ -90,18 +95,23 @@ export default function Index({ baris, riwayatRingkas, riwayat, kondisiList, nom
     const [riwayatTerbuka, setRiwayatTerbuka] = useState(false);
     const [riwayatPenuh, setRiwayatPenuh] = useState(false);
     const [cariRiwayat, setCariRiwayat] = useState('');
+    const [konteksRiwayat, setKonteksRiwayat] = useState<Baris | null>(null);
 
     const daftar = baris.filter((unit) => {
         const kunci = `${unit.nama_barang ?? ''} ${unit.merk_tipe ?? ''} ${unit.pegawai ?? ''} ${unit.ruang ?? ''} ${unit.nomor_register}`.toLowerCase();
         return kunci.includes(cari.toLowerCase());
     });
 
-    const riwayatTampil = (riwayatPenuh ? riwayat : riwayatRingkas).filter((item) => {
-        const kunci = `${item.nama_barang ?? ''} ${item.merk_tipe ?? ''} ${item.nomor ?? ''} ${item.asal_pegawai ?? ''}`.toLowerCase();
+    const riwayatKonteks = konteksRiwayat
+        ? riwayat.filter((item) => item.pembelian_id === konteksRiwayat.pembelian_id || konteksRiwayat.unit_ids.includes(item.unit_id))
+        : riwayat;
+    const riwayatTampil = (riwayatPenuh ? riwayatKonteks : (konteksRiwayat ? riwayatKonteks.slice(0, 5) : riwayatRingkas)).filter((item) => {
+        const kunci = `${item.nama_barang ?? ''} ${item.merk_tipe ?? ''} ${item.nomor_register ?? ''} ${item.nomor ?? ''} ${item.asal_pegawai ?? ''}`.toLowerCase();
         return kunci.includes(cariRiwayat.toLowerCase());
     });
 
-    const bukaRiwayat = (penuh: boolean) => {
+    const bukaRiwayat = (penuh: boolean, unit: Baris | null = null) => {
+        setKonteksRiwayat(unit);
         setRiwayatTerbuka(true);
         setRiwayatPenuh(penuh);
         setCariRiwayat('');
@@ -131,18 +141,18 @@ export default function Index({ baris, riwayatRingkas, riwayat, kondisiList, nom
             return null;
         }
 
-        if (mode === 'semua') {
+        if (target.unit_ids.length === 1 || mode === 'semua') {
             return target.unit_ids;
         }
 
-        const nomor = Number(String(unitReg).replace(/^0+/, ''));
+        const nomor = unitReg.replace(/^0+/, '');
 
-        if (unitReg.trim() === '' || !Number.isInteger(nomor)) {
+        if (!/^[0-9]{1,10}$/.test(unitReg) || nomor === '') {
             setGalat('Nomor unit harus diisi dengan angka yang valid!');
             return null;
         }
 
-        const cocok = target.unit_registers.find((u) => Number(u.nomor_register) === nomor);
+        const cocok = target.unit_registers.find((u) => u.nomor_register.replace(/^0+/, '') === nomor);
 
         if (!cocok) {
             setGalat(`Nomor unit ${unitReg} tidak ada pada paket ${target.nomor_register}!`);
@@ -188,6 +198,7 @@ export default function Index({ baris, riwayatRingkas, riwayat, kondisiList, nom
                     <div className="mr-auto">
                         <h1 className="text-xl font-bold text-slate-800">Pengembalian Barang</h1>
                         <p className="text-sm text-slate-500">Kelola pengembalian barang inventaris yang telah disalurkan</p>
+                        <p className="text-xs text-slate-500">Tanggal Pengembalian: {tanggalSingkat(tanggalHariIni())}</p>
                     </div>
                     <button
                         type="button"
@@ -239,9 +250,18 @@ export default function Index({ baris, riwayatRingkas, riwayat, kondisiList, nom
                                             <dd>{unit.volume} {unit.satuan ?? 'Unit'}</dd>
                                             <dt className="text-slate-500">Harga Satuan</dt>
                                             <dd>{rupiah(unit.harga_satuan)}</dd>
+                                            <dt className="text-slate-500">Tanggal Salur</dt>
+                                            <dd>{tanggalSingkat(unit.tanggal_salur)}</dd>
                                             <dt className="text-slate-500">BAST</dt>
                                             <dd>{unit.nomor_bast_terakhir ?? '-'}</dd>
                                         </dl>
+                                        <button
+                                            type="button"
+                                            onClick={() => bukaRiwayat(true, unit)}
+                                            className="mt-3 min-h-10 w-full rounded-lg border border-slate-300 px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-blue-600"
+                                        >
+                                            History Barang
+                                        </button>
                                         {canProsesPengembalian && (
                                             <button
                                                 type="button"
@@ -284,15 +304,23 @@ export default function Index({ baris, riwayatRingkas, riwayat, kondisiList, nom
                                                 <td className="px-4 py-3 text-slate-600">
                                                     <p>{unit.pegawai ?? '-'}</p>
                                                     <p className="text-xs text-slate-500">{unit.ruang ?? '-'}</p>
+                                                    <p className="text-xs text-slate-500">Tanggal Salur: {tanggalSingkat(unit.tanggal_salur)}</p>
                                                 </td>
                                                 <td className="px-4 py-3 text-slate-600">{unit.volume} {unit.satuan ?? 'Unit'}</td>
                                                 <td className="whitespace-nowrap px-4 py-3 text-right text-slate-600">{rupiah(unit.harga_satuan)}</td>
                                                 <td className="px-4 py-3 text-right">
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => bukaRiwayat(true, unit)}
+                                                        className="mb-2 inline-flex min-h-9 items-center rounded-lg border border-slate-300 px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-blue-600"
+                                                    >
+                                                        History Barang
+                                                    </button>
                                                     {canProsesPengembalian ? (
                                                         <button
                                                             type="button"
                                                             onClick={() => bukaModal(unit)}
-                                                            className="inline-flex items-center gap-1 rounded-lg bg-rose-600 px-3 py-1.5 text-xs font-bold text-white"
+                                                            className="inline-flex min-h-9 items-center gap-1 rounded-lg bg-rose-600 px-3 py-1.5 text-xs font-bold text-white"
                                                         >
                                                             <Undo2 className="h-3.5 w-3.5" /> Kembalikan
                                                         </button>
@@ -313,17 +341,20 @@ export default function Index({ baris, riwayatRingkas, riwayat, kondisiList, nom
             <Modal
                 isOpen={riwayatTerbuka}
                 onClose={tutupRiwayat}
-                title={riwayatPenuh ? 'Riwayat Lengkap Pengembalian Barang' : 'History Pengembalian (Terbaru)'}
-                maxWidth={riwayatPenuh ? '3xl' : 'lg'}
+                title={konteksRiwayat ? `History Barang: ${konteksRiwayat.nama_barang ?? '-'} (Reg: ${konteksRiwayat.nomor_register})` : (riwayatPenuh ? 'Riwayat Lengkap Pengembalian Barang' : 'History Pengembalian (Terbaru)')}
+                maxWidth="3xl"
             >
                 <div className="space-y-4">
                     {riwayatPenuh && (
-                        <input
-                            value={cariRiwayat}
-                            onChange={(e) => setCariRiwayat(e.target.value)}
-                            placeholder="Cari nomor surat, barang, atau penerima..."
-                            className="min-h-10 w-full rounded-xl border border-slate-300 px-3 text-sm"
-                        />
+                        <FieldLabel label="Cari riwayat barang" htmlFor="cari-riwayat-barang">
+                            <input
+                                id="cari-riwayat-barang"
+                                value={cariRiwayat}
+                                onChange={(e) => setCariRiwayat(e.target.value)}
+                                placeholder="Cari nomor surat, barang, atau penerima..."
+                                className="min-h-10 w-full rounded-xl border border-slate-300 px-3 text-sm"
+                            />
+                        </FieldLabel>
                     )}
 
                     {riwayatTampil.length === 0 ? (
@@ -346,7 +377,9 @@ export default function Index({ baris, riwayatRingkas, riwayat, kondisiList, nom
                                         <p className="text-xs text-slate-500">Thn Pengadaan: {item.tahun_perolehan ?? '-'}</p>
                                         <p className="text-xs text-slate-500">Penerima: {item.asal_pegawai ?? '-'}</p>
                                         <p className="text-xs text-slate-500">Lokasi: {item.asal_ruang ?? '-'}</p>
-                                        {riwayatPenuh && item.dokumen_id && (
+                                        <p className="text-xs text-slate-500">Tanggal Salur: {tanggalSingkat(item.tanggal_salur)}</p>
+                                        <p className="text-xs text-slate-500">Kondisi: {kondisiList[item.kondisi_akhir ?? ''] ?? '-'} · {item.keterangan ?? '-'}</p>
+                                        {item.dokumen_id && (
                                             <a
                                                 href={`/pencatatan-bm/dokumen/${item.dokumen_id}/pdf`}
                                                 className="mt-2 inline-flex min-h-9 items-center gap-1 rounded-lg border border-slate-200 px-3 text-xs font-bold text-slate-700"
@@ -364,13 +397,15 @@ export default function Index({ baris, riwayatRingkas, riwayat, kondisiList, nom
                                         <tr className="border-b border-slate-100 text-left text-xs uppercase tracking-wide text-slate-500">
                                             {riwayatPenuh && <th className="px-3 py-2">No</th>}
                                             <th className="px-3 py-2">{riwayatPenuh ? 'Tanggal Kembali' : 'Tanggal'}</th>
+                                            <th className="px-3 py-2">Tanggal Salur</th>
                                             <th className="px-3 py-2">Kode / No. Reg</th>
                                             <th className="px-3 py-2">Nama Barang</th>
                                             {riwayatPenuh && <th className="px-3 py-2">Merk &amp; Tipe</th>}
                                             <th className="px-3 py-2">Thn Pengadaan</th>
                                             <th className="px-3 py-2">Eks Penerima</th>
                                             <th className="px-3 py-2">Volume</th>
-                                            {riwayatPenuh && <th className="px-3 py-2 text-right">Aksi</th>}
+                                            <th className="px-3 py-2">Kondisi / Keterangan</th>
+                                            <th className="px-3 py-2 text-right">Aksi</th>
                                         </tr>
                                     </thead>
                                     <tbody>
@@ -380,6 +415,7 @@ export default function Index({ baris, riwayatRingkas, riwayat, kondisiList, nom
                                                 <td className="whitespace-nowrap px-3 py-2 text-slate-600">
                                                     {riwayatPenuh ? waktuWib(item.waktu) : tanggalSingkat(item.tanggal)}
                                                 </td>
+                                                <td className="whitespace-nowrap px-3 py-2 text-slate-600">{tanggalSingkat(item.tanggal_salur)}</td>
                                                 <td className="px-3 py-2">
                                                     <p className="font-mono text-xs text-slate-700">{item.kode_barang ?? '-'}</p>
                                                     <p className="text-xs text-slate-500">Reg: {item.nomor_register ?? '-'}</p>
@@ -389,20 +425,22 @@ export default function Index({ baris, riwayatRingkas, riwayat, kondisiList, nom
                                                 <td className="px-3 py-2 text-slate-600">{item.tahun_perolehan ?? '-'}</td>
                                                 <td className="px-3 py-2 text-slate-600">{item.asal_pegawai ?? '-'}</td>
                                                 <td className="px-3 py-2 text-slate-600">{item.volume}</td>
-                                                {riwayatPenuh && (
-                                                    <td className="px-3 py-2 text-right">
-                                                        {item.dokumen_id ? (
-                                                            <a
-                                                                href={`/pencatatan-bm/dokumen/${item.dokumen_id}/pdf`}
-                                                                className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-bold text-slate-700"
-                                                            >
-                                                                <FileText className="h-3.5 w-3.5" /> Cetak BA
-                                                            </a>
-                                                        ) : (
-                                                            <span className="text-xs text-slate-500">-</span>
-                                                        )}
-                                                    </td>
-                                                )}
+                                                <td className="px-3 py-2 text-slate-600">
+                                                    <p>{kondisiList[item.kondisi_akhir ?? ''] ?? '-'}</p>
+                                                    <p className="text-xs">{item.keterangan ?? '-'}</p>
+                                                </td>
+                                                <td className="px-3 py-2 text-right">
+                                                    {item.dokumen_id ? (
+                                                        <a
+                                                            href={`/pencatatan-bm/dokumen/${item.dokumen_id}/pdf`}
+                                                            className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-slate-200 px-3 text-xs font-bold text-slate-700 hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-blue-600"
+                                                        >
+                                                            <FileText className="h-3.5 w-3.5" /> Cetak BA
+                                                        </a>
+                                                    ) : (
+                                                        <span className="text-xs text-slate-500">-</span>
+                                                    )}
+                                                </td>
                                             </tr>
                                         ))}
                                     </tbody>
@@ -435,15 +473,14 @@ export default function Index({ baris, riwayatRingkas, riwayat, kondisiList, nom
                             <strong className="text-slate-700"> {target.nama_barang ?? '-'}</strong>
                             <span className="block text-xs text-slate-500">
                                 Penerima {target.pegawai ?? '-'} · {target.ruang ?? '-'}
+                                · Tanggal Salur: {tanggalSingkat(target.tanggal_salur)}
                             </span>
                         </p>
 
                         <div className="mt-4 space-y-3">
                             <WajibNote />
 
-                            {/* Acuan hanya menampilkan metode untuk baris paket
-                                (register rentang) — `pengembalian.php:373-381`. */}
-                            {(target?.nomor_register ?? '').includes('-') ? (
+                            {target.unit_ids.length > 1 ? (
                             <div>
                                 <label htmlFor="modal-jenis-kembali" className="block text-xs font-bold text-slate-600">
                                     Metode Pengembalian:
@@ -463,7 +500,7 @@ export default function Index({ baris, riwayatRingkas, riwayat, kondisiList, nom
                             </div>
                             ) : null}
 
-                            {mode === 'sebagian' && (
+                            {target.unit_ids.length > 1 && mode === 'sebagian' && (
                                 <div>
                                     <label htmlFor="modal-reg-spesifik" className="block text-xs font-bold text-rose-600">
                                         Ketik No. Unit Yang Rusak/Kembali:
@@ -471,6 +508,8 @@ export default function Index({ baris, riwayatRingkas, riwayat, kondisiList, nom
                                     <input
                                         id="modal-reg-spesifik"
                                         type="text"
+                                        inputMode="numeric"
+                                        maxLength={10}
                                         value={unitReg}
                                         onChange={(e) => setUnitReg(e.target.value)}
                                         placeholder="Contoh: 009 atau 9"
@@ -526,7 +565,7 @@ export default function Index({ baris, riwayatRingkas, riwayat, kondisiList, nom
                                 type="button"
                                 onClick={proses}
                                 disabled={prosesModal}
-                                className="inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-blue-600 px-4 text-sm font-bold text-white disabled:opacity-60"
+                                className="inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-blue-600 px-4 text-sm font-bold text-white disabled:opacity-60"
                             >
                                 <FileText className="h-4 w-4" /> {prosesModal ? 'Memproses...' : 'Cetak & Proses'}
                             </button>

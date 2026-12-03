@@ -13,6 +13,7 @@ use App\Models\User;
 use App\Services\PencatatanBm\SinkronisasiInventarisService;
 use Database\Seeders\PeranDanHakAksesSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Carbon;
 use Tests\TestCase;
 
 class InventarisMutationTest extends TestCase
@@ -34,6 +35,7 @@ class InventarisMutationTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        $this->travelTo(Carbon::parse('2026-05-01 12:00:00'));
         $this->seed(PeranDanHakAksesSeeder::class);
 
         $this->sekolah = $this->buatSekolah('SMA Mutasi');
@@ -57,6 +59,8 @@ class InventarisMutationTest extends TestCase
             'nama_sekolah' => $nama,
             'kota_kab' => 'Kota Bandung',
             'npsn' => '20246369',
+            'kode_bast' => 'AR.03.05-CADISDIK.WIL-X',
+            'kode_fakta' => 'AR.03.05-CADISDIK.WIL-X',
         ]));
     }
 
@@ -114,7 +118,8 @@ class InventarisMutationTest extends TestCase
 
         // Pengembalian menunggu nomor BA diisi, sama seperti aplikasi acuan.
         $this->actingAs($this->operator)
-            ->post(route('pencatatan-bm.dokumen.bast', $this->unit), [
+            ->post(route('pencatatan-bm.dokumen.bast-baris'), [
+                'unit_ids' => [$this->unit->id],
                 'tanggal' => '2026-03-12',
                 'nomor' => 'BAST-01',
             ])
@@ -181,7 +186,15 @@ class InventarisMutationTest extends TestCase
 
     public function test_mutasi_kedua_mencatat_asal_dan_tujuan(): void
     {
-        $this->salurkan($this->ruangA);
+        $this->travelTo(Carbon::parse('2026-04-01 12:00:00'));
+        $this->actingAs($this->operator)
+            ->post(route('pencatatan-bm.penyaluran.massal'), ['baris' => [[
+                'unit_ids' => [$this->unit->id],
+                'ruang_id' => $this->ruangA->id,
+                'pegawai_id' => $this->pegawai->id,
+                'tanggal' => '2026-03-10',
+            ]]])
+            ->assertRedirect();
         $kondisiAwal = $this->unit->fresh()->kondisi;
 
         $this->actingAs($this->operator)

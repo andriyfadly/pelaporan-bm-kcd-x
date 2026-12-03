@@ -2,6 +2,7 @@
 
 namespace App\Services\PencatatanBm;
 
+use App\Models\Master\Sekolah;
 use App\Models\PencatatanBm\Dokumen;
 use App\Models\PencatatanBm\InventarisUnit;
 use App\Models\PencatatanBm\Mutasi;
@@ -67,8 +68,13 @@ class MutasiInventarisService
         return DB::transaction(function () use ($units, $data, $userId, $petaBastAktif): array {
             $ids = $units->pluck('id')->unique()->values()->all();
 
+            Sekolah::query()->whereKey($units->first()->sekolah_id)->lockForUpdate()->firstOrFail();
+
             $terkunci = InventarisUnit::query()
+                ->with(['sekolah', 'pegawai', 'ruang', 'realisasi', 'mutasi' => fn ($q) => $q->whereIn('jenis', ['penyaluran', 'mutasi'])])
+                ->where('sekolah_id', $units->first()->sekolah_id)
                 ->whereIn('id', $ids)
+                ->orderBy('id')
                 ->lockForUpdate()
                 ->get()
                 ->keyBy('id');
@@ -81,6 +87,12 @@ class MutasiInventarisService
                 ]);
             }
 
+            if ($data['tanggal'] !== now()->toDateString()) {
+                throw ValidationException::withMessages([
+                    'tanggal' => 'Pengembalian hanya dapat dicatat pada tanggal hari ini.',
+                ]);
+            }
+
             foreach ($terkunci as $unit) {
                 $aktif = $unit->status === InventarisUnit::STATUS_AKTIF
                     && ($unit->ruang_id !== null || $unit->pegawai_id !== null);
@@ -88,6 +100,13 @@ class MutasiInventarisService
                 if (! $aktif) {
                     throw ValidationException::withMessages([
                         'unit' => 'Unit ini tidak sedang ditempatkan, jadi tidak bisa dikembalikan.',
+                    ]);
+                }
+
+                $penempatanTerakhir = $unit->mutasi->first();
+                if ($penempatanTerakhir !== null && $penempatanTerakhir->tanggal->toDateString() > $data['tanggal']) {
+                    throw ValidationException::withMessages([
+                        'tanggal' => "Tanggal pengembalian unit {$unit->nomor_register} tidak boleh sebelum tanggal penyaluran atau mutasi terakhir.",
                     ]);
                 }
             }
@@ -130,21 +149,25 @@ class MutasiInventarisService
                     'user_id' => $userId,
                 ]);
 
-                $unit->update([
-                    'ruang_id' => null,
-                    'pegawai_id' => null,
-                    'kondisi' => $data['kondisi'],
-                    'status' => InventarisUnit::STATUS_DIKEMBALIKAN,
-                ]);
+                $unit->kondisi = $data['kondisi'];
+                $unit->status = InventarisUnit::STATUS_DIKEMBALIKAN;
 
                 return $mutasi;
             })->values();
 
+            // `$peta` dihitung sebelum penitipan dikosongkan; memanggil ulang
+            // sesudahnya akan kehilangan nomor BAST lama.
             $payload = $this->dokumen->payloadPengembalianBanyak(
                 $terkunci->values(),
                 $mutasis,
                 $data['tanggal'],
+                $petaBastAktif !== null ? $peta : null,
             );
+            foreach ($terkunci as $unit) {
+                $unit->ruang_id = null;
+                $unit->pegawai_id = null;
+                $unit->save();
+            }
             $dokumen = $this->dokumen->simpanPengembalianBanyak($payload, $data['tanggal'], $userId);
 
             return ['mutasis' => $mutasis, 'dokumen' => $dokumen];
@@ -158,6 +181,7 @@ class MutasiInventarisService
     private function ubahLokasi(InventarisUnit $unit, array $data, ?string $userId, ?string $jenisDiminta): Mutasi
     {
         return DB::transaction(function () use ($unit, $data, $userId, $jenisDiminta): Mutasi {
+            Sekolah::query()->whereKey($unit->sekolah_id)->lockForUpdate()->firstOrFail();
             $unit = InventarisUnit::whereKey($unit->id)->lockForUpdate()->firstOrFail();
 
             if ($unit->status === InventarisUnit::STATUS_DIHAPUS_KOREKSI) {
@@ -201,6 +225,13 @@ class MutasiInventarisService
                         'ruang_id' => 'Mutasi wajib menentukan ruang atau penanggung jawab tujuan.',
                     ]);
                 }
+            }
+
+            if ($pindahTempat && ($this->dokumen->dokumenCustody(collect([$unit]), 'bast') !== []
+                || $this->dokumen->dokumenCustody(collect([$unit]), 'fakta_integritas') !== [])) {
+                throw ValidationException::withMessages([
+                    'unit' => 'Barang yang sudah memiliki BAST atau Pakta harus dikembalikan lewat Pengembalian Barang sebelum penempatan diubah.',
+                ]);
             }
 
             $jenis = match (true) {

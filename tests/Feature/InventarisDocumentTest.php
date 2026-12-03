@@ -11,6 +11,7 @@ use App\Models\PencatatanBm\Dokumen;
 use App\Models\PencatatanBm\Foto;
 use App\Models\PencatatanBm\InventarisUnit;
 use App\Models\User;
+use App\Services\PencatatanBm\PendaftaranInventarisService;
 use App\Services\PencatatanBm\QrLabelService;
 use App\Services\PencatatanBm\SinkronisasiInventarisService;
 use Database\Seeders\PeranDanHakAksesSeeder;
@@ -40,6 +41,8 @@ class InventarisDocumentTest extends TestCase
             'npsn' => '20246369',
             'alamat' => 'Jl. Contoh 1',
             'telepon' => '022123456',
+            'kode_bast' => 'BAST-X',
+            'kode_fakta' => 'FAKTA-X',
         ]));
 
         $this->operator = activity()->withoutLogging(fn () => User::create([
@@ -127,7 +130,8 @@ class InventarisDocumentTest extends TestCase
     public function test_bast_menyimpan_snapshot_dokumen(): void
     {
         $this->actingAs($this->operator)
-            ->post(route('pencatatan-bm.dokumen.bast', $this->unit), [
+            ->post(route('pencatatan-bm.dokumen.bast-baris'), [
+                'unit_ids' => [$this->unit->id],
                 'tanggal' => '2026-03-12',
                 'nomor' => 'BAST-01',
             ])
@@ -138,12 +142,12 @@ class InventarisDocumentTest extends TestCase
         $this->assertSame('BAST-01', $dokumen->nomor);
         $this->assertSame($this->unit->id, $dokumen->inventaris_unit_id);
         $this->assertSame('SMA Dokumen', $dokumen->payload['sekolah']['nama_sekolah']);
-        $this->assertSame('Laptop', $dokumen->payload['unit']['nama_barang']);
-        $this->assertSame('Ruang Guru', $dokumen->payload['unit']['ruang']);
+        $this->assertSame('Laptop', $dokumen->payload['units'][0]['nama_barang']);
+        $this->assertSame('Ruang Guru', $dokumen->payload['units'][0]['ruang']);
 
         // Mengubah data unit tidak mengubah snapshot dokumen lama.
         $this->unit->update(['nama_barang' => 'Laptop Baru']);
-        $this->assertSame('Laptop', $dokumen->fresh()->payload['unit']['nama_barang']);
+        $this->assertSame('Laptop', $dokumen->fresh()->payload['units'][0]['nama_barang']);
     }
 
     public function test_fakta_integritas_berdasarkan_pegawai_penerima(): void
@@ -155,11 +159,11 @@ class InventarisDocumentTest extends TestCase
         $this->unit->update(['pegawai_id' => $pegawai->id]);
 
         $this->actingAs($this->operator)
-            ->post(route('pencatatan-bm.dokumen.bast', $this->unit), ['tanggal' => '2026-03-12'])
+            ->post(route('pencatatan-bm.dokumen.bast-baris'), ['unit_ids' => [$this->unit->id], 'tanggal' => '2026-03-12'])
             ->assertRedirect();
 
         $this->actingAs($this->operator)
-            ->post(route('pencatatan-bm.dokumen.fakta-integritas', $pegawai), ['tanggal' => '2026-03-12'])
+            ->post(route('pencatatan-bm.dokumen.fakta-integritas', $pegawai), ['unit_ids' => [$this->unit->id], 'tanggal' => '2026-03-12'])
             ->assertRedirect();
 
         $dokumen = Dokumen::where('jenis', 'fakta_integritas')->firstOrFail();
@@ -173,23 +177,23 @@ class InventarisDocumentTest extends TestCase
         $this->unit->update(['pegawai_id' => $pegawai->id]);
 
         $this->actingAs($this->operator)
-            ->post(route('pencatatan-bm.dokumen.fakta-integritas', $pegawai), ['tanggal' => '2026-03-12'])
+            ->post(route('pencatatan-bm.dokumen.fakta-integritas', $pegawai), ['unit_ids' => [$this->unit->id], 'tanggal' => '2026-03-12'])
             ->assertSessionHasErrors(['unit' => 'Kamu harus men-generate BAST terlebih dahulu sebelum bisa Generate FAKTA!']);
 
         $this->actingAs($this->operator)
-            ->post(route('pencatatan-bm.dokumen.bast', $this->unit), ['tanggal' => '2026-03-12'])
+            ->post(route('pencatatan-bm.dokumen.bast-baris'), ['unit_ids' => [$this->unit->id], 'tanggal' => '2026-03-12'])
             ->assertRedirect();
 
         $this->actingAs($this->operator)
-            ->post(route('pencatatan-bm.dokumen.fakta-integritas', $pegawai), ['tanggal' => '2026-03-12'])
+            ->post(route('pencatatan-bm.dokumen.fakta-integritas', $pegawai), ['unit_ids' => [$this->unit->id], 'tanggal' => '2026-03-12'])
             ->assertRedirect();
 
-        // Satu BAST hanya boleh mendasari satu Fakta; BAST baru wajib dibuat dulu.
+        // Pakta baru memerlukan pengembalian nyata dan penyaluran berikutnya.
         $response = $this->actingAs($this->operator)
-            ->post(route('pencatatan-bm.dokumen.fakta-integritas', $pegawai), ['tanggal' => '2026-03-13']);
+            ->post(route('pencatatan-bm.dokumen.fakta-integritas', $pegawai), ['unit_ids' => [$this->unit->id], 'tanggal' => '2026-03-13']);
 
         $response->assertSessionHasErrors('unit');
-        $this->assertStringContainsString('BAST TERBARU', (string) session('errors')->first('unit'));
+        $this->assertStringContainsString('setelah barang benar-benar dikembalikan', (string) session('errors')->first('unit'));
     }
 
     public function test_bast_menyimpan_pegawai_penerima_dan_memicu_pdf(): void
@@ -198,7 +202,7 @@ class InventarisDocumentTest extends TestCase
         $this->unit->update(['pegawai_id' => $pegawai->id]);
 
         $this->actingAs($this->operator)
-            ->post(route('pencatatan-bm.dokumen.bast', $this->unit), ['tanggal' => '2026-03-12'])
+            ->post(route('pencatatan-bm.dokumen.bast-baris'), ['unit_ids' => [$this->unit->id], 'tanggal' => '2026-03-12'])
             ->assertRedirect()
             ->assertSessionHas('dokumen_id');
 
@@ -232,7 +236,7 @@ class InventarisDocumentTest extends TestCase
     public function test_cetak_dokumen_tersimpan_bisa_diunduh_sebagai_pdf(): void
     {
         $this->actingAs($this->operator)
-            ->post(route('pencatatan-bm.dokumen.bast', $this->unit), ['tanggal' => '2026-03-12', 'nomor' => 'BAST-01'])
+            ->post(route('pencatatan-bm.dokumen.bast-baris'), ['unit_ids' => [$this->unit->id], 'tanggal' => '2026-03-12', 'nomor' => 'BAST-01'])
             ->assertRedirect();
 
         $dokumen = Dokumen::firstOrFail();
@@ -245,7 +249,7 @@ class InventarisDocumentTest extends TestCase
     public function test_dokumen_sekolah_lain_tidak_bisa_diunduh(): void
     {
         $this->actingAs($this->operator)
-            ->post(route('pencatatan-bm.dokumen.bast', $this->unit), ['tanggal' => '2026-03-12', 'nomor' => 'BAST-01'])
+            ->post(route('pencatatan-bm.dokumen.bast-baris'), ['unit_ids' => [$this->unit->id], 'tanggal' => '2026-03-12', 'nomor' => 'BAST-01'])
             ->assertRedirect();
 
         $dokumen = Dokumen::firstOrFail();
@@ -424,5 +428,89 @@ class InventarisDocumentTest extends TestCase
         $this->assertStringNotContainsString('expires=', $url);
         $this->assertStringNotContainsString('signature=', $url);
         $this->assertStringNotContainsString('sekolah_id=', $url);
+    }
+
+    public function test_pakta_menolak_bast_penerima_lama(): void
+    {
+        // Acuan hanya menghitung BAST milik penerima saat ini
+        // (`buku_salur.php:1860-1898`).
+        $this->actingAs($this->operator)
+            ->post(route('pencatatan-bm.dokumen.bast-baris'), ['unit_ids' => [$this->unit->id], 'tanggal' => '2026-03-11'])
+            ->assertRedirect();
+
+        $lain = activity()->withoutLogging(fn () => Pegawai::create([
+            'sekolah_id' => $this->sekolah->id, 'nama_lengkap' => 'Siti Aminah',
+        ]));
+
+        // Penerima baru hanya dapat ditetapkan setelah pengembalian nyata.
+        $this->freezeTime();
+        $this->actingAs($this->operator)
+            ->post(route('pencatatan-bm.pengembalian.store'), [
+                'unit_ids' => [$this->unit->id], 'kondisi' => 'B',
+            ])->assertSessionHasNoErrors();
+        $this->actingAs($this->operator)
+            ->post(route('pencatatan-bm.penyaluran.massal'), ['baris' => [[
+                'unit_ids' => [$this->unit->id],
+                'ruang_id' => Ruang::firstOrFail()->id,
+                'pegawai_id' => $lain->id,
+                'tanggal' => now()->toDateString(),
+            ]]])->assertSessionHasNoErrors();
+
+        $this->actingAs($this->operator)
+            ->post(route('pencatatan-bm.dokumen.fakta-integritas', $lain), ['unit_ids' => [$this->unit->id], 'tanggal' => '2026-03-12'])
+            ->assertSessionHasErrors('unit');
+    }
+
+    public function test_bast_dan_pakta_tidak_bisa_digenerate_ulang_sebelum_pengembalian_nyata(): void
+    {
+        $this->freezeTime();
+        $ids = [$this->unit->id];
+        $pegawai = Pegawai::firstOrFail();
+        $this->post(route('pencatatan-bm.dokumen.bast-baris'), ['unit_ids' => $ids])
+            ->assertSessionHasNoErrors();
+        $this->post(route('pencatatan-bm.dokumen.bast-baris'), ['unit_ids' => $ids])
+            ->assertSessionHasErrors('unit');
+        $this->post(route('pencatatan-bm.dokumen.fakta-integritas', $pegawai), ['unit_ids' => $ids])
+            ->assertSessionHasNoErrors();
+        $this->post(route('pencatatan-bm.dokumen.fakta-integritas', $pegawai), ['unit_ids' => $ids])
+            ->assertSessionHasErrors('unit');
+        $this->post(route('pencatatan-bm.penyaluran.reset-massal'), ['unit_ids' => $ids])
+            ->assertSessionHasErrors('unit');
+        $this->assertSame(1, Dokumen::where('jenis', 'bast')->count());
+        $this->assertSame(1, Dokumen::where('jenis', 'fakta_integritas')->count());
+
+        $this->post(route('pencatatan-bm.pengembalian.store'), ['unit_ids' => $ids, 'kondisi' => 'B'])
+            ->assertSessionHasNoErrors();
+        $this->post(route('pencatatan-bm.penyaluran.massal'), ['baris' => [[
+            'unit_ids' => $ids, 'ruang_id' => Ruang::firstOrFail()->id,
+            'pegawai_id' => $pegawai->id, 'tanggal' => now()->toDateString(),
+        ]]])->assertSessionHasNoErrors();
+        $this->post(route('pencatatan-bm.dokumen.bast-baris'), ['unit_ids' => $ids])
+            ->assertSessionHasNoErrors();
+        $this->post(route('pencatatan-bm.dokumen.fakta-integritas', $pegawai), ['unit_ids' => $ids])
+            ->assertSessionHasNoErrors();
+        $this->assertSame(2, Dokumen::where('jenis', 'bast')->count());
+        $this->assertSame(2, Dokumen::where('jenis', 'fakta_integritas')->count());
+    }
+
+    public function test_history_bast_dan_pakta_hanya_memuat_unit_yang_diminta(): void
+    {
+        $lain = app(PendaftaranInventarisService::class)->daftarkan($this->sekolah->id, [
+            'kode_barang' => '1.3.2.10.01.02.003', 'nama_barang' => 'Proyektor',
+            'volume' => 1, 'tanggal_perolehan' => '2026-03-10',
+        ])[0];
+        $pegawai = Pegawai::firstOrFail();
+        $lain->update(['pegawai_id' => $pegawai->id, 'ruang_id' => Ruang::firstOrFail()->id]);
+        foreach ([$this->unit, $lain] as $unit) {
+            $this->post(route('pencatatan-bm.dokumen.bast-baris'), ['unit_ids' => [$unit->id]])
+                ->assertSessionHasNoErrors();
+            $this->post(route('pencatatan-bm.dokumen.fakta-integritas', $pegawai), ['unit_ids' => [$unit->id]])
+                ->assertSessionHasNoErrors();
+        }
+        foreach (['bast', 'fakta_integritas'] as $jenis) {
+            $dokumen = Dokumen::where('jenis', $jenis)->where('inventaris_unit_id', $this->unit->id)->firstOrFail();
+            $this->getJson(route('pencatatan-bm.penyaluran.riwayat', ['unit_ids' => [$this->unit->id], 'jenis' => $jenis]))
+                ->assertOk()->assertJsonCount(1)->assertJsonPath('0.id', $dokumen->id);
+        }
     }
 }

@@ -12,14 +12,16 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Carbon;
 
 /**
- * Master pegawai sekolah: identitas orang saja. Jabatan tidak disimpan di
- * sini karena berganti sepanjang waktu — lihat PenugasanPegawai.
+ * Master pegawai sekolah: identitas orang plus kolom `jabatan` teks bebas
+ * seperti acuan (`data_pegawai.php`). Penugasan struktural (dengan periode dan
+ * dokumen) tetap tersimpan di PenugasanPegawai.
  *
  * @property string $id
  * @property string $sekolah_id
  * @property string $nama_lengkap
  * @property string|null $nip
  * @property string|null $pangkat_golongan
+ * @property string|null $jabatan
  * @property bool $aktif
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
@@ -34,7 +36,7 @@ class Pegawai extends Model
 
     protected $table = 'master_data_pegawai';
 
-    protected $fillable = ['sekolah_id', 'nama_lengkap', 'nip', 'pangkat_golongan', 'aktif'];
+    protected $fillable = ['sekolah_id', 'nama_lengkap', 'nip', 'pangkat_golongan', 'jabatan', 'aktif'];
 
     protected $attributes = ['aktif' => true];
 

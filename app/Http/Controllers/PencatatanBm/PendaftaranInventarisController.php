@@ -53,7 +53,7 @@ class PendaftaranInventarisController extends Controller
 
         $unit = $this->pendaftaran->daftarkan($sekolahId, [
             ...$request->safe()->except('foto'),
-            'kondisi' => $request->validated('kondisi') ?? 'B',
+            'keadaan_perolehan' => $request->validated('keadaan_perolehan') ?? 'B',
         ]);
 
         // Acuan menyimpan satu foto per baris barang; unit lain dalam baris yang
@@ -134,6 +134,27 @@ class PendaftaranInventarisController extends Controller
             throw ValidationException::withMessages($errors);
         }
 
+        // Urutan item mengikuti acuan: kode barang (case-insensitive), lalu tahun
+        // perolehan (`preview_import.php:49-55`). Nomor item dipakai halaman
+        // verifikasi, jadi urutannya harus sama dengan sidebar acuan.
+        uasort($baris, function (array $a, array $b): int {
+            $kode = strcmp(mb_strtolower((string) $a['kode_barang']), mb_strtolower((string) $b['kode_barang']));
+
+            if ($kode !== 0) {
+                return $kode;
+            }
+
+            $tahunA = Carbon::parse((string) $a['tanggal_perolehan'])->year;
+            $tahunB = Carbon::parse((string) $b['tanggal_perolehan'])->year;
+
+            return $tahunA <=> $tahunB;
+        });
+
+        // Nomor item 1..n dihitung ulang setelah urutan berubah supaya kunci
+        // `items.*.nomor` tetap berurutan dan cocok dengan sidebar verifikasi.
+        $baris = array_values($baris);
+        $baris = array_combine(range(1, count($baris)), $baris);
+
         session()->put(self::SESSION_IMPOR, $baris);
 
         return redirect()->route('pencatatan-bm.inventaris.verifikasi');
@@ -180,7 +201,8 @@ class PendaftaranInventarisController extends Controller
     {
         session()->forget(self::SESSION_IMPOR);
 
-        return redirect()->route('pencatatan-bm.inventaris.index');
+        // Acuan kembali ke dashboard, bukan daftar inventaris (`preview_import.php:36`).
+        return redirect()->route('pencatatan-bm.dashboard');
     }
 
     /** Tahap simpan: validasi isian wajib verifikasi lalu tulis satu transaksi. */
@@ -225,13 +247,14 @@ class PendaftaranInventarisController extends Controller
                     'kondisi' => $item['kondisi'],
                     'no_sertifikat' => $item['no_sertifikat'] ?? null,
                     'keterangan' => $item['keterangan'] ?? null,
-                ]));
+                ], true));
             }
         });
 
         session()->forget(self::SESSION_IMPOR);
 
-        return redirect()->route('pencatatan-bm.inventaris.index')
+        // Acuan mendarat di dashboard setelah simpan (`preview_import.php:481`).
+        return redirect()->route('pencatatan-bm.dashboard')
             ->with('success', "Berhasil! Seluruh {$jumlahUnit} data barang sukses disimpan ke database.");
     }
 

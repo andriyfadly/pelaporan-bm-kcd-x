@@ -22,6 +22,7 @@ use Illuminate\Support\Carbon;
  * @property string $id
  * @property string $sekolah_id
  * @property string|null $realisasi_id
+ * @property string|null $pembelian_id
  * @property int|null $unit_index
  * @property string $kode_barang
  * @property string $nomor_register
@@ -39,6 +40,7 @@ use Illuminate\Support\Carbon;
  * @property float $nilai_perolehan_unit
  * @property string|null $asal_perolehan
  * @property string $kondisi
+ * @property string|null $keadaan_perolehan
  * @property string $status
  * @property string|null $ruang_id
  * @property string|null $pegawai_id
@@ -92,6 +94,7 @@ class InventarisUnit extends Model
     protected $fillable = [
         'sekolah_id',
         'realisasi_id',
+        'pembelian_id',
         'unit_index',
         'kode_barang',
         'nomor_register',
@@ -109,6 +112,7 @@ class InventarisUnit extends Model
         'nilai_perolehan_unit',
         'asal_perolehan',
         'kondisi',
+        'keadaan_perolehan',
         'status',
         'ruang_id',
         'pegawai_id',

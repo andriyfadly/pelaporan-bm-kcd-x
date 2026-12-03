@@ -33,6 +33,8 @@ class InventarisSnapshotPejabatTest extends TestCase
         $this->sekolah = activity()->withoutLogging(fn () => Sekolah::create([
             'nama_sekolah' => 'SMA Negeri 1',
             'kota_kab' => 'Kota Bandung',
+            'kode_bast' => 'BAST-X',
+            'kode_fakta' => 'FAKTA-X',
         ]));
 
         $this->operator = User::create([
@@ -84,6 +86,7 @@ class InventarisSnapshotPejabatTest extends TestCase
             'unit_index' => 1,
             'kode_barang' => $realisasi->kode_barang,
             'nama_barang' => $realisasi->nama_barang,
+            'ruang_id' => Ruang::firstOrCreate(['sekolah_id' => $this->sekolah->id, 'nama_ruang' => 'Ruang Guru'])->id,
             'nomor_register' => '001',
         ]);
     }
@@ -140,7 +143,7 @@ class InventarisSnapshotPejabatTest extends TestCase
         $unit = $this->unit();
 
         $this->actingAs($this->operator)
-            ->post(route('pencatatan-bm.dokumen.bast', $unit), ['tanggal' => '2026-03-05'])
+            ->post(route('pencatatan-bm.dokumen.bast-baris'), ['unit_ids' => [$unit->id], 'tanggal' => '2026-03-05'])
             ->assertRedirect()
             ->assertSessionHas('success');
 
@@ -157,10 +160,9 @@ class InventarisSnapshotPejabatTest extends TestCase
     public function test_tanpa_pejabat_dokumen_tetap_dibuat_dengan_snapshot_kosong(): void
     {
         $unit = $this->unit();
-        Ruang::create(['sekolah_id' => $this->sekolah->id, 'nama_ruang' => 'Ruang Guru']);
 
         $this->actingAs($this->operator)
-            ->post(route('pencatatan-bm.dokumen.bast', $unit), ['tanggal' => '2026-03-05'])
+            ->post(route('pencatatan-bm.dokumen.bast-baris'), ['unit_ids' => [$unit->id], 'tanggal' => '2026-03-05'])
             ->assertRedirect()
             ->assertSessionHas('success');
 
@@ -191,11 +193,11 @@ class InventarisSnapshotPejabatTest extends TestCase
         $unit->update(['pegawai_id' => $pegawai->id]);
 
         $this->actingAs($this->operator)
-            ->post(route('pencatatan-bm.dokumen.bast', $unit), ['tanggal' => '2026-03-05'])
+            ->post(route('pencatatan-bm.dokumen.bast-baris'), ['unit_ids' => [$unit->id], 'tanggal' => '2026-03-05'])
             ->assertRedirect();
 
         $this->actingAs($this->operator)
-            ->post(route('pencatatan-bm.dokumen.fakta-integritas', $pegawai), ['tanggal' => '2026-03-05'])
+            ->post(route('pencatatan-bm.dokumen.fakta-integritas', $pegawai), ['unit_ids' => [$unit->id], 'tanggal' => '2026-03-05'])
             ->assertRedirect()
             ->assertSessionHas('success');
 
@@ -207,6 +209,7 @@ class InventarisSnapshotPejabatTest extends TestCase
 
     public function test_surat_pengembalian_backdate_memakai_pejabat_pada_tanggal_dokumen(): void
     {
+        $this->travelTo(now()->setDate(2024, 6, 10)->startOfDay());
         foreach (Jabatan::KODE_PENANDATANGAN as $kode) {
             $this->penugasan([
                 'jabatan' => $kode,
@@ -222,7 +225,7 @@ class InventarisSnapshotPejabatTest extends TestCase
         }
 
         $unit = $this->unit();
-        $ruang = activity()->withoutLogging(fn () => Ruang::create([
+        $ruang = activity()->withoutLogging(fn () => Ruang::firstOrCreate([
             'sekolah_id' => $this->sekolah->id,
             'nama_ruang' => 'Ruang Guru',
         ]));
@@ -235,7 +238,7 @@ class InventarisSnapshotPejabatTest extends TestCase
         $unit->update(['ruang_id' => $ruang->id, 'pegawai_id' => $pemegang->id]);
 
         $this->actingAs($this->operator)
-            ->post(route('pencatatan-bm.dokumen.bast', $unit), ['tanggal' => '2024-06-05', 'nomor' => 'BAST-2024'])
+            ->post(route('pencatatan-bm.dokumen.bast-baris'), ['unit_ids' => [$unit->id], 'tanggal' => '2024-06-05', 'nomor' => 'BAST-2024'])
             ->assertRedirect();
 
         $this->actingAs($this->operator)
@@ -255,9 +258,11 @@ class InventarisSnapshotPejabatTest extends TestCase
         $this->assertSame('Pejabat 2024 kepala_sekolah', $dokumen->payload['pejabat']['kepala_sekolah']['nama']);
     }
 
-    public function test_kolom_jabatan_dan_ruang_pada_master_pegawai_sudah_dihapus(): void
+    public function test_kolom_jabatan_ada_dan_kolom_ruang_sudah_dihapus(): void
     {
-        $this->assertFalse(Schema::hasColumn('master_data_pegawai', 'jabatan'));
+        // Acuan menyimpan Jabatan sebagai teks bebas per pegawai
+        // (`data_pegawai.php:102-119`); kolom `ruang` tetap tidak dipakai.
+        $this->assertTrue(Schema::hasColumn('master_data_pegawai', 'jabatan'));
         $this->assertFalse(Schema::hasColumn('master_data_pegawai', 'ruang'));
     }
 }

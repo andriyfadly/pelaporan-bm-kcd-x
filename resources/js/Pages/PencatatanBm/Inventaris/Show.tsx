@@ -3,9 +3,8 @@ import React, { useState } from 'react';
 import AppLayout from '@/Layouts/AppLayout';
 import EmptyState from '@/Components/EmptyState';
 import FieldLabel, { WajibNote } from '@/Components/FieldLabel';
-import { formatRupiah, formatTanggalIndonesia, formatTanggalTabel, tanggalHariIni } from '@/Utils/format';
-import { bukaPdfDokumen } from '@/Utils/dokumen';
-import { ArrowLeft, FileText, History, QrCode, Tag, Upload } from 'lucide-react';
+import { formatRupiah, formatTanggalIndonesia, formatTanggalTabel } from '@/Utils/format';
+import { ArrowLeft, History, QrCode, Tag, Upload } from 'lucide-react';
 
 interface Unit {
     id: string;
@@ -144,10 +143,6 @@ export default function Show({ unit, rentangRegister, unitRentang = [], mutasi, 
     const [berkas, setBerkas] = useState<File | null>(null);
     const [unggah, setUnggah] = useState(false);
     const [errorFoto, setErrorFoto] = useState<string | null>(null);
-    // Tanggal dokumen menentukan pejabat yang di-snapshot, jadi harus bisa
-    // diisi mundur — bukan selalu hari ini.
-    const [tanggalDokumen, setTanggalDokumen] = useState(() => tanggalHariIni());
-    const [galatDokumen, setGalatDokumen] = useState<string | null>(null);
 
     const kirimFoto = (e: React.FormEvent) => {
         e.preventDefault();
@@ -169,29 +164,6 @@ export default function Show({ unit, rentangRegister, unitRentang = [], mutasi, 
         });
     };
 
-    const buatBast = () => {
-        router.post(`/pencatatan-bm/dokumen/bast/${unit.id}`, { tanggal: tanggalDokumen }, {
-            preserveScroll: true,
-            onSuccess: (page) => bukaPdfDokumen(page),
-            onError: (errors) => setGalatDokumen(Object.values(errors)[0] ?? 'BAST gagal dibuat.'),
-        });
-    };
-
-    const buatFaktaIntegritas = () => {
-        if (!unit.pegawai_id) {
-            return;
-        }
-
-        router.post(
-            `/pencatatan-bm/dokumen/fakta-integritas/${unit.pegawai_id}`,
-            { tanggal: tanggalDokumen },
-            {
-                preserveScroll: true,
-                onSuccess: (page) => bukaPdfDokumen(page),
-                onError: (errors) => setGalatDokumen(Object.values(errors)[0] ?? 'Fakta Integritas gagal dibuat.'),
-            },
-        );
-    };
 
     const simpan = (e: React.FormEvent) => {
         e.preventDefault();
@@ -550,43 +522,11 @@ export default function Show({ unit, rentangRegister, unitRentang = [], mutasi, 
                 <section className="rounded-2xl border border-slate-200 bg-white p-5">
                     <h2 className="mb-1 font-bold text-slate-800">Dokumen & Label</h2>
                     <p className="mb-3 text-xs text-slate-500">
-                        Penandatangan diambil dari riwayat penugasan yang berlaku pada tanggal dokumen — isi tanggal lampau bila
-                        dokumennya mundur.
+                        BAST dan Pakta Integritas dibuat melalui{' '}
+                        <Link href="/pencatatan-bm/penyaluran" className="font-semibold text-blue-600 hover:underline">
+                            Buku Penyaluran
+                        </Link>.
                     </p>
-                    <div className="mb-4 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs text-slate-600">
-                        <p className="font-semibold text-slate-700">Alur pembuatan BAST &amp; Pakta Integritas:</p>
-                        <ol className="mt-1 list-decimal space-y-0.5 pl-4">
-                            <li>
-                                Salurkan unit dan tetapkan pegawai penanggung jawab melalui menu{' '}
-                                <Link href="/pencatatan-bm/penyaluran" className="font-semibold text-blue-600 hover:underline">
-                                    Buku Penyaluran
-                                </Link>
-                                .
-                            </li>
-                            <li>
-                                Tentukan <span className="font-semibold text-slate-700">Tanggal dokumen</span>, lalu klik{' '}
-                                <span className="font-semibold text-slate-700">Buat BAST</span> terlebih dahulu (1 BAST aktif mendasari
-                                1 Pakta Integritas).
-                            </li>
-                            <li>
-                                Setelah BAST terbit, klik <span className="font-semibold text-slate-700">Fakta Integritas</span> untuk
-                                mengunduh PDF dan menyimpannya di{' '}
-                                <Link href="/pencatatan-bm/berita-acara" className="font-semibold text-blue-600 hover:underline">
-                                    Rekapan BA
-                                </Link>
-                                .
-                            </li>
-                        </ol>
-                    </div>
-                    <label className="mb-3 block w-44 text-xs font-semibold text-slate-600">
-                        Tanggal dokumen
-                        <input
-                            type="date"
-                            value={tanggalDokumen}
-                            onChange={(e) => setTanggalDokumen(e.target.value)}
-                            className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
-                        />
-                    </label>
                     <div className="flex flex-wrap items-center gap-2">
                         <a
                             href={`/pencatatan-bm/label/${unit.id}/pdf`}
@@ -604,25 +544,8 @@ export default function Show({ unit, rentangRegister, unitRentang = [], mutasi, 
                         >
                             <QrCode className="w-3.5 h-3.5" /> QR
                         </a>
-                        <button
-                            type="button"
-                            onClick={buatBast}
-                            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 px-3 min-h-10 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
-                        >
-                            <FileText className="w-3.5 h-3.5" /> Buat BAST
-                        </button>
-                        <button
-                            type="button"
-                            onClick={buatFaktaIntegritas}
-                            disabled={!unit.pegawai_id}
-                            title={unit.pegawai_id ? undefined : 'Tetapkan pegawai pada unit ini dulu'}
-                            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 px-3 min-h-10 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
-                        >
-                            <FileText className="w-3.5 h-3.5" /> Fakta Integritas
-                        </button>
                     </div>
 
-                    {galatDokumen && <p className="mt-2 text-xs text-rose-600">{galatDokumen}</p>}
 
                     {unit.foto_terbaru && (
                         <img

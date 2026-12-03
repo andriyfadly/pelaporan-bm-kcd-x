@@ -1,6 +1,7 @@
 import { Head, Link, router } from '@inertiajs/react';
 import { useMemo, useState } from 'react';
 import AppLayout from '@/Layouts/AppLayout';
+import ConfirmDialog from '@/Components/ConfirmDialog';
 import FieldLabel, { WajibNote } from '@/Components/FieldLabel';
 import { formatRupiah } from '@/Utils/format';
 import { CheckCheck, CheckCircle2, ChevronRight, TriangleAlert } from 'lucide-react';
@@ -53,6 +54,7 @@ export default function Verifikasi({ items }: Props) {
     const [aktif, setAktif] = useState(1);
     const [isian, setIsian] = useState<Record<number, IsianItem>>({});
     const [memproses, setMemproses] = useState(false);
+    const [konfirmasi, setKonfirmasi] = useState(false);
 
     const terisi = (nomor: number): IsianItem => isian[nomor] ?? ISIAN_KOSONG;
 
@@ -73,6 +75,13 @@ export default function Verifikasi({ items }: Props) {
             return;
         }
 
+        // Acuan meminta konfirmasi sebelum menyimpan seluruh baris
+        // (`preview_import.php:411-413`).
+        setKonfirmasi(true);
+    };
+
+    const kirim = () => {
+        setKonfirmasi(false);
         setMemproses(true);
         router.post(
             '/pencatatan-bm/inventaris-import/simpan',
@@ -351,6 +360,16 @@ export default function Verifikasi({ items }: Props) {
                         Simpan Ke Inventaris
                     </button>
                 </div>
+
+                <ConfirmDialog
+                    isOpen={konfirmasi}
+                    onClose={() => setKonfirmasi(false)}
+                    onConfirm={kirim}
+                    title="Konfirmasi Simpan"
+                    message={`Apakah Anda yakin ingin menyimpan seluruh ${items.length} data barang ini?`}
+                    confirmText="Simpan"
+                    isDestructive={false}
+                />
             </div>
         </AppLayout>
     );

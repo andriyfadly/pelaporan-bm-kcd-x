@@ -311,12 +311,11 @@ dan Penanggung Jawab tidak bertanda bintang karena cukup salah satu yang diisi
 
 ### 7.5 Penyaluran — penempatan pertama
 
-1. Buka **Pencatatan BM → Penyaluran**, klik **Salurkan Barang**.
-2. Pilih unit (hanya unit yang belum punya lokasi yang muncul), **Ruang
-   Tujuan** (wajib), **Penanggung Jawab** (opsional), kondisi saat disalurkan,
-   tanggal, dan keterangan.
-3. Setelah tersimpan, unit hilang dari daftar penyaluran dan pindah ke daftar
-   mutasi.
+1. Buka **Pencatatan BM → Buku Penyaluran**. Satu baris mewakili satu unit fisik.
+2. Cari barang, pegawai, atau ruang; pencarian opsi membantu memilih lokasi
+   dan penerima pada dropdown. Lokasi dan penerima wajib diisi.
+3. Klik **SIMPAN DATA**. Baris tetap terlihat, kondisi ditandai hijau (Baik),
+   kuning (Rusak Ringan), atau merah (Rusak Berat); tombol BAST berubah biru.
 
 ### 7.6 Mutasi — pindah dari lokasi pertama
 
@@ -328,25 +327,28 @@ dan Penanggung Jawab tidak bertanda bintang karena cukup salah satu yang diisi
 
 ### 7.7 Pengembalian
 
-1. Pastikan unit sudah punya **BAST bernomor**. Selama nomor BA belum diisi di
-   **Berita Acara**, tombol kembalikan terkunci.
-2. Buka **Pencatatan BM → Pengembalian**, pilih unit, tentukan kondisi akhir.
-3. Unit kembali ke gudang: lokasinya dikosongkan dan statusnya `dikembalikan`.
-   Barang itu muncul lagi di menu **Penyaluran** bila nanti akan ditempatkan.
+1. Pastikan unit punya **BAST bernomor aktif** yang sesuai penerima dan ruangnya.
+2. Buka **Pengembalian Barang**. Tanggal salur ditampilkan pada setiap barang.
+3. Barang satu unit langsung memakai pengembalian semua. Untuk banyak unit,
+   pilih semua atau sebagian dengan nomor register, lalu isi kondisi dan catatan.
+4. Klik **Cetak & Proses**. Pengembalian dicatat pada hari ini, tidak boleh
+   mundur atau mendahului penyaluran. Unit kembali ke gudang dan dapat disalurkan lagi.
+5. **History Barang** menampilkan riwayat per unit; **Cetak BA** mengunduh ulang
+   dokumen yang sama, termasuk tahun pengadaan dan catatan pengembalian.
 
 ### 7.8 Dokumen, label, dan BAST
 
-- **Detail unit** (`/pencatatan-bm/inventaris/{unit}`) menyediakan **Ubah
-  Kondisi / Penempatan** (untuk item > 1 langsung menampilkan semua detail unit
-  dalam rentang + tombol **Terapkan ke Semua**), unggah foto, Label PDF, QR,
-  tombol **Buat BAST**, dan **Fakta Integritas**.
+- **Detail unit** menyediakan perubahan kondisi, unggah foto, Label PDF, dan QR.
+  Pembuatan BAST dan Pakta Integritas hanya melalui **Buku Penyaluran**.
 - **Alur BAST & Pakta Integritas**:
-  1. Salurkan unit dan tetapkan pegawai penanggung jawab melalui **Buku
-     Penyaluran**.
-  2. Tentukan **Tanggal dokumen**, lalu klik **Buat BAST** terlebih dahulu
-     (1 BAST aktif hanya dapat mendasari 1 Pakta Integritas).
-  3. Setelah BAST terbit, klik **Fakta Integritas** untuk mengunduh PDF dan
-     menyimpannya di **Rekapan BA**.
+  1. Simpan penyaluran dengan lokasi dan penerima.
+  2. Buka **BAST**, periksa tahun perolehan, nomor klasifikasi, dan tanggal,
+     lalu **Generate PDF**. Isi kode klasifikasi di Struktur Manajemen bila belum ada.
+  3. Buka **FAKTA** untuk Pakta barang tersebut. Riwayat kedua dokumen tersedia
+     per unit, termasuk penitipan sebelumnya, dan PDF lama dapat diunduh ulang.
+  4. BAST/Pakta baru tidak dapat dibuat untuk penitipan yang sama. Barang harus
+     benar-benar dikembalikan dan disalurkan lagi; Edit, Restart, atau pembatalan
+     nomor bukan pengganti pengembalian.
 - **Berita Acara** (`/pencatatan-bm/berita-acara`) untuk mengoreksi atau
   membatalkan nomor BAST. Nomor yang masih aktif tidak boleh duplikat; nomor
   yang sudah dibatalkan boleh dipakai lagi.

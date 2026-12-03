@@ -9,10 +9,12 @@ interface UnitLabel {
     id: string;
     kode_barang: string;
     nama_barang: string | null;
+    uraian: string | null;
     merk_tipe: string | null;
     nomor_register: string;
     tahun_perolehan: number;
     ruang: string | null;
+    qr_url: string;
 }
 
 interface Props {
@@ -20,9 +22,10 @@ interface Props {
     tahunList: number[];
     filter: { search: string; tahun: string };
     canCetak: boolean;
+    sekolah: { kode_wilayah: string | null; kode_sub_pengguna: string | null; logo_path: string | null };
 }
 
-export default function Index({ units, tahunList, filter, canCetak }: Props) {
+export default function Index({ units, tahunList, filter, canCetak, sekolah }: Props) {
     const [terpilih, setTerpilih] = useState<string[]>([]);
     const [mengirim, setMengirim] = useState(false);
     const [galat, setGalat] = useState<string | null>(null);
@@ -138,6 +141,15 @@ export default function Index({ units, tahunList, filter, canCetak }: Props) {
                                 ))}
                             </select>
                         </div>
+                        {/* Acuan punya tombol Refresh di samping filter
+                            (`cetak_label.php:397-399`). */}
+                        <button
+                            type="button"
+                            onClick={() => window.location.reload()}
+                            className="inline-flex min-h-10 items-center rounded-xl border border-slate-300 bg-white px-3 text-xs font-bold text-slate-700"
+                        >
+                            Refresh
+                        </button>
                     </div>
 
                     {terpilih.length > 0 && (
@@ -167,30 +179,31 @@ export default function Index({ units, tahunList, filter, canCetak }: Props) {
                                 <span className="text-xs font-bold text-slate-600">Pilih Semua yang Tampil</span>
                             </label>
 
-                            {units.map((unit) => (
-                                <label
-                                    key={unit.id}
-                                    className="flex cursor-pointer items-center gap-3 px-4 py-2.5 hover:bg-slate-50"
-                                >
-                                    <input
-                                        type="checkbox"
-                                        checked={terpilih.includes(unit.id)}
-                                        onChange={() => toggle(unit.id)}
-                                        aria-label={`Pilih ${unit.nama_barang ?? unit.kode_barang} reg ${unit.nomor_register}`}
-                                    />
-                                    <div className="min-w-0 flex-1">
-                                        <p className="truncate text-sm font-semibold text-slate-700">
-                                            {unit.nama_barang ?? '-'}
-                                            {unit.merk_tipe ? <span className="font-normal text-slate-500"> · {unit.merk_tipe}</span> : null}
-                                        </p>
-                                        <p className="text-xs text-slate-500">
-                                            Reg {unit.nomor_register} · {unit.tahun_perolehan}
-                                            <span className="font-mono"> · {unit.kode_barang}</span>
-                                            {unit.ruang ? ` · ${unit.ruang}` : ''}
-                                        </p>
-                                    </div>
-                                </label>
-                            ))}
+                            <div className="grid grid-cols-1 p-4 lg:grid-cols-2">
+                                {units.map((unit) => (
+                                    <label key={unit.id} className="min-w-0 cursor-pointer overflow-x-auto border-b border-dashed border-black p-1 lg:odd:border-r">
+                                        <span className="mb-1 flex items-center gap-2 text-xs font-semibold text-black">
+                                            <input type="checkbox" checked={terpilih.includes(unit.id)} onChange={() => toggle(unit.id)} aria-label={`Pilih ${unit.uraian ?? unit.nama_barang ?? unit.kode_barang} reg ${unit.nomor_register}`} />
+                                            Merk: {unit.merk_tipe || '-'}
+                                        </span>
+                                        <span className="flex h-[80px] w-[370px] overflow-hidden border-2 border-black bg-white font-[Arial] text-black">
+                                            <span className="flex w-[68px] shrink-0 items-center justify-center border-r-2 border-black">
+                                                {sekolah.logo_path && <img src={`/storage/${sekolah.logo_path}`} width={61} height={68} className="h-[68px] w-[61px] object-contain" alt="Logo sekolah" />}
+                                            </span>
+                                            <span className="flex min-w-0 flex-1 flex-col items-center justify-center p-[5px] text-center font-normal">
+                                                <span className="text-[12px] leading-normal">11.01.32.{sekolah.kode_wilayah || '00'}.000001.{(sekolah.kode_sub_pengguna || '000001').padStart(6, '0')}.{unit.tahun_perolehan}</span>
+                                                <span className="my-[3px] w-[105%] border-t-2 border-black" />
+                                                <span className="text-[12px] leading-normal">{unit.kode_barang}.{String(Number(unit.nomor_register)).padStart(4, '0')}</span>
+                                                <span className="my-[3px] w-[105%] border-t-2 border-black" />
+                                                <span className="w-full break-words pt-[3px] text-[10px] leading-[1.15]">{unit.uraian ?? unit.nama_barang ?? '-'}</span>
+                                            </span>
+                                            <span className="flex w-[68px] shrink-0 items-center justify-center border-l-2 border-black">
+                                                <img src={unit.qr_url} width={61} height={68} className="h-[68px] w-[61px] object-contain" alt={`QR register ${unit.nomor_register}`} loading="lazy" />
+                                            </span>
+                                        </span>
+                                    </label>
+                                ))}
+                            </div>
                         </div>
                     )}
                 </section>
@@ -215,7 +228,7 @@ export default function Index({ units, tahunList, filter, canCetak }: Props) {
                         onClick={cetak}
                         disabled={terpilih.length === 0 || mengirim || !canCetak}
                         title={canCetak ? undefined : 'Butuh izin cetak inventaris'}
-                        className="inline-flex items-center gap-1.5 rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-bold text-white disabled:opacity-50"
+                        className="inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-bold text-white disabled:opacity-50"
                     >
                         <Printer className="h-4 w-4" /> {mengirim ? 'Menyiapkan...' : 'Cetak Label Terpilih'}
                     </button>

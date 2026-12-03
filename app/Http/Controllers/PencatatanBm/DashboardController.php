@@ -38,6 +38,15 @@ class DashboardController extends Controller
     }
 
     /**
+     * Angka dashboard mengikuti `index.php:28-58` acuan:
+     *
+     * - `totalUnit` = jumlah seluruh unit pada status tampil (padanan `SUM(volume)`).
+     * - `H` = unit yang `keadaan_perolehan`-nya `H`; dihitung terpisah dan boleh
+     *   tumpang tindih dengan kondisi lain, persis seperti acuan.
+     * - `B` = rincian `B` ditambah sisa unit yang belum punya rincian kondisi
+     *   (`$sisaVolume` di acuan). Sentinel `-` hasil impor masuk keranjang sisa ini.
+     * - `RR`/`RB` = jumlah unit dengan rincian kondisi tersebut.
+     *
      * @return array{totalUnit: int, kondisi: array<string, int>}
      */
     private function ringkasan(?string $sekolahId): array
@@ -50,21 +59,27 @@ class DashboardController extends Controller
             ->groupBy('kondisi')
             ->pluck('jumlah', 'kondisi');
 
-        $kondisi = array_fill_keys(array_keys(InventarisUnit::KONDISI), 0);
+        $total = (int) $perKondisi->sum();
+        $rincian = 0;
 
-        // Acuan menghitung sisa volume yang belum punya rincian kondisi sebagai
-        // "Baik" (`index.php:54`), jadi sentinel '-' ikut masuk keranjang B.
-        foreach ($perKondisi as $kode => $jumlah) {
-            $kunci = $kode === InventarisUnit::KONDISI_BELUM_DISET ? 'B' : $kode;
-
-            if (array_key_exists($kunci, $kondisi)) {
-                $kondisi[$kunci] += (int) $jumlah;
-            }
+        foreach (['B', 'RR', 'RB'] as $kode) {
+            $rincian += (int) ($perKondisi[$kode] ?? 0);
         }
 
+        $hilang = InventarisUnit::query()
+            ->when($sekolahId, fn (Builder $q) => $q->where('sekolah_id', $sekolahId))
+            ->whereIn('status', [InventarisUnit::STATUS_AKTIF, InventarisUnit::STATUS_DIKEMBALIKAN])
+            ->where('keadaan_perolehan', 'H')
+            ->count();
+
         return [
-            'totalUnit' => array_sum($kondisi),
-            'kondisi' => $kondisi,
+            'totalUnit' => $total,
+            'kondisi' => [
+                'B' => (int) ($perKondisi['B'] ?? 0) + max($total - $rincian, 0),
+                'RR' => (int) ($perKondisi['RR'] ?? 0),
+                'RB' => (int) ($perKondisi['RB'] ?? 0),
+                'H' => $hilang,
+            ],
         ];
     }
 
@@ -81,11 +96,7 @@ class DashboardController extends Controller
             ->with(['ruang:id,nama_ruang', 'pegawai:id,nama_lengkap'])
             ->where('sekolah_id', $sekolahId)
             ->whereIn('status', [InventarisUnit::STATUS_AKTIF, InventarisUnit::STATUS_DIKEMBALIKAN])
-            ->when(
-                $kode === 'B',
-                fn (Builder $q) => $q->whereIn('kondisi', [InventarisUnit::KONDISI_BELUM_DISET, 'B']),
-                fn (Builder $q) => $q->where('kondisi', $kode),
-            )
+            ->where('kondisi', $kode)
             ->orderBy('nama_barang')
             ->orderBy('nomor_register')
             ->get()

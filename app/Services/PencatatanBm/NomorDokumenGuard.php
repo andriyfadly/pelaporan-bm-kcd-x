@@ -6,9 +6,9 @@ use App\Models\PencatatanBm\Dokumen;
 use Illuminate\Validation\ValidationException;
 
 /**
- * Penjaga nomor dokumen inventaris: nomor yang masih aktif maupun serial yang
- * pernah dibatalkan tidak boleh dipakai ulang. Nomor surat dinas yang sudah
- * terbit tidak boleh menunjuk dokumen lain.
+ * Penjaga nomor dokumen inventaris. Acuan hanya menolak serial yang masih
+ * menempel pada dokumen lain (`rekapan_ba.php:19-26`); serial yang nomornya
+ * sudah dikosongkan boleh dipakai lagi (`:39-47`).
  *
  * Pemanggil wajib berada di dalam transaksi dan sudah mengunci baris sekolah
  * sebagai mutex, supaya dua request bersamaan tidak lolos bersamaan.
@@ -25,18 +25,20 @@ class NomorDokumenGuard
 
         $serial = explode('/', $nomor)[0];
 
-        $query = Dokumen::query()
+        $nomorAktif = Dokumen::query()
             ->where('sekolah_id', $sekolahId)
             ->where('jenis', $jenis)
-            ->where(function ($q) use ($nomor, $serial): void {
-                $q->where(fn ($aktif) => $aktif->whereNotNull('nomor')->where('nomor', $nomor))
-                    ->orWhere('payload->pembatalan->nomor_urut', $serial);
-            });
-        if ($excludeId !== null) {
-            $query->whereKeyNot($excludeId);
-        }
+            ->whereNotNull('nomor')
+            ->when($excludeId !== null, fn ($q) => $q->whereKeyNot($excludeId))
+            ->pluck('nomor');
 
-        if ($query->exists()) {
+        // Bandingkan di PHP: `split_part` khusus PostgreSQL dan suite test
+        // berjalan di SQLite.
+        $bentrok = $nomorAktif->contains(
+            fn (string $aktif): bool => explode('/', trim($aktif))[0] === $serial,
+        );
+
+        if ($bentrok) {
             throw ValidationException::withMessages([
                 'nomor' => "Peringatan: Nomor urut {$serial} sudah pernah di-inputkan sebelumnya pada dokumen lain!",
             ]);
