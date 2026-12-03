@@ -20,6 +20,12 @@ return new class extends Migration
      * sendiri. Versi baru menambah `COALESCE(divisi_id, '…0')` karena
      * PostgreSQL dan SQLite menganggap NULL berbeda di unique index — tanpa
      * COALESCE, sekolah bisa punya dua kepala sekolah aktif.
+     *
+     * Catatan driver: di PostgreSQL index `…_mulai_menjabat_unique` lahir dari
+     * `$table->unique([...])` sehingga dimiliki sebuah CONSTRAINT; `DROP INDEX`
+     * ditolak (`2BP01: dependent objects still exist`) dan constraint-nya yang
+     * harus di-drop. SQLite menyimpannya sebagai index biasa (tanpa constraint
+     * bernama), jadi drop per-driver. Down mengembalikan bentuk semula.
      */
     public function up(): void
     {
@@ -41,8 +47,16 @@ return new class extends Migration
         // Keduanya dipecah dengan COALESCE(divisi_id, sentinel): NULL unik di
         // PostgreSQL/SQLite, jadi sentinel dipakai agar jabatan tanpa divisi
         // tetap satu pemegang.
+        // `…_satu_aktif` selalu dibuat lewat CREATE UNIQUE INDEX mentah → index
+        // biasa di kedua driver. Pasangannya lahir dari Blueprint::unique sehingga
+        // di PostgreSQL harus lewat DROP CONSTRAINT.
         DB::statement('DROP INDEX IF EXISTS master_data_penugasan_satu_aktif');
-        DB::statement('DROP INDEX IF EXISTS master_data_penugasan_pegawai_sekolah_id_jabatan_id_mulai_menjabat_unique');
+
+        if (DB::getDriverName() === 'pgsql') {
+            DB::statement('ALTER TABLE master_data_penugasan_pegawai DROP CONSTRAINT IF EXISTS master_data_penugasan_pegawai_sekolah_id_jabatan_id_mulai_menja');
+        } else {
+            DB::statement('DROP INDEX IF EXISTS master_data_penugasan_pegawai_sekolah_id_jabatan_id_mulai_menjabat_unique');
+        }
 
         DB::statement(
             'CREATE UNIQUE INDEX master_data_penugasan_satu_aktif '
@@ -69,10 +83,20 @@ return new class extends Migration
             .'WHERE selesai_menjabat IS NULL'
         );
 
-        DB::statement(
-            'CREATE UNIQUE INDEX master_data_penugasan_pegawai_sekolah_id_jabatan_id_mulai_menjabat_unique '
-            .'ON master_data_penugasan_pegawai (sekolah_id, jabatan_id, mulai_menjabat)'
-        );
+        // Kembalikan ke bentuk semula per driver: PostgreSQL memakai UNIQUE
+        // constraint (bukan index telanjang) agar `down` idempoten balik ke atas.
+        if (DB::getDriverName() === 'pgsql') {
+            DB::statement(
+                'ALTER TABLE master_data_penugasan_pegawai '
+                .'ADD CONSTRAINT master_data_penugasan_pegawai_sekolah_id_jabatan_id_mulai_menja '
+                .'UNIQUE (sekolah_id, jabatan_id, mulai_menjabat)'
+            );
+        } else {
+            DB::statement(
+                'CREATE UNIQUE INDEX master_data_penugasan_pegawai_sekolah_id_jabatan_id_mulai_menjabat_unique '
+                .'ON master_data_penugasan_pegawai (sekolah_id, jabatan_id, mulai_menjabat)'
+            );
+        }
 
         Schema::table('master_data_penugasan_pegawai', function (Blueprint $table) {
             $table->dropForeign('master_data_penugasan_divisi_fk');
