@@ -213,9 +213,9 @@ class InventarisRekapBastTest extends TestCase
                 ->where('daftar.0.no_urut', '001')
                 ->where('daftar.0.nama_barang', 'Laptop')
                 ->where('daftar.0.no_reg', '001')
-                // Unit hasil impor tanpa rincian kondisi tampil '-' di rekap,
-                // sama seperti `rekapan_ba.php` acuan.
-                ->where('daftar.0.kondisi', '-')
+                // Acuan menerjemahkan rincian kondisi ke teks
+                // (`rekapan_ba.php:113-121`); sentinel '-' tampil '-'.
+                ->where('daftar.0.kondisi', 'Baik')
                 ->where('kodeBast', 'AR.03.05-CADISDIK.WIL-X')
                 ->where('total', 1));
     }
