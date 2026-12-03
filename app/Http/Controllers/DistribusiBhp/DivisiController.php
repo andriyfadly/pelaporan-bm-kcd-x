@@ -4,10 +4,14 @@ namespace App\Http\Controllers\DistribusiBhp;
 
 use App\Http\Controllers\Controller;
 use App\Models\DistribusiBhp\Divisi;
+use App\Models\Master\Pegawai;
+use App\Models\Master\PenugasanPegawai;
 use App\Models\User;
+use App\Services\Master\PenugasanPegawaiService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Password;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
@@ -15,6 +19,8 @@ use Inertia\Response;
 
 class DivisiController extends Controller
 {
+    public function __construct(private readonly PenugasanPegawaiService $penugasan) {}
+
     public function index(Request $request): Response
     {
         $user = $request->user();
@@ -27,9 +33,123 @@ class DivisiController extends Controller
             ->orderBy('nama')
             ->get();
 
+        // Koordinator dibaca dari penugasan aktif ber-divisi_id yang sama
+        // (acuan `position_holder`). Satu query untuk semua divisi.
+        $koordinator = PenugasanPegawai::query()
+            ->with(['pegawai:id,nama_lengkap,nip', 'jabatan:id,nama'])
+            ->where('sekolah_id', $sekolahId)
+            ->whereNotNull('divisi_id')
+            ->whereNull('selesai_menjabat')
+            ->orderBy('mulai_menjabat')
+            ->get()
+            ->keyBy('divisi_id');
+
         return Inertia::render('DistribusiBhp/Divisi/Index', [
-            'divisis' => $divisis,
+            'divisis' => $divisis->map(function (Divisi $divisi) use ($koordinator): array {
+                $pejabat = $koordinator->get($divisi->id);
+
+                return [
+                    'id' => $divisi->id,
+                    'nama' => $divisi->nama,
+                    'koordinator' => $pejabat?->pegawai === null ? null : [
+                        'pegawai_id' => $pejabat->pegawai_id,
+                        'nama' => (string) $pejabat->pegawai->nama_lengkap,
+                        'nip' => $pejabat->pegawai->nip,
+                        'jabatan' => $pejabat->labelJabatan(),
+                    ],
+                    'users' => $divisi->users,
+                    'pengajuan_count' => $divisi->pengajuan_count,
+                ];
+            })->all(),
+            'pegawaiList' => Pegawai::query()
+                ->where('sekolah_id', $sekolahId)
+                ->whereNull('deleted_at')
+                ->orderBy('nama_lengkap')
+                ->get(['id', 'nama_lengkap', 'nip'])
+                ->map(fn (Pegawai $pegawai): array => [
+                    'id' => $pegawai->id,
+                    'nama' => $pegawai->nama_lengkap,
+                    'nip' => $pegawai->nip,
+                ])
+                ->all(),
             'npsn' => $user->sekolah?->npsn,
+        ]);
+    }
+
+    /**
+     * Koordinator diisi dengan memilih **pegawai** dari master sekolah; server
+     * yang membuat/menutup penugasan `koordinator_divisi` untuk divisi itu,
+     * sehingga riwayat periode tetap tercatat. `null` berarti koordinator
+     * divisi diakhiri (histori tidak dihapus).
+     *
+     * @return array<int, mixed>
+     */
+    private function koordinatorRule(string $sekolahId): array
+    {
+        return [
+            'nullable',
+            'uuid',
+            Rule::exists('master_data_pegawai', 'id')
+                ->where('sekolah_id', $sekolahId)
+                ->whereNull('deleted_at'),
+        ];
+    }
+
+    /**
+     * Sinkronkan penugasan koordinator divisi: tutup penugasan lama (H-1),
+     * lalu buat periode baru untuk pegawai terpilih. Melempar RuntimeException
+     * bila operasi gagal di tengah jalan agar transaksi pemanggil rollback.
+     */
+    private function tetapkanKoordinator(string $sekolahId, string $userId, Divisi $divisi, ?string $pegawaiId): void
+    {
+        $aktif = PenugasanPegawai::query()
+            ->where('sekolah_id', $sekolahId)
+            ->where('divisi_id', $divisi->id)
+            ->whereNull('selesai_menjabat')
+            ->get();
+
+        if ($pegawaiId === null) {
+            foreach ($aktif as $penugasan) {
+                $penugasan->update([
+                    'selesai_menjabat' => now()->subDay()->toDateString(),
+                    'updated_by' => $userId,
+                ]);
+            }
+
+            return;
+        }
+
+        // Sudah dijabat pegawai ini: tidak perlu menutup lalu membuat ulang.
+        if ($aktif->contains(fn (PenugasanPegawai $p): bool => (string) $p->pegawai_id === $pegawaiId)) {
+            return;
+        }
+
+        $pegawai = Pegawai::where('sekolah_id', $sekolahId)->findOrFail($pegawaiId);
+
+        // Koreksi pada hari yang sama: perbarui periode yang masih berjalan
+        // alih-alih menutupnya lalu membuat periode baru bertanggal sama.
+        // Periode baru bertanggal sama akan menabrak unique (sekolah, jabatan,
+        // divisi, mulai) dan meninggalkan periode lama yang mulai > selesai.
+        $sehariIni = now()->toDateString();
+        $berjalan = $aktif->first(fn (PenugasanPegawai $p): bool => $p->mulai_menjabat->toDateString() === $sehariIni);
+
+        if ($berjalan !== null) {
+            $berjalan->update([
+                'pegawai_id' => $pegawai->id,
+                'updated_by' => $userId,
+            ]);
+
+            return;
+        }
+
+        $this->penugasan->simpan($sekolahId, $userId, [
+            'jabatan' => 'koordinator_divisi',
+            'divisi_id' => $divisi->id,
+            'nama' => (string) $pegawai->nama_lengkap,
+            'nip' => $pegawai->nip,
+            'pangkat_golongan' => $pegawai->pangkat_golongan,
+            'jenis_penugasan' => 'definitif',
+            'mulai_menjabat' => now()->toDateString(),
         ]);
     }
 
@@ -57,6 +177,7 @@ class DivisiController extends Controller
                 'regex:/^[a-z0-9]+(?:-[a-z0-9]+)*$/',
             ],
             'password' => ['required', 'string', Password::min(8)->letters()->mixedCase()->numbers()->symbols()],
+            'koordinator_pegawai_id' => $this->koordinatorRule((string) $sekolahId),
         ]);
 
         $username = $sekolah->npsn.'-'.$validated['username_suffix'];
@@ -68,9 +189,16 @@ class DivisiController extends Controller
             ]);
         }
 
-        DB::transaction(function () use ($validated, $sekolahId, $username) {
+        DB::transaction(function () use ($validated, $sekolahId, $username, $request): void {
             $divisi = Divisi::firstOrCreate(
                 ['sekolah_id' => $sekolahId, 'nama' => $validated['nama_divisi']],
+            );
+
+            $this->tetapkanKoordinator(
+                (string) $sekolahId,
+                (string) $request->user()->id,
+                $divisi,
+                $validated['koordinator_pegawai_id'] ?? null,
             );
 
             $operator = activity()->withoutLogging(fn () => User::create([
@@ -92,8 +220,6 @@ class DivisiController extends Controller
                     'divisi_id' => $divisi->id,
                 ])
                 ->log('tambah-operator-divisi');
-
-            return $divisi;
         });
 
         return back()->with('success', 'Divisi dan akun operator berhasil dibuat.');
@@ -105,10 +231,25 @@ class DivisiController extends Controller
         abort_unless($divisi->sekolah_id === $request->user()->sekolah_id, 403, 'Tidak memiliki akses ke divisi ini.');
 
         $validated = $request->validate([
-            'nama_divisi' => 'required|string|max:150',
+            'nama_divisi' => ['required', 'string', 'max:150'],
+            // Field tidak dikirim = penunjukan lama dipertahankan (klien lama).
+            'koordinator_pegawai_id' => $request->has('koordinator_pegawai_id')
+                ? $this->koordinatorRule($divisi->sekolah_id)
+                : ['sometimes'],
         ]);
 
-        $divisi->update(['nama' => $validated['nama_divisi']]);
+        DB::transaction(function () use ($validated, $divisi, $request): void {
+            $divisi->update(['nama' => $validated['nama_divisi']]);
+
+            if ($request->has('koordinator_pegawai_id')) {
+                $this->tetapkanKoordinator(
+                    (string) $divisi->sekolah_id,
+                    (string) $request->user()->id,
+                    $divisi,
+                    $validated['koordinator_pegawai_id'] ?? null,
+                );
+            }
+        });
 
         activity('sistem')
             ->performedOn($divisi)

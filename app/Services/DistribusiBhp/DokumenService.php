@@ -64,6 +64,9 @@ class DokumenService
                 throw new RuntimeException('Dokumen untuk pengajuan ini sudah pernah dibuat.');
             }
 
+            // Koordinator divisi dibaca dari penugasan yang ditunjuk divisi.
+            $terkunci->loadMissing('divisi');
+
             // Gate pejabat: tiga penandatangan wajib berlaku pada tanggal
             // pengajuan SEBELUM status/reservasi/dokumen berubah.
             $penandatangan = $this->pejabat->snapshotPenandatangan(
@@ -83,6 +86,16 @@ class DokumenService
             $tahun = (int) $tanggal->format('Y');
             $bulan = (int) $tanggal->format('n');
 
+            // Koordinator divisi menandatangani Nota Permintaan sebagai
+            // pemohon (acuan `lib/pdf-templates/nota-permintaan-barang.ts`).
+            // Snapshot per tanggal dokumen supaya reprint tidak berubah saat
+            // penugasan berganti.
+            $koordinator = $this->pejabat->koordinatorDivisi(
+                $pengajuan->divisi_id,
+                (string) $pengajuan->sekolah_id,
+                $tanggal->toDateString(),
+            );
+
             foreach (self::JENIS_WAJIB as $jenis) {
                 Dokumen::create([
                     'bhp_pengajuan_id' => $pengajuan->id,
@@ -93,6 +106,7 @@ class DokumenService
                         'sumber_dana' => $pengajuan->sumber_dana,
                         'sekolah_id' => $pengajuan->sekolah_id,
                         'penandatangan' => $penandatangan,
+                        'koordinator' => $koordinator,
                     ],
                 ]);
             }
@@ -187,6 +201,11 @@ class DokumenService
             // Snapshot penandatangan per tanggal dokumen (bukan live lookup),
             // sehingga reprint tidak berubah ketika pejabat berganti.
             'penandatangan' => $this->pejabat->snapshotPenandatangan(
+                (string) $pengajuan->sekolah_id,
+                $tanggalObj->toDateString(),
+            ),
+            'koordinator' => $this->pejabat->koordinatorDivisi(
+                $pengajuan->divisi_id,
                 (string) $pengajuan->sekolah_id,
                 $tanggalObj->toDateString(),
             ),

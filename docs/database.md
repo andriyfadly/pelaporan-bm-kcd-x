@@ -163,6 +163,7 @@ Domain BHP terpisah total dari `pelaporan_bm_*` (lihat
 | `2026_10_10_000001_add_saldo_awal_unique_key_to_bhp_penerimaan` | Kolom bantu `saldo_awal_key` + partial unique (jaring race saldo awal) |
 | `2026_10_11_000001_drop_pool_pusat_saldo_awal` | `sekolah_id` **NOT NULL** (hilangkan pool pusat); ganti unique ke `(sekolah_id, sumber_dana, periode_tahun)` |
 | `2026_10_13_000001_drop_paper_from_bhp_settings` | **Hapus** kolom `paper_size` & `orientation` dari `bhp_{bos,bopd}_settings` — PDF hardcode per jenis dokumen |
+| `2026_12_03_000001_add_koordinator_divisi_to_penugasan` | `master_data_penugasan_pegawai.divisi_id` (FK `bhp_divisi`, cascade) + dua unique index lama dipecah dengan `COALESCE(divisi_id,'…0')` agar tiap divisi boleh punya satu koordinator |
 
 ### Master
 
@@ -176,7 +177,7 @@ tabel.
 | `bhp_{dana}_barang` | `kode_barang` · `nama_barang` · `spesifikasi_barang_nusp` · `satuan` · `kode_rekening_id` (FK nullable) |
 | `bhp_{dana}_harga_barang` | `barang_id` FK · `harga_satuan` bigint · `created_by` (uuid nullable) |
 | `bhp_penyedia` *(bersama)* | `nama` (unique) · `alamat` · `telepon` · `email` |
-| `bhp_divisi` *(bersama)* | `sekolah_id` FK · `nama` · `kode` — `users.divisi_id` FK set null |
+| `bhp_divisi` *(bersama)* | `sekolah_id` FK · `nama` · `kode` — `users.divisi_id` FK set null. **Tidak** menyimpan koordinator: koordinator = penugasan `koordinator_divisi` ber-`divisi_id` di `master_data_penugasan_pegawai` |
 
 Catatan: `bhp_{dana}_barang` **tidak** menyimpan `stok_tereservasi`; angka stok
 selalu dihitung (`StokService`).
@@ -199,7 +200,7 @@ selalu dihitung (`StokService`).
 | `bhp_{dana}_batch_dokumen` | `jenis` · `bhp_pengajuan_id` FK set null · `status` (`pending`/`selesai`/`sebagian`/`gagal`) · `total`/`berhasil`/`gagal` · `files` json · `created_by` · `error_message` |
 | `bhp_{dana}_settings` | `format_nomor` · `is_singleton` (unique: maks satu baris per tabel dana). **`paper_size` & `orientation` dihapus** (2026-10-13) — ukuran/orientasi PDF hardcode per jenis dokumen di `DokumenController::PAPER`. Penandatangan TIDAK lagi di sini — lihat `master_data_penugasan_pegawai` |
 | `master_data_jabatan` *(generic, non-BHP)* | `sekolah_id` FK · `kode` · `nama` · `kategori` · `aktif` · soft deletes · unique `(sekolah_id, kode)`. Tiga kode wajib untuk penandatangan: `kepala_sekolah`, `wakasek_sarpras`, `pembantu_pengurus_barang`. Dibuat otomatis (`Jabatan::pastikanWajib`, dibuka saat halaman dibuka + `JabatanWajibSeeder`); kode & namanya dikunci, hanya `kategori` yang dapat diubah, dan tidak dapat dihapus |
-| `master_data_penugasan_pegawai` *(generic, non-BHP)* | `sekolah_id` FK · `pegawai_id` FK · `jabatan_id` FK · `jenis_penugasan` (`definitif`/`plt`/`plh`) · `mulai_menjabat`/`selesai_menjabat` date · `created_by`/`updated_by` · unique `(sekolah_id, jabatan_id, mulai_menjabat)` + partial unique satu-pemegang `(sekolah_id, jabatan_id) WHERE selesai_menjabat IS NULL` |
+| `master_data_penugasan_pegawai` *(generic, non-BHP)* | `sekolah_id` FK · `pegawai_id` FK · `jabatan_id` FK · `divisi_id` FK `bhp_divisi` (nullable; hanya koordinator divisi) · `jenis_penugasan` (`definitif`/`plt`/`plh`) · `mulai_menjabat`/`selesai_menjabat` date · `created_by`/`updated_by` · unique periode `(sekolah_id, jabatan_id, COALESCE(divisi_id,'…0'), mulai_menjabat)` + partial unique satu-pemegang `(sekolah_id, jabatan_id, COALESCE(divisi_id,'…0')) WHERE selesai_menjabat IS NULL` |
 
 ## 6. Konvensi & Batasan
 
@@ -355,7 +356,10 @@ dari `master_data_penugasan_pegawai`, penempatan aset dari `inventaris_unit.ruan
 `master_data_jabatan` mendefinisikan jabatan per sekolah (kode stabil, nama
 bebas diubah — kecuali tiga jabatan wajib penandatangan yang kode dan namanya
 dikunci). `master_data_penugasan_pegawai` menyimpan satu periode per baris:
-`definitif`/`plt`/`plh`. Menambah penugasan aktif menutup periode sebelumnya
+`definitif`/`plt`/`plh`. Penugasan koordinator divisi BHP memakai jabatan
+`koordinator_divisi` + `divisi_id` (lihat §5); jabatan sekolah lain selalu
+`divisi_id = NULL`, dan unique index dibedakan per divisi supaya satu sekolah
+dapat punya koordinator di banyak divisi. Menambah penugasan aktif menutup periode sebelumnya
 (H-1), jadi satu jabatan hanya punya satu pemegang efektif dan tidak ada
 periode beririsan. Pemilihan pejabat untuk dokumen bertanggal `T` memakai
 `mulai_menjabat <= T AND (selesai_menjabat IS NULL OR selesai_menjabat >= T)`

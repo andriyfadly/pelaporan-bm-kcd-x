@@ -143,6 +143,15 @@ Penyaluran, dan Laporan — mirror struktur asli aplikasi sistem-manajemen-aset.
    masih memiliki pengajuan). Reset password & aktif/nonaktif operator juga dari
    halaman ini.
 
+   **Koordinator Divisi**: pilih dari daftar pegawai sekolah pada modal
+   Tambah/Edit. Server mencatatnya sebagai penugasan jabatan
+   `koordinator_divisi` untuk divisi itu (masuk riwayat **Penugasan Pegawai**),
+   sehingga nama/NIP tidak disalin ke data divisi. Satu divisi hanya punya satu
+   koordinator aktif, tetapi sekolah boleh punya koordinator di setiap divisi.
+   Koordinator inilah yang **menandatangani Nota Permintaan** sebagai
+   `Pemohon`. Mengosongkan pilihan mengakhiri masa jabatan; riwayatnya tetap
+   tersimpan dan dokumen lama tidak berubah.
+
 ### 6.3 Mencatat Penerimaan Barang
 
 1. Buka **Buku Penerimaan** (`/distribusi-bhp/{bos|bopd}/penerimaan`), pilih sumber dana (lewat navigasi ke grup BOS/BOPD).

@@ -25,7 +25,7 @@ class PenugasanPegawaiService
      * pegawai sekaligus (nama/nip/pangkat) agar form tunggal bisa membuat
      * pegawai yang belum terdaftar.
      *
-     * @param  array{nama: string, nip?: ?string, pangkat_golongan?: ?string, jabatan: string, jenis_penugasan?: ?string, mulai_menjabat: string, selesai_menjabat?: ?string}  $data
+     * @param  array{nama: string, nip?: ?string, pangkat_golongan?: ?string, jabatan: string, divisi_id?: ?string, jenis_penugasan?: ?string, mulai_menjabat: string, selesai_menjabat?: ?string}  $data
      */
     public function simpan(string $sekolahId, string $userId, array $data, ?PenugasanPegawai $penugasan = null): PenugasanPegawai
     {
@@ -44,17 +44,20 @@ class PenugasanPegawaiService
                 throw new RuntimeException('Tanggal selesai menjabat tidak boleh sebelum tanggal mulai.');
             }
 
+            $divisiId = $data['divisi_id'] ?? $penugasan?->divisi_id;
+
             if ($selesai === null) {
-                $this->tutupPenugasanTerbuka($sekolahId, $jabatan->id, $mulai, $userId, $penugasan?->id);
+                $this->tutupPenugasanTerbuka($sekolahId, $jabatan->id, $mulai, $userId, $penugasan?->id, $divisiId);
             }
 
-            if ($this->adaTumpangTindih($sekolahId, $jabatan->id, $mulai, $selesai ?? $mulai, $penugasan?->id)) {
+            if ($this->adaTumpangTindih($sekolahId, $jabatan->id, $mulai, $selesai ?? $mulai, $penugasan?->id, $divisiId)) {
                 throw new RuntimeException('Periode masa jabatan tumpang tindih dengan penugasan lain pada jabatan yang sama.');
             }
 
             $atribut = [
                 'pegawai_id' => $pegawai->id,
                 'jabatan_id' => $jabatan->id,
+                'divisi_id' => $divisiId,
                 'jenis_penugasan' => $data['jenis_penugasan'] ?? 'definitif',
                 'mulai_menjabat' => $mulai->toDateString(),
                 'selesai_menjabat' => $selesai?->toDateString(),
@@ -192,6 +195,37 @@ class PenugasanPegawaiService
         return $hasil;
     }
 
+    /**
+     * Snapshot koordinator satu divisi BHP: penugasan aktif ber-`divisi_id`
+     * yang menjabat pada tanggal dokumen. Acuan menyimpan koordinator per
+     * divisi (`position_holder.divisi_id`); nama/NIP dari master pegawai.
+     * Null bila divisi belum punya koordinator atau masa jabatannya tidak
+     * mencakup tanggal itu — dokumen tetap tercetak tanpa nama, seperti acuan.
+     *
+     * @return array<string, mixed>|null
+     */
+    public function koordinatorDivisi(?string $divisiId, string $sekolahId, string $tanggal): ?array
+    {
+        if ($divisiId === null || $divisiId === '') {
+            return null;
+        }
+
+        $penugasan = PenugasanPegawai::query()
+            ->where('sekolah_id', $sekolahId)
+            ->where('divisi_id', $divisiId)
+            ->whereDate('mulai_menjabat', '<=', $tanggal)
+            ->where(fn ($q) => $q
+                ->whereNull('selesai_menjabat')
+                ->orWhereDate('selesai_menjabat', '>=', $tanggal))
+            ->orderByRaw("CASE jenis_penugasan WHEN 'definitif' THEN 0 WHEN 'plt' THEN 1 ELSE 2 END")
+            ->orderByDesc('mulai_menjabat')
+            ->with(['pegawai', 'jabatan'])
+            ->get()
+            ->first(fn (PenugasanPegawai $p): bool => trim((string) $p->pegawai?->nama_lengkap) !== '');
+
+        return $penugasan?->toSnapshot();
+    }
+
     /** Penugasan yang menjabat efektif pada tanggal; null bila tidak ada. */
     public function berlakuPada(string $sekolahId, string $kodeJabatan, string $tanggal): ?PenugasanPegawai
     {
@@ -294,11 +328,16 @@ class PenugasanPegawaiService
         ]);
     }
 
-    /** Tutup penugasan terbuka lain pada jabatan yang sama, sehari sebelum mulai. */
-    private function tutupPenugasanTerbuka(string $sekolahId, string $jabatanId, Carbon $mulai, string $userId, ?string $kecualiId): void
+    /** Tutup penugasan terbuka lain pada jabatan (dan divisi) yang sama, sehari sebelum mulai. */
+    private function tutupPenugasanTerbuka(string $sekolahId, string $jabatanId, Carbon $mulai, string $userId, ?string $kecualiId, ?string $divisiId = null): void
     {
         PenugasanPegawai::where('sekolah_id', $sekolahId)
             ->where('jabatan_id', $jabatanId)
+            ->when(
+                $divisiId === null,
+                fn ($q) => $q->whereNull('divisi_id'),
+                fn ($q) => $q->where('divisi_id', $divisiId),
+            )
             ->when($kecualiId, fn ($q) => $q->whereKeyNot($kecualiId))
             ->whereNull('selesai_menjabat')
             ->lockForUpdate()
@@ -311,10 +350,15 @@ class PenugasanPegawaiService
             });
     }
 
-    private function adaTumpangTindih(string $sekolahId, string $jabatanId, Carbon $mulai, Carbon $selesai, ?string $kecualiId): bool
+    private function adaTumpangTindih(string $sekolahId, string $jabatanId, Carbon $mulai, Carbon $selesai, ?string $kecualiId, ?string $divisiId = null): bool
     {
         return PenugasanPegawai::where('sekolah_id', $sekolahId)
             ->where('jabatan_id', $jabatanId)
+            ->when(
+                $divisiId === null,
+                fn ($q) => $q->whereNull('divisi_id'),
+                fn ($q) => $q->where('divisi_id', $divisiId),
+            )
             ->when($kecualiId, fn ($q) => $q->whereKeyNot($kecualiId))
             ->whereDate('mulai_menjabat', '<=', $selesai)
             ->where(fn ($q) => $q

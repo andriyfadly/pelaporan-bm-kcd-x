@@ -220,8 +220,8 @@ Route model binding lintas tabel (BOS/BOPD) ditangani trait
 |---|---|---|---|
 | GET | `/distribusi-bhp/dashboard` | `lihat-distribusi-bhp` | `DashboardController::index` |
 | GET/PUT | `/distribusi-bhp/settings` | `kelola-master-bhp` | `SettingsController::edit` / `update` — hanya `format_nomor` (paper & orientasi hardcode) |
-| GET/POST | `/distribusi-bhp/divisi` | `kelola-divisi-bhp` | `DivisiController::index` / `store` |
-| PUT/DELETE | `/distribusi-bhp/divisi/{divisi}` | `kelola-divisi-bhp` | `DivisiController::update` / `destroy` — hapus ikut menghapus akun operator; ditolak bila masih ada pengajuan |
+| GET/POST | `/distribusi-bhp/divisi` | `kelola-divisi-bhp` | `DivisiController::index` / `store` — body `store` menerima `koordinator_pegawai_id` (opsional, UUID `master_data_pegawai` sekolah sendiri); server membuat penugasan `koordinator_divisi` ber-`divisi_id` |
+| PUT/DELETE | `/distribusi-bhp/divisi/{divisi}` | `kelola-divisi-bhp` | `DivisiController::update` / `destroy` — hapus ikut menghapus akun operator (penugasan koordinator ikut terhapus via FK cascade); ditolak bila masih ada pengajuan. `update` tanpa field `koordinator_pegawai_id` mempertahankan penunjukan lama; nilai kosong mengakhiri masa jabatan tanpa menghapus histori |
 | PUT | `/distribusi-bhp/divisi/operator/{operator}/password` | `kelola-divisi-bhp` | `DivisiController::resetPassword` |
 | PUT | `/distribusi-bhp/divisi/operator/{operator}/toggle` | `kelola-divisi-bhp` | `DivisiController::toggleActive` |
 | GET | `/distribusi-bhp/pengajuan` | `lihat-distribusi-bhp` | `PengajuanController::index` |

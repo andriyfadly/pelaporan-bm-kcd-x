@@ -7,6 +7,9 @@ use App\Models\DistribusiBhp\Divisi;
 use App\Models\DistribusiBhp\Penerimaan;
 use App\Models\DistribusiBhp\PenerimaanDetail;
 use App\Models\DistribusiBhp\Pengajuan;
+use App\Models\Master\Jabatan;
+use App\Models\Master\Pegawai;
+use App\Models\Master\PenugasanPegawai;
 use App\Models\Master\Sekolah;
 use App\Models\User;
 use Database\Seeders\PeranDanHakAksesSeeder;
@@ -486,5 +489,154 @@ class BhpDivisiTest extends TestCase
             ->assertRedirect();
 
         $this->assertDatabaseHas('bhp_divisi', ['id' => $divisi->id]);
+    }
+
+    private function pegawai(Sekolah $sekolah, string $nama, string $nip): Pegawai
+    {
+        return Pegawai::create(['sekolah_id' => $sekolah->id, 'nama_lengkap' => $nama, 'nip' => $nip]);
+    }
+
+    public function test_koordinator_dipilih_dari_pegawai_dan_mencatat_penugasan_divisi(): void
+    {
+        $sekolah = $this->sekolah('SMKN Koordinator A', '20226670');
+        $operator = $this->user($sekolah, '20226670-admin', 'operator_sekolah');
+        $pegawai = $this->pegawai($sekolah, 'Budi Koordinator', '198001012005011001');
+
+        $this->actingAs($operator)
+            ->post(route('distribusi-bhp.divisi.store'), [
+                'nama_divisi' => 'Sarpras',
+                'nama_operator' => 'Operator Sarpras',
+                'username_suffix' => 'sarpras',
+                'password' => 'Password123!',
+                'koordinator_pegawai_id' => $pegawai->id,
+            ])
+            ->assertSessionHasNoErrors();
+
+        $divisi = Divisi::firstOrFail();
+        $penugasan = PenugasanPegawai::firstOrFail();
+
+        $this->assertSame($divisi->id, $penugasan->divisi_id);
+        $this->assertSame($pegawai->id, $penugasan->pegawai_id);
+        $this->assertSame('koordinator_divisi', $penugasan->jabatan->kode);
+        $this->assertNull($penugasan->selesai_menjabat);
+
+        $this->actingAs($operator)
+            ->get(route('distribusi-bhp.divisi.index'))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('divisis.0.koordinator.pegawai_id', $pegawai->id)
+                ->where('divisis.0.koordinator.nama', 'Budi Koordinator')
+                ->where('divisis.0.koordinator.nip', '198001012005011001'));
+    }
+
+    public function test_setiap_divisi_punya_koordinator_sendiri(): void
+    {
+        $sekolah = $this->sekolah('SMKN Koordinator B', '20226671');
+        $operator = $this->user($sekolah, '20226671-admin', 'operator_sekolah');
+        $satu = $this->pegawai($sekolah, 'Koordinator Sarpras', '198101012005011002');
+        $dua = $this->pegawai($sekolah, 'Koordinator Kurikulum', '198201012005011003');
+
+        foreach ([['Sarpras', 'sarpras', $satu], ['Kurikulum', 'kurikulum', $dua]] as [$nama, $suffix, $pegawai]) {
+            $this->actingAs($operator)
+                ->post(route('distribusi-bhp.divisi.store'), [
+                    'nama_divisi' => $nama,
+                    'nama_operator' => 'Operator '.$nama,
+                    'username_suffix' => $suffix,
+                    'password' => 'Password123!',
+                    'koordinator_pegawai_id' => $pegawai->id,
+                ])
+                ->assertSessionHasNoErrors();
+        }
+
+        // Dua koordinator aktif di satu sekolah boleh, karena berbeda divisi.
+        $this->assertSame(2, PenugasanPegawai::whereNull('selesai_menjabat')->count());
+
+        $this->actingAs($operator)
+            ->get(route('distribusi-bhp.divisi.index'))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('divisis.0.koordinator.nama', 'Koordinator Kurikulum')
+                ->where('divisis.1.koordinator.nama', 'Koordinator Sarpras'));
+    }
+
+    public function test_pegawai_sekolah_lain_ditolak_sebagai_koordinator(): void
+    {
+        $sekolahA = $this->sekolah('SMKN Koordinator C', '20226672');
+        $sekolahB = $this->sekolah('SMKN Koordinator D', '20226673');
+        $operatorA = $this->user($sekolahA, '20226672-admin', 'operator_sekolah');
+        $asing = $this->pegawai($sekolahB, 'Pegawai Sekolah Lain', '197001011990011001');
+
+        $this->actingAs($operatorA)
+            ->post(route('distribusi-bhp.divisi.store'), [
+                'nama_divisi' => 'Sarpras',
+                'nama_operator' => 'Operator Sarpras',
+                'username_suffix' => 'sarpras',
+                'password' => 'Password123!',
+                'koordinator_pegawai_id' => $asing->id,
+            ])
+            ->assertSessionHasErrors('koordinator_pegawai_id');
+
+        $this->assertSame(0, Divisi::count());
+        $this->assertSame(0, PenugasanPegawai::count());
+    }
+
+    public function test_edit_divisi_mengganti_dan_mengakhiri_koordinator_tanpa_menghapus_histori(): void
+    {
+        $sekolah = $this->sekolah('SMKN Koordinator E', '20226674');
+        $operator = $this->user($sekolah, '20226674-admin', 'operator_sekolah');
+        $awal = $this->pegawai($sekolah, 'Koordinator Awal', '198301012005011004');
+        $baru = $this->pegawai($sekolah, 'Koordinator Baru', '198401012005011005');
+
+        $this->actingAs($operator)
+            ->post(route('distribusi-bhp.divisi.store'), [
+                'nama_divisi' => 'Sarpras',
+                'nama_operator' => 'Operator Sarpras',
+                'username_suffix' => 'sarpras',
+                'password' => 'Password123!',
+                'koordinator_pegawai_id' => $awal->id,
+            ])
+            ->assertSessionHasNoErrors();
+
+        $divisi = Divisi::firstOrFail();
+
+        // Periode awal dibuat bertanggal lampau: pergantian pada hari yang
+        // sama dengan mulai menjabat memang memperbarui baris itu (menutup
+        // H-1 akan menghasilkan selesai < mulai), bukan membuat histori.
+        PenugasanPegawai::whereNull('selesai_menjabat')->update(['mulai_menjabat' => '2026-01-01']);
+
+        // Tanpa field koordinator: penunjukan lama dipertahankan.
+        $this->actingAs($operator)
+            ->put(route('distribusi-bhp.divisi.update', $divisi), ['nama_divisi' => 'Sarana Prasarana'])
+            ->assertSessionHasNoErrors();
+
+        $this->assertSame($awal->id, PenugasanPegawai::whereNull('selesai_menjabat')->sole()->pegawai_id);
+
+        // Ganti pegawai: periode lama ditutup, pegawai baru menjabat.
+        $this->actingAs($operator)
+            ->put(route('distribusi-bhp.divisi.update', $divisi), [
+                'nama_divisi' => 'Sarana Prasarana',
+                'koordinator_pegawai_id' => $baru->id,
+            ])
+            ->assertSessionHasNoErrors();
+
+        $aktif = PenugasanPegawai::whereNull('selesai_menjabat')->sole();
+        $this->assertSame($baru->id, $aktif->pegawai_id);
+        $this->assertSame(2, PenugasanPegawai::count(), 'Periode lama harus tersimpan sebagai histori.');
+
+        // Kosongkan: masa jabatan berakhir, histori tetap ada.
+        $this->actingAs($operator)
+            ->put(route('distribusi-bhp.divisi.update', $divisi), [
+                'nama_divisi' => 'Sarana Prasarana',
+                'koordinator_pegawai_id' => '',
+            ])
+            ->assertSessionHasNoErrors();
+
+        $this->assertSame(0, PenugasanPegawai::whereNull('selesai_menjabat')->count());
+        $this->assertSame(2, PenugasanPegawai::count());
+
+        $this->actingAs($operator)
+            ->get(route('distribusi-bhp.divisi.index'))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page->where('divisis.0.koordinator', null));
     }
 }

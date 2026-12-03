@@ -208,6 +208,7 @@ class DokumenController extends Controller
             'email' => $pengajuan->sekolah->email ?? '',
             'kodePos' => $pengajuan->sekolah->kode_pos ?? '',
             'pemohon' => $pengajuan->pemohon->name ?? '-',
+            'koordinator' => $dokumen->payload['koordinator'] ?? null,
             'penandatangan' => $dokumen->payload['penandatangan'] ?? [],
             'labelJabatan' => $this->penugasan->labelPenandatangan((string) $pengajuan->sekolah_id),
             'settings' => $this->settings->get($pengajuan->sumber_dana),

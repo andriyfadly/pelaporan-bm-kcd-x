@@ -151,6 +151,12 @@ Rute log error (`/admin/log-error` via opcodesio/log-viewer): `role:super_admin`
   sehingga stok opname dan buku pengeluaran tidak pernah memuat data sekolah
   lain pada sumber dana yang sama — terverifikasi
   `BhpDokumenTambahanTest::test_payload_snapshot_tidak_mencampur_data_sekolah_lain`.
+- Koordinator divisi BHP dipilih dari **master pegawai sekolah sendiri**:
+  `koordinator_pegawai_id` divalidasi `exists` pada `master_data_pegawai` dengan
+  `sekolah_id` + `deleted_at IS NULL`, sehingga divisi sekolah A tidak dapat
+  menunjuk pegawai sekolah B. Penugasan yang tercatat juga membawa `divisi_id`
+  milik divisi itu (tidak pernah dari input client). Menghapus divisi
+  menghapus penugasannya (FK `cascade`), bukan menunjuk divisi lain.
 - Dashboard BHP menghitung statistik pengajuan per `divisi_id` untuk operator
   divisi (divisi lain tidak terlihat di angka draft/submitted/approved);
   penerimaan tetap scope sekolah karena stok bukan milik divisi.

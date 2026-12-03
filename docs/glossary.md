@@ -71,6 +71,7 @@
 | Kartu barang | Profil barang + mutasi masuk/keluar (tanpa saldo berjalan) |
 | Kartu persediaan | Mutasi kronologis **dengan saldo berjalan** per barang |
 | Pejabat sekolah | Penandatangan dokumen (kepala sekolah, wakasek sarpras, pembantu pengurus barang). Tidak lagi tabel sendiri: diambil dari `master_data_penugasan_pegawai` pada jabatan berkode terkait |
+| Koordinator divisi | Pegawai yang memimpin satu divisi BHP. Bukan tabel sendiri: penugasan jabatan `koordinator_divisi` dengan `divisi_id` pada `master_data_penugasan_pegawai`. Satu aktif per divisi; menandatangani Nota Permintaan sebagai `Pemohon` |
 | Penugasan pegawai | Periode seorang pegawai memegang satu jabatan (`definitif`/`plt`/`plh`), tabel `master_data_penugasan_pegawai` |
 | operator_divisi | Role khusus BHP: membuat & mensubmit pengajuan, tanpa master/approval |
 | Impor BHP | `DistribusiBhpImportSeeder` — impor master + penerimaan dari DB SQLite legacy |

@@ -65,12 +65,13 @@
         <tr>
             <td></td>
             <td>
-                {{ optional($dokumen->tanggal_titimangsa)->translatedFormat('d F Y') ?? now()->translatedFormat('d F Y') }}
-                <div class="space"></div>
-                <strong>{{ $penandatangan['pembantu_pengurus_barang']['nama'] ?? $pemohon ?? '-' }}</strong>
-                @if(!empty($penandatangan['pembantu_pengurus_barang']['nip']))
-                    <br>NIP. {{ $penandatangan['pembantu_pengurus_barang']['nip'] }}
-                @endif
+                {{ optional($dokumen->tanggal_titimangsa)->translatedFormat('d F Y') ?? now()->translatedFormat('d F Y') }}<br>
+                Pemohon,<div class="space"></div>
+                {{-- Acuan: tanda tangan Nota Permintaan adalah koordinator divisi
+                     (`lib/pdf-templates/nota-permintaan-barang.ts`), nama & NIP
+                     dari snapshot dokumen, fallback literal '-'. --}}
+                <strong>{{ $koordinator['nama'] ?? '-' }}</strong>
+                <br>NIP. {{ $koordinator['nip'] ?? '-' }}
             </td>
         </tr>
     </table>

@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\DistribusiBhp\Dokumen;
 use App\Models\DistribusiBhp\Pengajuan;
+use App\Models\Master\PenugasanPegawai;
 use App\Models\Master\Sekolah;
 use App\Models\User;
 use App\Services\DistribusiBhp\DokumenService;
@@ -94,6 +95,7 @@ class BhpDemoDokumenBalanceTest extends TestCase
             'email' => '',
             'kodePos' => '',
             'pemohon' => $pengajuan->pemohon->name ?? '-',
+            'koordinator' => $dokumen->payload['koordinator'] ?? null,
             'penandatangan' => $dokumen->payload['penandatangan'] ?? [],
             'labelJabatan' => app(PenugasanPegawaiService::class)->labelPenandatangan((string) $this->sekolah->id),
             'settings' => app(SettingsService::class)->get($pengajuan->sumber_dana),
@@ -135,6 +137,79 @@ class BhpDemoDokumenBalanceTest extends TestCase
                 "Tanggal {$dana} tercetak ganda.",
             );
         }
+    }
+
+    /**
+     * Acuan mencetak koordinator divisi sebagai pemohon pada Nota Permintaan
+     * (`lib/pdf-templates/nota-permintaan-barang.ts`). Nama/NIP diambil dari
+     * snapshot dokumen, bukan lookup hidup saat cetak.
+     */
+    public function test_nota_permintaan_menandatangani_koordinator_divisi_dan_memakai_snapshot(): void
+    {
+        $dana = SumberDana::SEMUA[0];
+        $pengajuan = $this->pengajuanJuni($dana);
+        $koordinator = $pengajuan->dokumen->firstWhere('jenis', 'nota_permintaan')->payload['koordinator'] ?? null;
+
+        $this->assertNotNull($koordinator, 'Dokumen demo harus menyimpan snapshot koordinator divisi.');
+        $this->assertNotEmpty($koordinator['nama'], 'Snapshot koordinator harus memuat nama.');
+        $this->assertNotEmpty($koordinator['nip'], 'Snapshot koordinator harus memuat NIP.');
+
+        $teks = $this->teks($this->renderDokumen($pengajuan, 'nota_permintaan', 'distribusi-bhp.nota-permintaan'));
+        $this->assertStringContainsString('Pemohon', $teks);
+        $this->assertStringContainsString($koordinator['nama'], $teks, 'Nama koordinator harus tercetak sebagai pemohon.');
+        $this->assertStringContainsString($koordinator['nip'], $teks, 'NIP koordinator harus tercetak.');
+
+        // Penugasan berganti setelah dokumen terbit: cetak ulang tetap nama lama.
+        $penugasan = app(PenugasanPegawaiService::class);
+        $penugasanAktif = PenugasanPegawai::query()
+            ->where('sekolah_id', $this->sekolah->id)
+            ->where('divisi_id', $pengajuan->divisi_id)
+            ->whereNull('selesai_menjabat')
+            ->firstOrFail();
+        $this->assertSame($koordinator['pegawai_id'], $penugasanAktif->pegawai_id);
+
+        $penugasan->simpan((string) $this->sekolah->id, (string) $this->operator->id, [
+            'jabatan' => 'koordinator_divisi',
+            'divisi_id' => (string) $pengajuan->divisi_id,
+            'nama' => 'Koordinator Pengganti',
+            'nip' => '199901012020011099',
+            'mulai_menjabat' => now()->toDateString(),
+        ]);
+
+        $ulang = $this->teks($this->renderDokumen($pengajuan, 'nota_permintaan', 'distribusi-bhp.nota-permintaan'));
+        $this->assertStringContainsString($koordinator['nama'], $ulang, 'Cetak ulang harus memakai snapshot lama.');
+        $this->assertStringNotContainsString('Koordinator Pengganti', $ulang, 'Cetak ulang tidak boleh membaca penugasan baru.');
+    }
+
+    /** Tanpa koordinator ditunjuk, tanda tangan tetap tercetak dengan '-'. */
+    public function test_nota_permintaan_tanpa_koordinator_mencetak_strip(): void
+    {
+        $dana = SumberDana::SEMUA[0];
+        $pengajuan = $this->pengajuanJuni($dana);
+
+        $html = view('distribusi-bhp.nota-permintaan', [
+            'judul' => 'Nota Permintaan Barang',
+            'dokumen' => $pengajuan->dokumen->firstWhere('jenis', 'nota_permintaan'),
+            'pengajuan' => $pengajuan,
+            'stokPerBarang' => [],
+            'sekolah' => $this->sekolah->nama_sekolah,
+            'alamat' => '',
+            'telepon' => '',
+            'website' => '',
+            'email' => '',
+            'kodePos' => '',
+            'pemohon' => 'Pemohon Cadangan',
+            'koordinator' => null,
+            'penandatangan' => [],
+            'labelJabatan' => [],
+            'settings' => app(SettingsService::class)->get($dana),
+        ])->render();
+
+        $teks = $this->teks($html);
+        $this->assertStringContainsString('Pemohon', $teks);
+        $this->assertStringContainsString('NIP. -', $teks);
+        // Akun pemohon bukan tanda tangan Nota Permintaan.
+        $this->assertStringNotContainsString('Pemohon Cadangan', $teks);
     }
 
     /** Dokumen resmi tidak boleh memakai nama bulan/hari Inggris. */

@@ -320,6 +320,10 @@ review/approve → dokumen + buku → laporan**.
   riwayat harga + import Excel, penyedia.
 - **Divisi** (`/divisi`): buat divisi + akun `operator_divisi` per divisi
   (username `{npsn}-{suffix}`), reset password, aktif/nonaktif, hapus.
+  Koordinator divisi dipilih dari **master pegawai**; server mencatat/menutup
+  penugasan jabatan `koordinator_divisi` ber-`divisi_id` (riwayat tetap utuh).
+  Koordinator tercetak sebagai **Pemohon** pada Nota Permintaan dari snapshot
+  dokumen (`payload.koordinator`), bukan lookup hidup.
 - **Settings** (`/settings`): hanya `format_nomor`; ukuran/orientasi kertas
   hardcode per jenis di `DokumenController::PAPER`.
 

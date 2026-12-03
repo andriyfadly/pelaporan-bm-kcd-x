@@ -92,6 +92,20 @@ class DemoDistribusiBhpSmkn4KuninganSeeder extends Seeder
 
     private const DIVISI = ['Tata Usaha', 'Sarana Prasarana', 'Kurikulum', 'Kesiswaan'];
 
+    /**
+     * Satu koordinator per divisi, seperti acuan (`position_holder` dengan
+     * `position_type = koordinator_divisi`). Nama/NIP masuk master pegawai;
+     * penugasannya bertanggal sebelum periode pengajuan demo.
+     *
+     * @var array<string, array{string, string, string}>
+     */
+    private const KOORDINATOR = [
+        'Tata Usaha' => ['Dewi Puspitasari, S.E.', '198604112010012008', 'Penata Muda / III-a'],
+        'Sarana Prasarana' => ['Agus Setiawan, S.T.', '198709202011011006', 'Penata Muda Tk. I / III-b'],
+        'Kurikulum' => ['Nurul Hidayah, S.Pd.', '199003152014032005', 'Penata / III-c'],
+        'Kesiswaan' => ['Rizky Ramadhan, S.Pd.', '199105232015011007', 'Penata Muda / III-a'],
+    ];
+
     private const PENYEDIA = [
         ['CV Sumber Kertas Kuningan', 'Jl. Raya Cirendang No. 12', '0232-123456'],
         ['PT Alat Tulis Cirebon', 'Jl. Siliwangi No. 88, Cirebon', '0231-654321'],
@@ -166,9 +180,31 @@ class DemoDistribusiBhpSmkn4KuninganSeeder extends Seeder
             Penyedia::firstOrCreate(['nama' => $nama], ['alamat' => $alamat, 'telepon' => $telepon]);
         }
 
+        $jabatanKoordinator = Jabatan::firstOrCreate(
+            ['sekolah_id' => $sekolah->id, 'kode' => 'koordinator_divisi'],
+            ['nama' => 'Koordinator Divisi', 'kategori' => 'pengelola', 'aktif' => true],
+        );
+
         $divisi = [];
         foreach (self::DIVISI as $nama) {
             $divisi[$nama] = Divisi::firstOrCreate(['sekolah_id' => $sekolah->id, 'nama' => $nama]);
+
+            [$namaKoordinator, $nip, $pangkat] = self::KOORDINATOR[$nama];
+
+            $pegawai = Pegawai::firstOrCreate(
+                ['sekolah_id' => $sekolah->id, 'nip' => $nip],
+                ['nama_lengkap' => $namaKoordinator, 'pangkat_golongan' => $pangkat],
+            );
+
+            PenugasanPegawai::firstOrCreate([
+                'sekolah_id' => $sekolah->id,
+                'pegawai_id' => $pegawai->id,
+                'jabatan_id' => $jabatanKoordinator->id,
+                'divisi_id' => $divisi[$nama]->id,
+            ], [
+                'jenis_penugasan' => 'definitif',
+                'mulai_menjabat' => '2025-07-01',
+            ]);
         }
 
         return $divisi;

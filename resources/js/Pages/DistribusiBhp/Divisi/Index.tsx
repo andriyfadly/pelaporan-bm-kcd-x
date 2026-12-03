@@ -12,14 +12,28 @@ interface OperatorDivisi {
     is_active: boolean;
 }
 
+interface KoordinatorRingkas {
+    pegawai_id: string;
+    nama: string;
+    nip: string | null;
+    jabatan: string;
+}
+
+interface PegawaiRingkas {
+    id: string;
+    nama: string;
+    nip: string | null;
+}
+
 interface DivisiItem {
     id: string;
     nama: string;
+    koordinator: KoordinatorRingkas | null;
     users: OperatorDivisi[];
     pengajuan_count: number;
 }
 
-export default function Index({ divisis, npsn }: { divisis: DivisiItem[]; npsn: string | null }) {
+export default function Index({ divisis, pegawaiList, npsn }: { divisis: DivisiItem[]; pegawaiList: PegawaiRingkas[]; npsn: string | null }) {
     const [resetTarget, setResetTarget] = useState<OperatorDivisi | null>(null);
     const [showPassword, setShowPassword] = useState(false);
     const [showCreate, setShowCreate] = useState(false);
@@ -36,6 +50,7 @@ export default function Index({ divisis, npsn }: { divisis: DivisiItem[]; npsn: 
         nama_operator: '',
         username_suffix: '',
         password: '',
+        koordinator_pegawai_id: '',
     });
 
     const submit = (e: React.FormEvent) => {
@@ -73,11 +88,15 @@ export default function Index({ divisis, npsn }: { divisis: DivisiItem[]; npsn: 
     const [editTarget, setEditTarget] = useState<DivisiItem | null>(null);
     const [deleteTarget, setDeleteTarget] = useState<DivisiItem | null>(null);
 
-    const editForm = useForm({ nama_divisi: '' });
+    const editForm = useForm({ nama_divisi: '', koordinator_pegawai_id: '' });
 
+    /** Nilai awal = pegawai yang sedang menjabat sebagai koordinator. */
     const openEdit = (divisi: DivisiItem) => {
         setEditTarget(divisi);
-        editForm.setData('nama_divisi', divisi.nama);
+        editForm.setData({
+            nama_divisi: divisi.nama,
+            koordinator_pegawai_id: divisi.koordinator?.pegawai_id ?? '',
+        });
     };
 
     const submitEdit = (e: React.FormEvent) => {
@@ -150,6 +169,21 @@ export default function Index({ divisis, npsn }: { divisis: DivisiItem[]; npsn: 
                                         <Trash2 className="w-3.5 h-3.5" /> Hapus
                                     </button>
                                 </div>
+                            </div>
+                            <div className="mt-3 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3">
+                                <p className="text-xs font-bold uppercase tracking-wide text-slate-500">Koordinator Divisi</p>
+                                {divisi.koordinator ? (
+                                    <p className="mt-1 text-sm text-slate-800">
+                                        {divisi.koordinator.nama}
+                                        {divisi.koordinator.nip ? ` · ${divisi.koordinator.nip}` : ''}
+                                        <span className="ml-1 text-xs text-slate-500">({divisi.koordinator.jabatan})</span>
+                                    </p>
+                                ) : (
+                                    <p className="mt-1 text-xs text-slate-500">
+                                        Belum ditunjuk. Pilih penugasan pegawai lewat tombol Edit agar Nota Permintaan mencantumkan
+                                        nama pemohon.
+                                    </p>
+                                )}
                             </div>
                             <div className="mt-4 space-y-2">
                                 {divisi.users.length === 0 && (
@@ -287,6 +321,26 @@ export default function Index({ divisis, npsn }: { divisis: DivisiItem[]; npsn: 
                             </div>
                             {errors.password && <p className="text-xs text-rose-600 mt-1">{errors.password}</p>}
                         </div>
+                        <div className="sm:col-span-2">
+                            <label htmlFor="koordinator-divisi" className="block text-xs font-bold uppercase text-slate-500 mb-1">Koordinator Divisi</label>
+                            <select
+                                id="koordinator-divisi"
+                                value={data.koordinator_pegawai_id}
+                                onChange={(e) => setData('koordinator_pegawai_id', e.target.value)}
+                                className="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm"
+                            >
+                                <option value="">-- Belum ditunjuk --</option>
+                                {pegawaiList.map((pegawai) => (
+                                    <option key={pegawai.id} value={pegawai.id}>
+                                        {`${pegawai.nama}${pegawai.nip ? ` · ${pegawai.nip}` : ''}`}
+                                    </option>
+                                ))}
+                            </select>
+                            <p className="text-xs text-slate-500 mt-1">
+                                Pilih pegawai dari master sekolah; penugasannya dicatat sebagai riwayat jabatan.
+                            </p>
+                            {errors.koordinator_pegawai_id && <p className="text-xs text-rose-600 mt-1">{errors.koordinator_pegawai_id}</p>}
+                        </div>
                     </div>
                     <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
                         <button type="button" onClick={() => setShowCreate(false)} className="min-h-10 px-4 text-xs font-bold text-slate-600 hover:bg-slate-100 rounded-xl">
@@ -310,6 +364,26 @@ export default function Index({ divisis, npsn }: { divisis: DivisiItem[]; npsn: 
                             className="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm"
                         />
                         {editForm.errors.nama_divisi && <p className="text-xs text-rose-600 mt-1">{editForm.errors.nama_divisi}</p>}
+                    </div>
+                    <div>
+                        <label htmlFor="edit-koordinator" className="block text-xs font-bold uppercase text-slate-500 mb-1">Koordinator Divisi</label>
+                        <select
+                            id="edit-koordinator"
+                            value={editForm.data.koordinator_pegawai_id}
+                            onChange={(e) => editForm.setData('koordinator_pegawai_id', e.target.value)}
+                            className="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm"
+                        >
+                            <option value="">-- Belum ditunjuk --</option>
+                            {pegawaiList.map((pegawai) => (
+                                <option key={pegawai.id} value={pegawai.id}>
+                                    {`${pegawai.nama}${pegawai.nip ? ` · ${pegawai.nip}` : ''}`}
+                                </option>
+                            ))}
+                        </select>
+                        <p className="text-xs text-slate-500 mt-1">
+                            Mengosongkan pilihan mengakhiri masa jabatan koordinator; riwayat tetap tersimpan.
+                        </p>
+                        {editForm.errors.koordinator_pegawai_id && <p className="text-xs text-rose-600 mt-1">{editForm.errors.koordinator_pegawai_id}</p>}
                     </div>
                     <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
                         <button type="button" onClick={() => setEditTarget(null)} className="min-h-10 px-4 text-xs font-bold text-slate-600 hover:bg-slate-100 rounded-xl">

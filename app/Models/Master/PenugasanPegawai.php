@@ -2,6 +2,7 @@
 
 namespace App\Models\Master;
 
+use App\Models\DistribusiBhp\Divisi;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
@@ -17,6 +18,7 @@ use Illuminate\Support\Carbon;
  * @property string $sekolah_id
  * @property string $pegawai_id
  * @property string $jabatan_id
+ * @property string|null $divisi_id
  * @property string $jenis_penugasan
  * @property Carbon $mulai_menjabat
  * @property Carbon|null $selesai_menjabat
@@ -47,6 +49,7 @@ class PenugasanPegawai extends Model
         'sekolah_id',
         'pegawai_id',
         'jabatan_id',
+        'divisi_id',
         'jenis_penugasan',
         'mulai_menjabat',
         'selesai_menjabat',
@@ -80,6 +83,17 @@ class PenugasanPegawai extends Model
     public function jabatan(): BelongsTo
     {
         return $this->belongsTo(Jabatan::class, 'jabatan_id');
+    }
+
+    /**
+     * Divisi yang dipegang, hanya untuk penugasan koordinator divisi BHP.
+     * Penugasan jabatan sekolah biasa bernilai null.
+     *
+     * @return BelongsTo<Divisi, $this>
+     */
+    public function divisi(): BelongsTo
+    {
+        return $this->belongsTo(Divisi::class, 'divisi_id');
     }
 
     /**

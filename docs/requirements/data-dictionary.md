@@ -39,7 +39,7 @@ entitas source digabung atau belum dibuat; lihat kolom Status.
 | Entitas source | Tabel target | Status | Catatan |
 |---|---|---|---|
 | `Divisi` | `bhp_divisi` | ✅ Sudah | Tabel master divisi; `bhp_pengajuan.divisi_id` FK restrict, `users.divisi_id` FK set null |
-| `Koordinator` | `bhp_koordinator` | ⬜ Belum | Belum ada tabel |
+| `Koordinator` | `master_data_penugasan_pegawai` (`divisi_id`) | ✅ Sudah | Tidak ada tabel sendiri: koordinator divisi = penugasan pada jabatan `koordinator_divisi` dengan `divisi_id`; dipilih dari master pegawai di halaman Divisi BHP |
 | `KodeRekening` | `bhp_{bos,bopd}_kode_rekening` | ✅ Sudah | Tabel per sumber dana; unique `kode` per tabel |
 | `Barang` | `bhp_{bos,bopd}_barang` | ✅ Sudah | `stok_tereservasi` dihitung dari reservasi, bukan kolom |
 | `HargaBarang` | `bhp_{bos,bopd}_harga_barang` | ✅ Sudah | Riwayat harga per barang |
