@@ -337,14 +337,20 @@ Isi `/etc/cron.d/pelaporan-bm-staging`:
 Rilis Pencatatan BM memakai branch `feat/distribusi-bhp`. Jangan menjalankan
 `deploy.sh` produksi di checkout staging karena script menarik `main`.
 Pastikan checkout bersih, lalu simpan backup PostgreSQL sebelum migrasi.
+Jalankan build/cache dengan `umask 022`; manifest dan cache PHP harus terbaca
+oleh PHP-FPM. Jangan mewariskan `umask 077` dari pembuatan backup ke build:
+aset menjadi privat dan `/login` dapat membalas 500.
+
 
 ```bash
 git fetch origin
+umask 022
 git merge --ff-only origin/feat/distribusi-bhp
 composer install --no-dev --optimize-autoloader --no-interaction
 php artisan down --no-interaction
-# Buat pg_dump -Fc memakai koneksi staging; pastikan berkas tidak kosong
-# dan pg_restore --list berhasil sebelum melanjutkan.
+# Buat pg_dump -Fc memakai koneksi staging, lalu pastikan dump tidak kosong.
+# Verifikasi memakai pg_restore yang seversi atau lebih baru dari pembuat dump.
+# Gagal validasi backup = berhenti sebelum migrate; jangan lanjutkan otomatis.
 php artisan migrate --force --no-interaction
 npm ci && npm run build
 php artisan config:cache && php artisan route:cache && php artisan view:cache
@@ -354,6 +360,12 @@ php artisan up --no-interaction
 
 Gunakan trap untuk selalu mengembalikan situs online saat langkah rilis gagal.
 Jangan reset data atau menjalankan `migrate:fresh`.
+Pada server ini gunakan pasangan client dari direktori versi yang sama,
+misalnya `/usr/lib/postgresql/18/bin/pg_dump` dan
+`/usr/lib/postgresql/18/bin/pg_restore`. Wrapper `/usr/bin/pg_dump` dan
+`/usr/bin/pg_restore` dapat memilih versi berbeda; galat `unsupported version
+in file header` berarti verifier tidak kompatibel, bukan dump kosong.
+
 
 Rilis revisi inventaris memerlukan migrasi
 `2026_12_02_000001_add_pembelian_id_and_keadaan_perolehan_to_inventaris_unit`:
