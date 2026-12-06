@@ -41,7 +41,7 @@ class FifoService
         }
 
         $sisa = $this->potong(
-            $this->layer($barang, $sekolahId),
+            $this->layerSampai($barang, $sekolahId, ($sebelumTanggal ?? CarbonImmutable::now())->toDateString()),
             $this->keluar($barang, $sekolahId, null, $sebelumTanggal, $kecualiPengajuanId),
         );
         $cadangan = $this->hargaCadangan($barang, $sisa);
@@ -133,13 +133,25 @@ class FifoService
      */
     public function layer(Barang $barang, ?string $sekolahId = null): array
     {
+        return $this->layerSampai($barang, $sekolahId, now()->toDateString());
+    }
+
+    /**
+     * Layer masuk yang tanggal efektifnya paling lambat $sampai (Y-m-d).
+     * Penilaian pengeluaran memakai tanggal pengajuan, bukan hari ini, agar
+     * pengajuan backdated tidak dinilai dari penerimaan setelah tanggalnya.
+     *
+     * @return list<array{jumlah:int,harga:int}>
+     */
+    private function layerSampai(Barang $barang, ?string $sekolahId, string $sampai): array
+    {
         return SumberDana::dengan($barang->sumber_dana, fn (): array => $this->rapikan(
             PenerimaanDetail::query()
                 ->with(self::KOLOM_PENERIMAAN)
                 ->where('barang_id', $barang->id)
                 ->whereHas('penerimaan', fn ($q) => $q
                     ->when($sekolahId !== null, fn ($w) => $w->where('sekolah_id', $sekolahId))
-                    ->efektifSampai(now()->toDateString()))
+                    ->efektifSampai($sampai))
                 ->get(),
         ));
     }

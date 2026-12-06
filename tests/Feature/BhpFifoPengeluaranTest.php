@@ -14,6 +14,7 @@ use App\Services\DistribusiBhp\StokService;
 use App\Support\DistribusiBhp\Periode;
 use Database\Seeders\PeranDanHakAksesSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Carbon;
 use Tests\TestCase;
 
 /**
@@ -187,5 +188,20 @@ class BhpFifoPengeluaranTest extends TestCase
             20_000,
             (int) PengajuanDetail::where('bhp_pengajuan_id', $pengajuan->id)->sole()->nilai_total,
         );
+    }
+
+    public function test_approval_backdated_dinilai_dari_layer_sampai_tanggal_pengajuan(): void
+    {
+        $this->travelTo(Carbon::parse('2026-07-01 09:00:00'));
+
+        $barang = $this->barang(9_000);
+        $this->terima($barang, 10, 1_000, '2026-01-05');
+        // Diterima setelah tanggal pengajuan: tidak boleh ikut menilai.
+        $this->terima($barang, 10, 2_000, '2026-06-05');
+
+        $pengajuan = $this->setujui([['barang' => $barang, 'qty' => 15]], '2026-02-10');
+
+        $this->assertSame(15_000, (int) $pengajuan->details->firstOrFail()->nilai_total);
+        $this->assertSame(1_000, (int) $pengajuan->details->firstOrFail()->harga_satuan);
     }
 }
