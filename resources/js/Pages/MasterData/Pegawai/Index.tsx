@@ -305,7 +305,7 @@ export default function Index({ pegawai }: Props) {
             <Modal isOpen={modalMassal} onClose={() => setModalMassal(false)} title="Tambah Banyak Pegawai" maxWidth="lg">
                 <div className="space-y-2">
                     {baris.map((row, index) => (
-                        <div key={index} className="grid grid-cols-1 gap-2 sm:grid-cols-4">
+                        <div key={index} className="grid grid-cols-1 gap-2 sm:grid-cols-5">
                             <input
                                 value={row.nama_lengkap}
                                 onChange={(e) => ubahBaris(index, { nama_lengkap: e.target.value })}
@@ -318,6 +318,13 @@ export default function Index({ pegawai }: Props) {
                                 onChange={(e) => ubahBaris(index, { nip: e.target.value })}
                                 placeholder="NIP"
                                 aria-label={`NIP baris ${index + 1}`}
+                                className="rounded-xl border border-slate-300 px-3 py-2 text-sm"
+                            />
+                            <input
+                                value={row.jabatan}
+                                onChange={(e) => ubahBaris(index, { jabatan: e.target.value })}
+                                placeholder="Contoh: Guru IPA"
+                                aria-label={`Jabatan baris ${index + 1}`}
                                 className="rounded-xl border border-slate-300 px-3 py-2 text-sm"
                             />
                             <div className="flex gap-2">

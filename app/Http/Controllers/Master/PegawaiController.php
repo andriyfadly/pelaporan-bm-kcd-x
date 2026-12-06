@@ -9,16 +9,12 @@ use App\Http\Controllers\Concerns\TenantScope;
 use App\Http\Controllers\Controller;
 use App\Models\Master\Jabatan;
 use App\Models\Master\Pegawai;
-use App\Models\Master\PenugasanPegawai;
 use App\Support\NormalisasiTeks;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
-use Illuminate\Support\Str;
-use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 use Maatwebsite\Excel\Facades\Excel;
@@ -35,7 +31,6 @@ class PegawaiController extends Controller
         return Inertia::render('MasterData/Pegawai/Index', [
             'pegawai' => Pegawai::where('sekolah_id', $sekolahId)
                 ->withCount('unitAktif')
-                ->with(['penugasan' => fn ($q) => $q->whereNull('selesai_menjabat')->latest('mulai_menjabat')->with('jabatan:id,kode,nama')])
                 ->orderBy('nama_lengkap')
                 ->get()
                 ->map(fn (Pegawai $p): array => [
@@ -44,8 +39,9 @@ class PegawaiController extends Controller
                     'nip' => $p->nip,
                     'pangkat_golongan' => $p->pangkat_golongan,
                     'unit_aktif_count' => $p->unit_aktif_count,
-                    // Kolom JABATAN acuan: jabatan yang sedang dijabat.
-                    'jabatan' => $p->penugasan->first()?->jabatan?->nama,
+                    // Kolom JABATAN acuan adalah teks bebas per pegawai
+                    // (`data_pegawai.php:102-119`), bukan penugasan struktural.
+                    'jabatan' => $p->jabatan,
                 ]),
         ]);
     }
@@ -54,9 +50,7 @@ class PegawaiController extends Controller
     {
         $sekolahId = $this->resolveSekolahIdWajib($request);
 
-        $pegawai = Pegawai::create($this->validated($request) + ['sekolah_id' => $sekolahId]);
-
-        $this->catatJabatan($sekolahId, $pegawai, $request->input('jabatan'));
+        Pegawai::create($this->validated($request) + ['sekolah_id' => $sekolahId]);
 
         return back()->with('success', 'Pegawai ditambahkan.');
     }
@@ -79,31 +73,24 @@ class PegawaiController extends Controller
                 'nama_lengkap' => NormalisasiTeks::namaPegawai($row['nama_lengkap']),
                 'nip' => NormalisasiTeks::nip($row['nip'] ?? null),
                 'pangkat_golongan' => filled($row['pangkat_golongan'] ?? null) ? trim((string) $row['pangkat_golongan']) : null,
+                'jabatan' => filled($row['jabatan'] ?? null) ? trim((string) $row['jabatan']) : null,
             ]);
 
-        $jumlah = DB::transaction(function () use ($sekolahId, $baris, $validated): int {
-            $jumlah = $this->simpanBaris($sekolahId, $baris);
+        // Acuan menyimpan baris valid, melewati duplikat, lalu melapor
+        // (`data_pegawai.php:135-194`) — bukan membatalkan seluruh kiriman.
+        [$jumlah, $duplikat] = DB::transaction(fn (): array => $this->simpanBaris($sekolahId, $baris));
 
-            // Kolom `Jabatan` acuan adalah teks bebas; di sini disimpan sebagai
-            // penugasan supaya riwayat jabatan tetap terlacak.
-            foreach ($validated['baris'] as $row) {
-                $nama = NormalisasiTeks::namaPegawai((string) ($row['nama_lengkap'] ?? ''));
+        $pesan = "{$jumlah} data pegawai berhasil disimpan";
 
-                if ($nama === '' || blank($row['jabatan'] ?? null)) {
-                    continue;
-                }
+        if ($duplikat !== []) {
+            $daftar = implode(', ', $duplikat);
 
-                $pegawai = Pegawai::where('sekolah_id', $sekolahId)->where('nama_lengkap', $nama)->latest()->first();
+            return $jumlah > 0
+                ? back()->with('success', "{$pesan}. Catatan: data ({$daftar}) tidak ditambahkan karena sudah pernah diinputkan.")
+                : back()->with('error', "Data gagal disimpan! Pegawai/NIP '{$daftar}' sudah pernah diinputkan.");
+        }
 
-                if ($pegawai !== null) {
-                    $this->catatJabatan($sekolahId, $pegawai, $row['jabatan']);
-                }
-            }
-
-            return $jumlah;
-        });
-
-        return back()->with('success', "{$jumlah} data pegawai berhasil disimpan");
+        return back()->with('success', $pesan);
     }
 
     public function import(Request $request): RedirectResponse
@@ -144,9 +131,7 @@ class PegawaiController extends Controller
                     continue;
                 }
 
-                $pegawai = Pegawai::create(Arr::except($row, 'jabatan') + ['sekolah_id' => $sekolahId]);
-
-                $this->catatJabatan($sekolahId, $pegawai, $row['jabatan'] ?? null);
+                Pegawai::create($row + ['sekolah_id' => $sekolahId]);
             }
         });
 
@@ -188,9 +173,7 @@ class PegawaiController extends Controller
         $this->pastikanSekolahSendiri($request, $pegawai->sekolah_id);
         Gate::authorize('kelolaPegawai', $pegawai);
 
-        $pegawai->update(Arr::except($this->validated($request), 'jabatan'));
-
-        $this->catatJabatan($pegawai->sekolah_id, $pegawai, $request->input('jabatan'));
+        $pegawai->update($this->validated($request));
 
         return back()->with('success', 'Pegawai diperbarui.');
     }
@@ -207,79 +190,30 @@ class PegawaiController extends Controller
     }
 
     /**
-     * Kolom `Jabatan` acuan (teks bebas) disimpan sebagai penugasan aktif.
-     * Jabatan yang namanya belum ada dibuat baru dengan kode slug.
+     * @param  Collection<int, array{nama_lengkap: string, nip: ?string, pangkat_golongan: ?string, jabatan: ?string}>  $baris
+     * @return array{0: int, 1: array<int, string>}
      */
-    private function catatJabatan(string $sekolahId, Pegawai $pegawai, ?string $namaJabatan): void
-    {
-        $nama = trim((string) $namaJabatan);
-
-        if ($nama === '') {
-            return;
-        }
-
-        $jabatan = Jabatan::firstOrCreate(
-            ['sekolah_id' => $sekolahId, 'nama' => $nama],
-            ['kode' => $this->kodeJabatan($sekolahId, $nama), 'kategori' => 'struktural'],
-        );
-
-        $aktif = PenugasanPegawai::query()
-            ->where('sekolah_id', $sekolahId)
-            ->where('jabatan_id', $jabatan->id)
-            ->whereNull('selesai_menjabat')
-            ->get();
-
-        if ($aktif->count() === 1 && $aktif->first()->pegawai_id === $pegawai->id) {
-            return;
-        }
-
-        $aktif->each(fn (PenugasanPegawai $p) => $p->update(['selesai_menjabat' => now()->toDateString()]));
-
-        PenugasanPegawai::create([
-            'sekolah_id' => $sekolahId,
-            'pegawai_id' => $pegawai->id,
-            'jabatan_id' => $jabatan->id,
-            'jenis_penugasan' => 'definitif',
-            'mulai_menjabat' => now()->toDateString(),
-        ]);
-    }
-
-    /** Kode jabatan unik per sekolah dari nama bebas. */
-    private function kodeJabatan(string $sekolahId, string $nama): string
-    {
-        $dasar = Str::slug($nama, '_') ?: 'jabatan';
-        $kode = $dasar;
-        $urut = 2;
-
-        while (Jabatan::withTrashed()->where('sekolah_id', $sekolahId)->where('kode', $kode)->exists()) {
-            $kode = "{$dasar}_{$urut}";
-            $urut++;
-        }
-
-        return $kode;
-    }
-
-    /**
-     * @param  Collection<int, array{nama_lengkap: string, nip: ?string, pangkat_golongan: ?string}>  $baris
-     */
-    private function simpanBaris(string $sekolahId, Collection $baris): int
+    private function simpanBaris(string $sekolahId, Collection $baris): array
     {
         $namaTerpakai = [];
+        $duplikat = [];
+        $jumlah = 0;
 
         foreach ($baris as $row) {
             $kunci = mb_strtolower($row['nama_lengkap']);
 
             if (in_array($kunci, $namaTerpakai, true) || $this->sudahAda($sekolahId, $row['nama_lengkap'], $row['nip'])) {
-                throw ValidationException::withMessages([
-                    'baris' => "Data gagal disimpan! Pegawai/NIP '{$row['nama_lengkap']}' sudah pernah diinputkan.",
-                ]);
+                $duplikat[] = $row['nama_lengkap'].(filled($row['nip']) ? " (NIP: {$row['nip']})" : '');
+
+                continue;
             }
 
             $namaTerpakai[] = $kunci;
             Pegawai::create($row + ['sekolah_id' => $sekolahId]);
+            $jumlah++;
         }
 
-        return $baris->count();
+        return [$jumlah, $duplikat];
     }
 
     private function sudahAda(string $sekolahId, string $nama, ?string $nip): bool

@@ -481,6 +481,13 @@ class PencatatanBmParityTest extends TestCase
     {
         $blade = (string) file_get_contents(base_path('resources/views/pencatatan-bm/buku-inventaris.blade.php'));
 
+        // DomPDF memaginasi tabel sendiri; memecah manual terbukti menurunkan
+        // kapasitas (diukur pada PDF nyata, lihat §2 parity doc).
+        $this->assertDoesNotMatchRegularExpression(
+            '/chunk\(\d+\)/',
+            $blade,
+            'Blade tidak boleh memecah tabel Buku Inventaris secara manual.',
+        );
         $this->assertMatchesRegularExpression(
             '/table\.ttd\s*\{[^}]*page-break-before:\s*avoid[^}]*\}/',
             $blade,

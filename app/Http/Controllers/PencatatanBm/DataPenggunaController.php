@@ -52,7 +52,7 @@ class DataPenggunaController extends Controller
             ->get(['inventaris_unit_id', 'tanggal', 'created_at', 'keterangan'])
             ->keyBy('inventaris_unit_id');
 
-        $tanggalBast = $this->tanggalBast($sekolahId, $units, $penyaluran);
+        $tanggalBast = $this->tanggalBast($sekolahId, $units);
 
         $kelompok = $units
             ->filter(fn (InventarisUnit $unit): bool => $search === '' || $this->cocok($unit, $search))
@@ -138,10 +138,9 @@ class DataPenggunaController extends Controller
      * payload, jadi tanggalnya berlaku untuk semua unit di dokumen itu.
      *
      * @param  Collection<int, InventarisUnit>  $units
-     * @param  Collection<string, Mutasi>  $penyaluran
      * @return array<string, string>
      */
-    private function tanggalBast(string $sekolahId, $units, $penyaluran): array
+    private function tanggalBast(string $sekolahId, $units): array
     {
         $pegawaiIds = $units->pluck('pegawai_id')->unique()->filter()->values()->all();
 
@@ -171,11 +170,8 @@ class DataPenggunaController extends Controller
             }
         }
 
-        // BAST lama tanpa snapshot unit: pakai penyaluran terakhir pegawai itu.
-        foreach ($units as $unit) {
-            $tanggal[$unit->id] ??= $penyaluran->get($unit->id)?->tanggal?->format('Y-m-d');
-        }
-
+        // Acuan hanya mencetak tanggal BAST yang tersimpan; tidak ada fallback
+        // ke tanggal penyaluran (`data_pengguna.php:203`).
         return array_filter($tanggal);
     }
 

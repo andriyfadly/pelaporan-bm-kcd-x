@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Exports\TemplateExport;
 use App\Http\Controllers\Concerns\SearchesText;
 use App\Http\Controllers\Controller;
 use App\Models\Master\KodeBarang;
@@ -11,6 +12,8 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 use Inertia\Response;
+use Maatwebsite\Excel\Facades\Excel;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 class KodeBarangController extends Controller
 {
@@ -72,7 +75,14 @@ class KodeBarangController extends Controller
         $file = $request->file('file');
         $ext = strtolower($file->getClientOriginalExtension());
 
-        $rows = in_array($ext, ['xlsx', 'xls'], true)
+        // `parseXlsx()` membaca ZIP/XML, jadi `.xls` biner tidak pernah cocok.
+        // Acuan hanya menerima `.xlsx` (`import_kode_barang.php:26-30`); berkas
+        // biner ditolak dengan pesan yang bisa ditindaklanjuti.
+        if ($ext === 'xls') {
+            return back()->with('error', 'Gagal membaca berkas: format .xls biner tidak didukung, simpan sebagai .xlsx.');
+        }
+
+        $rows = $ext === 'xlsx'
             ? $this->parseXlsx($file->getRealPath())
             : $this->parseCsv($file->getRealPath());
 
@@ -123,6 +133,18 @@ class KodeBarangController extends Controller
             ->log('import-kode-barang');
 
         return back()->with('success', "Berhasil mengimpor {$count} data ke database!");
+    }
+
+    /** Template katalog dengan header yang dibaca `import()`. */
+    public function template(): BinaryFileResponse
+    {
+        return Excel::download(
+            new TemplateExport(
+                ['Kode Barang', 'Uraian', 'Kodering Aset', 'Jenis Aset', 'Umur Ekonomis', 'Satuan', 'Harga Standar'],
+                collect([['1.3.2.10.01.02.002', 'Laptop', '1.3.2.10.01.02.002', 'Peralatan dan Mesin', 5, 'Unit', 9000000]]),
+            ),
+            'template-kode-barang.xlsx',
+        );
     }
 
     /**

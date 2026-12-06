@@ -219,4 +219,28 @@ class InventarisRekapBastTest extends TestCase
                 ->where('kodeBast', 'AR.03.05-CADISDIK.WIL-X')
                 ->where('total', 1));
     }
+
+    public function test_rekap_tidak_membatasi_seratus_dokumen(): void
+    {
+        // Acuan tidak punya LIMIT (`rekapan_ba.php:57-66`).
+        foreach (range(1, 101) as $i) {
+            activity()->withoutLogging(fn () => Dokumen::create([
+                'sekolah_id' => $this->sekolah->id,
+                'jenis' => 'bast',
+                'nomor' => sprintf('%03d/BAST', $i),
+                'tanggal' => '2026-03-12',
+                'payload' => ['units' => [[
+                    'nama_barang' => 'Laptop',
+                    'nomor_register' => sprintf('%03d', $i),
+                    'kondisi' => 'B',
+                ], ], 'nama_format' => 'Budi Santoso'],
+                'user_id' => $this->operator->id,
+            ]));
+        }
+
+        $this->actingAs($this->operator)
+            ->get(route('pencatatan-bm.berita-acara.index'))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page->where('total', 101));
+    }
 }

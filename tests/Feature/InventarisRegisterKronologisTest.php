@@ -127,6 +127,9 @@ class InventarisRegisterKronologisTest extends TestCase
             ->put(route('pencatatan-bm.inventaris.update', $unit), [
                 'kode_barang' => $unit->kode_barang,
                 'nama_barang' => $unit->nama_barang,
+                'merk_tipe' => 'Lenovo',
+                'bahan' => 'Plastik',
+                'satuan' => 'Unit',
                 'tanggal_perolehan' => '2026-02-10',
                 'harga_satuan' => 1000,
                 'volume' => 2,

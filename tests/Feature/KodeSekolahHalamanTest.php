@@ -6,6 +6,7 @@ use App\Models\Master\Sekolah;
 use App\Models\User;
 use Database\Seeders\PeranDanHakAksesSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
 use Tests\TestCase;
 
 /**
@@ -82,5 +83,44 @@ class KodeSekolahHalamanTest extends TestCase
             ->assertInertia(fn ($page) => $page
                 ->has('sekolah', 1)
                 ->where('sekolah.0.nama_sekolah', 'SMAN 1 Cirebon'));
+    }
+
+    public function test_import_dan_template_kode_sekolah_tersedia(): void
+    {
+        // Acuan punya unduh template + impor Excel (`kode_sekolah.php:126-150`).
+        $template = $this->actingAs($this->admin)
+            ->get(route('master-data.kode-sekolah.template'))
+            ->assertOk();
+
+        $this->assertSame(
+            'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            $template->headers->get('content-type'),
+        );
+
+        $berkas = UploadedFile::fake()->createWithContent(
+            'sekolah.csv',
+            "No Urut,Nama Sekolah,Kota/Kab,Kode Sub Pengguna\n"
+            ."3,SMAN 2 Kuningan,Kab. Kuningan,20246370\n"
+            ."4,,Kota Cirebon,20211002\n",
+        );
+
+        $this->actingAs($this->admin)
+            ->post(route('master-data.kode-sekolah.import'), ['file' => $berkas])
+            ->assertRedirect()
+            ->assertSessionHas('success', fn (string $pesan): bool => str_contains($pesan, '1 sekolah ditambahkan'));
+
+        $this->assertDatabaseHas('master_data_sekolah', [
+            'nama_sekolah' => 'SMAN 2 Kuningan',
+            'kode_sub_pengguna' => '20246370',
+        ]);
+    }
+
+    public function test_urutan_daftar_memakai_kode_sub_pengguna(): void
+    {
+        // Acuan: `ORDER BY kode_sub_pengguna ASC` (`kode_sekolah.php:30-36`).
+        $this->actingAs($this->admin)
+            ->get(route('master-data.kode-sekolah.index'))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page->where('sekolah.0.kode_sub_pengguna', '20211001'));
     }
 }

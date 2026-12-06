@@ -56,17 +56,21 @@ class RuangController extends Controller
             'baris.*.kode' => ['nullable', 'string', 'max:50'],
         ]);
 
-        $jumlah = DB::transaction(function () use ($validated, $sekolahId): int {
+        // Acuan menyimpan baris valid, melewati duplikat, lalu melapor
+        // (`data_ruang.php:120-158`).
+        [$jumlah, $duplikat] = DB::transaction(function () use ($validated, $sekolahId): array {
             $namaTerpakai = [];
+            $duplikat = [];
+            $jumlah = 0;
 
             foreach ($validated['baris'] as $row) {
                 $nama = NormalisasiTeks::namaRuang($row['nama_ruang']);
                 $kunci = mb_strtolower($nama);
 
                 if (in_array($kunci, $namaTerpakai, true) || $this->namaTerpakai($sekolahId, $nama)) {
-                    throw ValidationException::withMessages([
-                        'baris' => "Data gagal disimpan! Nama ruangan '{$nama}' sudah pernah diinputkan.",
-                    ]);
+                    $duplikat[] = $nama;
+
+                    continue;
                 }
 
                 $namaTerpakai[] = $kunci;
@@ -75,12 +79,22 @@ class RuangController extends Controller
                     'nama_ruang' => $nama,
                     'kode' => filled($row['kode'] ?? null) ? trim((string) $row['kode']) : null,
                 ]);
+                $jumlah++;
             }
 
-            return count($validated['baris']);
+            return [$jumlah, $duplikat];
         });
 
-        return back()->with('success', "{$jumlah} data ruang berhasil ditambahkan");
+        if ($jumlah === 0 && $duplikat !== []) {
+            return back()->with('error', 'Data gagal disimpan! Nama ruangan '.implode(', ', $duplikat).' sudah pernah diinputkan.');
+        }
+
+        $pesan = "{$jumlah} data ruang berhasil ditambahkan";
+
+        return back()->with(
+            'success',
+            $duplikat === [] ? $pesan : "{$pesan}. Catatan: Ruangan (".implode(', ', $duplikat).') tidak ditambahkan karena sudah pernah diinputkan.',
+        );
     }
 
     public function import(Request $request): RedirectResponse

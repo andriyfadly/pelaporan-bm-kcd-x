@@ -142,7 +142,9 @@ export default function Index({ daftar, kodeBast, total, search, canCetak }: Pro
                                     <div className="flex flex-wrap items-center gap-1">
                                         {!canCetak ? (
                                             <span className="text-xs text-slate-500">-</span>
-                                        ) : item.dibatalkan ? (
+                                        ) : item.nomor ? (
+                                            // Acuan: `is_selesai = !empty($no_urut)`
+                                            // (`rekapan_ba.php:120-175`), bukan status batal.
                                             <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-bold text-slate-500">Selesai</span>
                                         ) : (
                                             <>
@@ -200,7 +202,7 @@ export default function Index({ daftar, kodeBast, total, search, canCetak }: Pro
                                                 <div className="flex items-center justify-end gap-1">
                                                     {!canCetak ? (
                                                         <span className="text-xs text-slate-500">-</span>
-                                                    ) : item.dibatalkan && item.nomor ? (
+                                                    ) : item.nomor ? (
                                                         <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-bold text-slate-500">Selesai</span>
                                                     ) : (
                                                         <>

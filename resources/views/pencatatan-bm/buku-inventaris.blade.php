@@ -4,7 +4,11 @@
     <meta charset="utf-8">
     <title>{{ $judul }} — {{ $sekolah->nama_sekolah }}</title>
     <style>
-        @page { size: 330mm 215mm; margin: 10mm 5mm 15mm 5mm; }
+        /* Acuan: margin atas 55 mm di halaman pertama lalu 26 mm di halaman
+           lanjutan (`buku_inventaris_pdf.php:145,220`). DomPDF hanya punya satu
+           margin `@page`, jadi 26 mm dipakai di semua halaman dan 29 mm
+           ditambahkan sebagai spacer hanya sebelum tabel pertama. */
+        @page { size: 330mm 215mm; margin: 26mm 5mm 15mm 5mm; }
         body { font-family: Helvetica, Arial, sans-serif; font-size: 7.5pt; color: #000; margin: 0; }
         table { border-collapse: collapse; }
         .judul { text-align: center; line-height: 1.25; }
@@ -88,12 +92,12 @@
     </tr>
 </table>
 
-{{-- Acuan memakai margin atas 55 mm di halaman pertama lalu 26 mm di halaman
-     lanjutan (`buku_inventaris_pdf.php:145,220`), dan `SetY(12)` untuk header
-     tabel halaman lanjutan (`:78-80`). DomPDF hanya punya satu margin `@page`
-     dan tidak mendukung `@page :first`, jadi satu-satunya bagian yang bisa
-     didekati adalah jarak sebelum tabel di halaman 1. --}}
-<div style="height: 3mm;"></div>
+{{-- Margin `@page` 26 mm + 29 mm spacer = 55 mm halaman pertama acuan
+     (`buku_inventaris_pdf.php:145`). Pagination dihitung otomatis oleh DomPDF:
+     memecah tabel manual per 11 baris terbukti hanya memuat ~5 baris per
+     halaman di renderer ini, sehingga jumlah halaman justru menyimpang dari
+     acuan (diukur dengan PDF nyata, bukan tebakan). --}}
+<div style="height: 29mm;"></div>
 
 <table class="main">
     <colgroup>
@@ -163,7 +167,9 @@
             <td class="mid">{{ $item['RR'] ?: '' }}</td>
             <td class="mid">{{ $item['RB'] ?: '' }}</td>
             <td class="mid">{{ $item['vol'] }}</td>
-            <td>{{ number_format((float) $unit->harga_satuan, 0, ',', '.') }}</td>
+            {{-- `0` dari kolom NOT NULL DEFAULT 0 berarti harga belum diisi;
+                 acuan mencetak kosong untuk itu, bukan "0". --}}
+            <td>{{ (float) $unit->harga_satuan > 0 ? number_format((float) $unit->harga_satuan, 0, ',', '.') : '' }}</td>
             <td>{{ $unit->keterangan }}</td>
         </tr>
     @endforeach

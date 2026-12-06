@@ -1,5 +1,7 @@
 @php
-    $rekeningAset = $unit->jenis_aset ?? $unit->katalog?->jenis_aset;
+    // Acuan membaca `kode_barang.jenis_aset` (`salur.php:144`), bukan salinan
+    // pada baris barang.
+    $rekeningAset = $unit->katalog?->jenis_aset ?? $unit->jenis_aset;
     $register = str_pad((string) ((int) ltrim((string) $unit->nomor_register, '0')), 3, '0', STR_PAD_LEFT);
     $fotoData = null;
 
@@ -86,6 +88,10 @@
             font-weight: 800;
             color: #0f172a;
         }
+        /* Acuan mencetak rekening selebar baris di bawah kode+register
+           (`salur.php:144-147`). */
+        .kode-rekening { flex-basis: 100%; }
+        .kode-rekening .val { font-size: 18px; }
         .detail {
             padding: 16px 20px;
         }
@@ -161,6 +167,12 @@
                 <span class="lbl">Register</span>
                 <span class="val">{{ $register }}</span>
             </div>
+            {{-- Acuan mencetak rekening aset di area kode, bukan sebagai baris
+                 tabel (`salur.php:139-148`). --}}
+            <div class="kode-item kode-rekening">
+                <span class="lbl">Rekening Aset</span>
+                <span class="val">{{ $rekeningAset ?: '-' }}</span>
+            </div>
         </section>
 
         <section class="detail">
@@ -176,10 +188,6 @@
                     <td>{{ $unit->merk_tipe ?? '-' }}</td>
                 </tr>
                 <tr>
-                    <th>Rekening Aset</th>
-                    <td>{{ $rekeningAset ?: '-' }}</td>
-                </tr>
-                <tr>
                     <th>Bulan Perolehan</th>
                     <td>{{ $unit->bulan_perolehan ?: '-' }}</td>
                 </tr>
@@ -188,8 +196,10 @@
                     <td>{{ $unit->tahun_perolehan ?: '-' }}</td>
                 </tr>
                 <tr>
+                    {{-- Acuan menempelkan " Tahun" tanpa cek kosong
+                         (`salur.php:155-158`). --}}
                     <th>Umur Ekonomis</th>
-                    <td>{{ $unit->katalog?->umur_ekonomis ? $unit->katalog->umur_ekonomis.' Tahun' : '-' }}</td>
+                    <td>{{ $unit->katalog?->umur_ekonomis ?? '-' }} Tahun</td>
                 </tr>
             </table>
         </section>

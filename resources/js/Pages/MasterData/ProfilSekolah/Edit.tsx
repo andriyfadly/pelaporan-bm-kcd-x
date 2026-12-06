@@ -49,6 +49,7 @@ export default function Edit({ sekolah, sekolahOptions, sekolahTerpilih }: Props
         kode_pengembalian: sekolah?.kode_pengembalian ?? '',
         kode_fakta: sekolah?.kode_fakta ?? '',
         alamat: sekolah?.alamat ?? '',
+        kota: sekolah?.kota_kab ?? '',
         telepon: sekolah?.telepon ?? '',
         website: sekolah?.website ?? '',
         email: sekolah?.email ?? '',
@@ -156,6 +157,31 @@ export default function Edit({ sekolah, sekolahOptions, sekolahTerpilih }: Props
                     </div>
                 </section>
 
+                {/* Preview kop acuan (`data_kop.php:328-418`) menampilkan
+                    perubahan alamat/email/kode pos sebelum disimpan. */}
+                <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+                    <h2 className="text-sm font-bold uppercase tracking-wide text-slate-500">Preview Kop</h2>
+                    <div className="mt-3 rounded-xl border border-slate-200 bg-slate-50 p-4 text-center">
+                        <div className="text-xs font-bold uppercase tracking-wide text-slate-700">
+                            PEMERINTAH DAERAH PROVINSI JAWA BARAT
+                        </div>
+                        <div className="text-xs font-bold uppercase tracking-wide text-slate-700">DINAS PENDIDIKAN</div>
+                        <div className="text-xs font-bold uppercase tracking-wide text-slate-700">
+                            CABANG DINAS PENDIDIKAN WILAYAH X
+                        </div>
+                        <div className="mt-1 text-sm font-bold uppercase text-slate-900">{sekolah.nama_sekolah}</div>
+                        <div className="mt-1 text-xs text-slate-600">
+                            {form.data.alamat.trim() || 'Alamat belum diisi...'}
+                            {form.data.email.trim() !== '' ? ` | Email: ${form.data.email}` : ''}
+                            {form.data.kode_pos.trim() !== '' ? ` | Kode Pos: ${form.data.kode_pos}` : ''}
+                        </div>
+                        <div className="mt-2 border-t border-slate-300 pt-2 text-xs font-bold uppercase text-slate-800">
+                            {form.data.kota.trim() || sekolah.kota_kab}
+                            {form.data.kode_pos.trim() !== '' ? ` - ${form.data.kode_pos}` : ''}
+                        </div>
+                    </div>
+                </section>
+
                 <form onSubmit={submit} className="space-y-6">
                     <section className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm space-y-4">
                         <h2 className="text-sm font-bold uppercase tracking-wide text-slate-500">Detail</h2>
@@ -164,6 +190,7 @@ export default function Edit({ sekolah, sekolahOptions, sekolahTerpilih }: Props
                             Alamat &amp; No. Telepon
                             <input
                                 id="profil-alamat"
+                                required
                                 value={form.data.alamat}
                                 onChange={(e) => form.setData('alamat', e.target.value)}
                                 placeholder="Contoh: Jl. Raya Kuningan No. 123, Kuningan / 0232 123456"
@@ -187,20 +214,25 @@ export default function Edit({ sekolah, sekolahOptions, sekolahTerpilih }: Props
                             </label>
 
                             <label htmlFor="profil-kota" className="block text-xs font-semibold text-slate-600">
+                                {/* Acuan membiarkan Kab/Kota diisi operator
+                                    (`data_kop.php:272-282`); backend menerima `kota`. */}
                                 Kab / Kota
                                 <input
                                     id="profil-kota"
-                                    value={sekolah.kota_kab}
-                                    readOnly
-                                    placeholder="Otomatis"
-                                    className="mt-1 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-500"
+                                    required
+                                    value={form.data.kota}
+                                    onChange={(e) => form.setData('kota', e.target.value)}
+                                    placeholder="Contoh: Kuningan"
+                                    className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
                                 />
+                                {form.errors.kota && <p className="mt-1 text-xs text-rose-600">{form.errors.kota}</p>}
                             </label>
 
                             <label htmlFor="profil-kode-pos" className="block text-xs font-semibold text-slate-600">
                                 Kode Pos
                                 <input
                                     id="profil-kode-pos"
+                                    required
                                     value={form.data.kode_pos}
                                     onChange={(e) => form.setData('kode_pos', e.target.value)}
                                     placeholder="Contoh: 45511"

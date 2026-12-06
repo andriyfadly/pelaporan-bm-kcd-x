@@ -94,15 +94,17 @@ class ProfilSekolahController extends Controller
         // Nama/NPSN bagian identitas master (dikelola admin); operator mengisi
         // data kop, pejabat berwenang, dan logo — sama seperti `data_kop.php`.
         $validated = $request->validate([
-            'kode_pos' => ['nullable', 'string', 'max:10'],
+            'kode_pos' => ['required', 'string', 'max:10'],
             'kode_bast' => ['nullable', 'string', 'max:100'],
             'kode_pengembalian' => ['nullable', 'string', 'max:100'],
             'kode_fakta' => ['nullable', 'string', 'max:100'],
-            'alamat' => ['nullable', 'string', 'max:500'],
+            // Acuan menandai alamat, kota, dan kode pos `required`
+            // (`data_kop.php:263-289`).
+            'alamat' => ['required', 'string', 'max:500'],
+            'kota' => ['required', 'string', 'max:100'],
             'telepon' => ['nullable', 'string', 'max:30'],
             'website' => ['nullable', 'string', 'max:255'],
             'email' => ['nullable', 'email', 'max:255'],
-            'kota' => ['nullable', 'string', 'max:100'],
             'logo' => ['nullable', 'image', 'mimes:jpg,jpeg,png', 'max:2048'],
             'pejabat' => ['nullable', 'array'],
             'pejabat.*.nama' => ['nullable', 'string', 'max:255'],
@@ -181,6 +183,9 @@ class ProfilSekolahController extends Controller
             $pegawai->update([
                 'nip' => $data['nip'] ?? $pegawai->nip,
                 'pangkat_golongan' => $data['pangkat'] ?? $pegawai->pangkat_golongan,
+                // Kolom JABATAN acuan adalah teks bebas per pegawai; untuk
+                // penandatangan diisi label jabatan yang sedang dipakai.
+                'jabatan' => $pegawai->jabatan ?? Jabatan::LABEL_PENANDATANGAN[$kode],
             ]);
 
             if ($aktif->count() === 1 && $aktif->first()->pegawai_id === $pegawai->id) {

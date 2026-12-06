@@ -259,6 +259,10 @@ Route::middleware(['auth'])->group(function () {
         Route::put('/profil-sekolah', [MasterProfilSekolahController::class, 'update'])->name('profil-sekolah.update');
         // Daftar kode sekolah lintas tenant (kode_sekolah.php): hanya-baca.
         Route::get('/kode-sekolah', [MasterKodeSekolahController::class, 'index'])->name('kode-sekolah.index');
+        Route::post('/kode-sekolah/import', [MasterKodeSekolahController::class, 'import'])
+            ->middleware('throttle:10,1')->name('kode-sekolah.import');
+        Route::get('/kode-sekolah/template', [MasterKodeSekolahController::class, 'template'])
+            ->middleware('throttle:30,1')->name('kode-sekolah.template');
     });
 
     // Master aset milik sekolah — dipakai sebagai penempatan/penanggung jawab
@@ -317,6 +321,8 @@ Route::middleware(['auth'])->group(function () {
         Route::get('/kode-barang', [KodeBarangController::class, 'index'])->name('kode-barang.index');
         Route::post('/kode-barang', [KodeBarangController::class, 'store'])->name('kode-barang.store');
         Route::post('/kode-barang/import', [KodeBarangController::class, 'import'])->middleware('throttle:10,1')->name('kode-barang.import');
+        Route::get('/kode-barang/template', [KodeBarangController::class, 'template'])
+            ->middleware('throttle:30,1')->name('kode-barang.template');
         Route::delete('/kode-barang/{kodeBarang}', [KodeBarangController::class, 'destroy'])->name('kode-barang.destroy');
     });
 

@@ -90,10 +90,16 @@ class ProfilSekolahTest extends TestCase
         $operator = $this->user($sekolah, 'op.pejabat2');
 
         $this->actingAs($operator)->put(route('master-data.profil-sekolah.update'), [
+            'alamat' => 'Jl. Raya No. 1',
+            'kota' => 'Kota Bandung',
+            'kode_pos' => '45511',
             'pejabat' => ['kepala_sekolah' => ['nama' => 'Drs. Asep', 'nip' => '19700101']],
         ])->assertRedirect();
 
         $this->actingAs($operator)->put(route('master-data.profil-sekolah.update'), [
+            'alamat' => 'Jl. Raya No. 1',
+            'kota' => 'Kota Bandung',
+            'kode_pos' => '45511',
             'pejabat' => ['kepala_sekolah' => ['nama' => '', 'nip' => '', 'pangkat' => '']],
         ])->assertRedirect();
 
@@ -122,6 +128,8 @@ class ProfilSekolahTest extends TestCase
         $this->actingAs($operator)
             ->put(route('master-data.profil-sekolah.update'), [
                 'alamat' => 'Jl. Pendidikan No. 1',
+                'kota' => 'Kota Bandung',
+                'kode_pos' => '45511',
                 'telepon' => '022-1234567',
                 'website' => 'https://smknprofil.sch.id',
                 'email' => 'info@smknprofil.sch.id',
@@ -147,6 +155,8 @@ class ProfilSekolahTest extends TestCase
                 'nama_sekolah' => 'Sekolah Diretas',
                 'npsn' => '99999999',
                 'alamat' => 'Jl. Baru',
+                'kota' => 'Kota Bandung',
+                'kode_pos' => '45511',
             ])
             ->assertRedirect();
 
@@ -163,7 +173,11 @@ class ProfilSekolahTest extends TestCase
         $operatorA = $this->user($sekolahA, 'op.profil.a');
 
         $this->actingAs($operatorA)
-            ->put(route('master-data.profil-sekolah.update'), ['alamat' => 'Alamat A'])
+            ->put(route('master-data.profil-sekolah.update'), [
+                'alamat' => 'Alamat A',
+                'kota' => 'Kota Bandung',
+                'kode_pos' => '45511',
+            ])
             ->assertRedirect();
 
         $sekolahB->refresh();
@@ -254,6 +268,8 @@ class ProfilSekolahTest extends TestCase
             ->put(route('master-data.profil-sekolah.update'), [
                 'sekolah_id' => $sekolah->id,
                 'alamat' => 'Alamat Pilihan',
+                'kota' => 'Kota Bandung',
+                'kode_pos' => '45511',
             ])
             ->assertRedirect()
             ->assertSessionHas('success');
@@ -270,6 +286,8 @@ class ProfilSekolahTest extends TestCase
             ->put(route('master-data.profil-sekolah.update'), [
                 'sekolah_id' => $sekolahA->id,
                 'alamat' => 'Alamat A',
+                'kota' => 'Kota Bandung',
+                'kode_pos' => '45511',
             ])
             ->assertRedirect();
 

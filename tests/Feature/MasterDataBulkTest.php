@@ -4,7 +4,6 @@ namespace Tests\Feature;
 
 use App\Models\Master\Jabatan;
 use App\Models\Master\Pegawai;
-use App\Models\Master\PenugasanPegawai;
 use App\Models\Master\Ruang;
 use App\Models\Master\Sekolah;
 use App\Models\PencatatanBm\InventarisUnit;
@@ -63,9 +62,10 @@ class MasterDataBulkTest extends TestCase
         $this->assertDatabaseHas('master_data_pegawai', ['nama_lengkap' => 'Siti Aminah', 'nip' => null]);
     }
 
-    public function test_jabatan_bebas_pada_tambah_banyak_disimpan_sebagai_penugasan(): void
+    public function test_jabatan_bebas_pada_tambah_banyak_disimpan_di_kolom_pegawai(): void
     {
-        // Acuan (`data_pegawai.php`) punya kolom Jabatan berupa teks bebas.
+        // Acuan (`data_pegawai.php:135-180`) menyimpan Jabatan sebagai teks
+        // bebas pada baris pegawai, bukan penugasan.
         $this->actingAs($this->operator)
             ->post(route('master-data.pegawai.massal'), [
                 'baris' => [
@@ -76,20 +76,18 @@ class MasterDataBulkTest extends TestCase
             ->assertRedirect()
             ->assertSessionHas('success', '2 data pegawai berhasil disimpan');
 
-        $budi = Pegawai::where('sekolah_id', $this->sekolah->id)->where('nama_lengkap', 'Budi Santoso')->firstOrFail();
-        $jabatan = Jabatan::where('sekolah_id', $this->sekolah->id)->where('kode', 'guru_ipa')->firstOrFail();
-
-        $this->assertSame('Guru IPA', $jabatan->nama);
-        $this->assertDatabaseHas('master_data_penugasan_pegawai', [
-            'pegawai_id' => $budi->id,
-            'jabatan_id' => $jabatan->id,
-            'selesai_menjabat' => null,
+        $this->assertDatabaseHas('master_data_pegawai', [
+            'sekolah_id' => $this->sekolah->id,
+            'nama_lengkap' => 'Budi Santoso',
+            'jabatan' => 'Guru IPA',
+        ]);
+        $this->assertDatabaseHas('master_data_pegawai', [
+            'sekolah_id' => $this->sekolah->id,
+            'nama_lengkap' => 'Siti Aminah',
+            'jabatan' => null,
         ]);
 
-        // Jabatan kosong tidak membuat penugasan apa pun.
-        $this->assertSame(1, PenugasanPegawai::where('sekolah_id', $this->sekolah->id)->count());
-
-        // Kolom JABATAN tabel memakai penugasan aktif itu.
+        // Kolom JABATAN tabel membaca kolom pegawai itu.
         $this->actingAs($this->operator)
             ->get(route('master-data.pegawai.index'))
             ->assertOk()
@@ -99,8 +97,10 @@ class MasterDataBulkTest extends TestCase
                 ->where('pegawai.1.jabatan', null));
     }
 
-    public function test_tambah_banyak_pegawai_menolak_duplikat_di_dalam_request(): void
+    public function test_tambah_banyak_pegawai_melewati_duplikat_di_dalam_request(): void
     {
+        // Acuan menyimpan baris valid dan melaporkan yang dilewati
+        // (`data_pegawai.php:135-194`).
         $this->actingAs($this->operator)
             ->post(route('master-data.pegawai.massal'), [
                 'baris' => [
@@ -108,12 +108,14 @@ class MasterDataBulkTest extends TestCase
                     ['nama_lengkap' => 'budi santoso'],
                 ],
             ])
-            ->assertSessionHasErrors('baris');
+            ->assertRedirect()
+            ->assertSessionHas('success', fn (string $pesan): bool => str_contains($pesan, '1 data pegawai berhasil disimpan')
+                && str_contains($pesan, 'tidak ditambahkan'));
 
-        $this->assertSame(0, Pegawai::count());
+        $this->assertSame(1, Pegawai::count());
     }
 
-    public function test_tambah_banyak_pegawai_menolak_nama_atau_nip_yang_sudah_ada(): void
+    public function test_tambah_banyak_pegawai_melewati_nama_atau_nip_yang_sudah_ada(): void
     {
         Pegawai::create(['sekolah_id' => $this->sekolah->id, 'nama_lengkap' => 'Budi Santoso']);
 
@@ -127,8 +129,10 @@ class MasterDataBulkTest extends TestCase
             ->post(route('master-data.pegawai.massal'), [
                 'baris' => [['nama_lengkap' => 'Budi Santoso']],
             ])
-            ->assertSessionHasErrors('baris');
+            ->assertRedirect()
+            ->assertSessionHas('error');
 
+        // "Orang Lain" tetap tersimpan; hanya baris Budi yang dilewati.
         $this->assertSame(2, Pegawai::count());
     }
 
@@ -221,15 +225,17 @@ class MasterDataBulkTest extends TestCase
         $this->assertNotNull($unit->fresh()->getOriginal('ruang_id'));
     }
 
-    public function test_tambah_banyak_ruang_menolak_nama_duplikat(): void
+    public function test_tambah_banyak_ruang_melewati_nama_duplikat(): void
     {
         Ruang::create(['sekolah_id' => $this->sekolah->id, 'nama_ruang' => 'Ruang Guru']);
 
+        // Acuan melewati duplikat dan melapor (`data_ruang.php:120-158`).
         $this->actingAs($this->operator)
             ->post(route('master-data.ruang.massal'), [
                 'baris' => [['nama_ruang' => 'ruang guru']],
             ])
-            ->assertSessionHasErrors('baris');
+            ->assertRedirect()
+            ->assertSessionHas('error');
 
         $this->assertSame(1, Ruang::count());
     }
@@ -266,7 +272,8 @@ class MasterDataBulkTest extends TestCase
             ->post(route('master-data.ruang.massal'), [
                 'baris' => [['nama_ruang' => 'RUANG GURU']],
             ])
-            ->assertSessionHasErrors('baris');
+            ->assertRedirect()
+            ->assertSessionHas('error');
 
         $this->actingAs($this->operator)
             ->post(route('master-data.pegawai.massal'), [
@@ -283,7 +290,8 @@ class MasterDataBulkTest extends TestCase
             ->post(route('master-data.pegawai.massal'), [
                 'baris' => [['nama_lengkap' => 'BUDI SANTOSO, S.PD', 'nip' => '–']],
             ])
-            ->assertSessionHasErrors('baris');
+            ->assertRedirect()
+            ->assertSessionHas('error');
     }
 
     public function test_hapus_semua_hanya_menyentuh_sekolah_sendiri(): void

@@ -45,6 +45,7 @@ class InventarisPengaturanSuratTest extends TestCase
         $this->actingAs($this->operator)
             ->put(route('master-data.profil-sekolah.update'), [
                 'alamat' => 'Jl. Klasifikasi 1',
+                'kota' => 'Kota Bandung',
                 'kode_pos' => '45511',
                 'kode_bast' => 'AR.03.05-CADISDIK.WIL-X',
                 'kode_pengembalian' => 'AR.03.06-CADISDIK.WIL-X',
@@ -81,6 +82,9 @@ class InventarisPengaturanSuratTest extends TestCase
 
         $this->actingAs($this->operator)
             ->put(route('master-data.profil-sekolah.update'), [
+                'alamat' => 'Jl. Tenant 1',
+                'kota' => 'Kota Bandung',
+                'kode_pos' => '45511',
                 'kode_bast' => 'HACK-1',
                 'sekolah_id' => $lain->id,
             ])

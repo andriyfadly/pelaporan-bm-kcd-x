@@ -197,13 +197,13 @@ export default function Index({ items, search }: Props) {
                                     Panduan Import:
                                 </div>
                                 <ul className="list-disc pl-4 space-y-1 text-[11px] text-blue-800">
-                                    <li>Gunakan file format <strong>.xlsx</strong> atau <strong>.csv</strong></li>
+                                    <li>Gunakan file format <strong>.xlsx</strong> atau <strong>.csv</strong> (`.xls` biner tidak didukung)</li>
                                     <li>Baris pertama adalah <strong>Header</strong></li>
                                     <li>Sistem menggunakan <strong>Upsert</strong> (Jika kode sama, data akan diupdate)</li>
                                 </ul>
                                 <div className="pt-1">
                                     <a
-                                        href="/templates/template_import_inventaris.xlsx"
+                                        href="/admin/kode-barang/template"
                                         download
                                         className="inline-flex items-center gap-1 text-[11px] font-bold text-blue-700 hover:text-blue-900 underline"
                                     >

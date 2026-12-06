@@ -76,14 +76,18 @@ export default function Index({ kelompok, filter, canCetak }: Props) {
                         ariaLabel="Cari data pengguna barang"
                         className="w-full sm:w-80"
                     />
-                    <a
-                        href={`/pencatatan-bm/dokumen/sensus${cari ? `?search=${encodeURIComponent(cari)}` : ''}`}
-                        target="_blank"
-                        rel="noopener"
-                        className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 px-3 py-2 text-xs font-bold text-slate-700"
-                    >
-                        <FileText className="h-3.5 w-3.5" /> Cetak PDF Sensus
-                    </a>
+                    {/* Rute sensus dijaga `cetak-inventaris-bm`; tautan tanpa
+                        izin hanya menghasilkan 403. */}
+                    {canCetak && (
+                        <a
+                            href={`/pencatatan-bm/dokumen/sensus${cari ? `?search=${encodeURIComponent(cari)}` : ''}`}
+                            target="_blank"
+                            rel="noopener"
+                            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 px-3 py-2 text-xs font-bold text-slate-700"
+                        >
+                            <FileText className="h-3.5 w-3.5" /> Cetak PDF Sensus
+                        </a>
+                    )}
                 </div>
 
                 {kelompok.length === 0 ? (
