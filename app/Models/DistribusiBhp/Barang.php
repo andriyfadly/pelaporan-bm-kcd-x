@@ -48,10 +48,15 @@ class Barang extends Model
         return $this->belongsTo(KodeRekening::class, 'kode_rekening_id');
     }
 
-    /** @return HasMany<HargaBarang, $this> */
+    /**
+     * Riwayat harga urut tertua → terbaru, sehingga `harga->last()` selalu
+     * harga terakhir yang sama dengan {@see hargaSatuanTerakhir()}.
+     *
+     * @return HasMany<HargaBarang, $this>
+     */
     public function harga(): HasMany
     {
-        return $this->hasMany(HargaBarang::class, 'barang_id');
+        return $this->hasMany(HargaBarang::class, 'barang_id')->orderBy('created_at');
     }
 
     /**
@@ -61,8 +66,8 @@ class Barang extends Model
     public function hargaSatuanTerakhir(): int
     {
         $harga = $this->relationLoaded('harga')
-            ? $this->harga->sortBy('created_at')->pluck('harga_satuan')->last()
-            : $this->harga()->orderBy('created_at')->value('harga_satuan');
+            ? $this->harga->last()?->harga_satuan
+            : $this->harga()->value('harga_satuan');
 
         return (int) ($harga ?? 0);
     }

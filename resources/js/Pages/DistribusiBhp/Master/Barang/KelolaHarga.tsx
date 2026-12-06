@@ -1,4 +1,4 @@
-import { Head, router, useForm } from '@inertiajs/react';
+import { Head, Link, router, useForm } from '@inertiajs/react';
 import { useState } from 'react';
 import AppLayout from '@/Layouts/AppLayout';
 import ConfirmDialog from '@/Components/ConfirmDialog';
@@ -93,12 +93,12 @@ export default function KelolaHarga({
                         <p className="text-sm text-slate-500 mt-1">Kelola semua harga untuk {barang.nama_barang}.</p>
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
-                        <a
+                        <Link
                             href={`${prefix}/master/barang`}
                             className="inline-flex min-h-10 flex-1 items-center justify-center gap-1.5 px-4 border border-slate-300 text-slate-700 rounded-xl text-sm font-bold hover:bg-slate-50 sm:flex-none"
                         >
                             <ArrowLeft className="w-4 h-4" /> Kembali
-                        </a>
+                        </Link>
                         <button
                             type="button"
                             onClick={() => setShowCreate(true)}

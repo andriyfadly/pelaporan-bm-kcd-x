@@ -1,4 +1,4 @@
-import { Head, router, useForm } from '@inertiajs/react';
+import { Head, Link, router, useForm, type InertiaForm } from '@inertiajs/react';
 import { useMemo, useState } from 'react';
 import AppLayout from '@/Layouts/AppLayout';
 import Modal from '@/Components/Modal';
@@ -7,6 +7,7 @@ import CardStat from '@/Components/CardStat';
 import EmptyState from '@/Components/EmptyState';
 import SearchInput from '@/Components/SearchInput';
 import { formatRupiah } from '@/Utils/format';
+import FieldLabel, { WajibNote } from '@/Components/FieldLabel';
 import { Package, Plus, Pencil, Trash2, DollarSign, Save, TrendingUp, Upload, Download } from 'lucide-react';
 
 interface HargaItem {
@@ -52,6 +53,8 @@ const EMPTY_FORM = {
     kode_rekening_id: '',
     harga_satuan: 0,
 };
+
+type BarangForm = InertiaForm<typeof EMPTY_FORM & { sumber_dana: string }>;
 
 export default function Index({
     items,
@@ -173,81 +176,93 @@ export default function Index({
         URL.revokeObjectURL(url);
     };
 
-    const fields = (form: ReturnType<typeof useForm>, isEdit: boolean) => {
+    const fields = (form: BarangForm, isEdit: boolean) => {
         const selectedRekening = kodeRekening.find((r) => r.id === form.data.kode_rekening_id);
         const kodeBarangPreview = selectedRekening?.kode_barang ?? null;
+        // Modal create dan edit hidup bersama di DOM: id harus unik per form
+        // agar htmlFor menunjuk input yang benar.
+        const id = (name: string) => `${isEdit ? 'edit' : 'create'}-${name}`;
 
         return (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="sm:col-span-2">
-                    <label className="block text-xs font-bold uppercase text-slate-500 mb-1">Kode Rekening *</label>
-                    <select
-                        value={form.data.kode_rekening_id}
-                        onChange={(e) => form.setData('kode_rekening_id', e.target.value)}
-                        className="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm bg-white"
-                    >
-                        <option value="">— Pilih Kode Rekening —</option>
-                        {kodeRekening.map((r) => (
-                            <option key={r.id} value={r.id}>{r.kode} — {r.nama}</option>
-                        ))}
-                    </select>
+                    <FieldLabel htmlFor={id('kode-rekening')} label="Kode Rekening" required className="block text-xs font-bold uppercase text-slate-500">
+                        <select
+                            id={id('kode-rekening')}
+                            value={form.data.kode_rekening_id}
+                            onChange={(e) => form.setData('kode_rekening_id', e.target.value)}
+                            className="mt-1 w-full px-3 py-2 border border-slate-300 rounded-xl text-sm bg-white"
+                        >
+                            <option value="">— Pilih Kode Rekening —</option>
+                            {kodeRekening.map((r) => (
+                                <option key={r.id} value={r.id}>{r.kode} — {r.nama}</option>
+                            ))}
+                        </select>
+                    </FieldLabel>
                     {form.errors.kode_rekening_id && <p className="text-xs text-rose-600 mt-1">{form.errors.kode_rekening_id}</p>}
                 </div>
 
                 <div className="sm:col-span-2">
-                    <label className="block text-xs font-bold uppercase text-slate-500 mb-1">Kode Barang / NUSP</label>
-                    {isEdit ? (
-                        <input
-                            value={form.data.kode_barang}
-                            readOnly
-                            className="w-full px-3 py-2 border border-slate-200 rounded-xl text-sm bg-slate-50 text-slate-600 cursor-not-allowed font-mono"
-                        />
-                    ) : (
-                        <div className="w-full px-3 py-2 border border-slate-200 rounded-xl text-sm bg-slate-50 font-mono text-slate-600">
-                            {kodeBarangPreview ? `${kodeBarangPreview}.### (otomatis)` : '— Pilih kode rekening dulu —'}
-                        </div>
-                    )}
-                    <p className="text-xs text-slate-400 mt-1">
+                    <label htmlFor={id('kode-barang')} className="block text-xs font-bold uppercase text-slate-500">Kode Barang / NUSP</label>
+                    <input
+                        id={id('kode-barang')}
+                        value={isEdit ? form.data.kode_barang : (kodeBarangPreview ? `${kodeBarangPreview}.### (otomatis)` : '')}
+                        readOnly
+                        placeholder="Otomatis"
+                        className="mt-1 w-full px-3 py-2 border border-slate-200 rounded-xl text-sm bg-slate-50 text-slate-600 cursor-not-allowed font-mono"
+                    />
+                    <p className="text-xs text-slate-500 mt-1">
                         NUSP di-generate otomatis dari kode barang kode rekening (mis. 1.1.7.01.01.001).
                     </p>
                 </div>
 
                 <div>
-                    <label className="block text-xs font-bold uppercase text-slate-500 mb-1">Satuan</label>
-                    <input
-                        value={form.data.satuan}
-                        onChange={(e) => form.setData('satuan', e.target.value)}
-                        placeholder="Unit, Pcs, Kg, Liter, dll"
-                        className="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm"
-                    />
+                    <FieldLabel htmlFor={id('satuan')} label="Satuan" className="block text-xs font-bold uppercase text-slate-500">
+                        <input
+                            id={id('satuan')}
+                            value={form.data.satuan}
+                            onChange={(e) => form.setData('satuan', e.target.value)}
+                            placeholder="Unit, Pcs, Kg, Liter, dll"
+                            className="mt-1 w-full px-3 py-2 border border-slate-300 rounded-xl text-sm"
+                        />
+                    </FieldLabel>
                     {form.errors.satuan && <p className="text-xs text-rose-600 mt-1">{form.errors.satuan}</p>}
                 </div>
 
                 <div>
-                    <label className="block text-xs font-bold uppercase text-slate-500 mb-1">Nama Barang *</label>
-                    <input
-                        value={form.data.nama_barang}
-                        onChange={(e) => form.setData('nama_barang', e.target.value)}
-                        placeholder="Masukkan nama barang"
-                        className="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm"
-                    />
+                    <FieldLabel htmlFor={id('nama-barang')} label="Nama Barang" required className="block text-xs font-bold uppercase text-slate-500">
+                        <input
+                            id={id('nama-barang')}
+                            value={form.data.nama_barang}
+                            onChange={(e) => form.setData('nama_barang', e.target.value)}
+                            placeholder="Masukkan nama barang"
+                            className="mt-1 w-full px-3 py-2 border border-slate-300 rounded-xl text-sm"
+                        />
+                    </FieldLabel>
                     {form.errors.nama_barang && <p className="text-xs text-rose-600 mt-1">{form.errors.nama_barang}</p>}
                 </div>
 
                 {!isEdit && (
                     <div className="sm:col-span-2">
-                        <label className="block text-xs font-bold uppercase text-slate-500 mb-1">Harga Satuan *</label>
-                        <input
-                            type="number"
-                            value={form.data.harga_satuan}
-                            onChange={(e) => form.setData('harga_satuan', Number(e.target.value))}
-                            placeholder="Masukkan harga satuan"
-                            className="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm"
-                        />
+                        <FieldLabel htmlFor={id('harga-satuan')} label="Harga Satuan" required className="block text-xs font-bold uppercase text-slate-500">
+                            <input
+                                id={id('harga-satuan')}
+                                type="number"
+                                min={1}
+                                inputMode="numeric"
+                                value={form.data.harga_satuan === 0 ? '' : form.data.harga_satuan}
+                                onChange={(e) => form.setData('harga_satuan', Number(e.target.value))}
+                                placeholder="Contoh: 55000"
+                                className="mt-1 w-full px-3 py-2 border border-slate-300 rounded-xl text-sm"
+                            />
+                        </FieldLabel>
                         {form.errors.harga_satuan && <p className="text-xs text-rose-600 mt-1">{form.errors.harga_satuan}</p>}
-                        <p className="text-xs text-slate-400 mt-1">Harga referensi; harga aktual bisa berbeda saat penerimaan.</p>
+                        <p className="text-xs text-slate-500 mt-1">Harga referensi; harga aktual bisa berbeda saat penerimaan.</p>
                     </div>
                 )}
+                <div className="sm:col-span-2">
+                    <WajibNote />
+                </div>
             </div>
         );
     };
@@ -338,12 +353,12 @@ export default function Index({
                                                 </div>
                                             </div>
                                             <div className="grid grid-cols-3 gap-2">
-                                                <a
+                                                <Link
                                                     href={`${prefix}/master/barang/${item.id}/kelola-harga`}
                                                     className="inline-flex min-h-10 items-center justify-center rounded-xl text-sm font-bold text-white bg-emerald-600"
                                                 >
                                                     Harga
-                                                </a>
+                                                </Link>
                                                 <button
                                                     type="button"
                                                     onClick={() => openEdit(item)}
@@ -395,7 +410,7 @@ export default function Index({
                                                                 )}
                                                             </div>
                                                         ) : (
-                                                            <span className="text-slate-400">-</span>
+                                                            <span className="text-slate-500">-</span>
                                                         )}
                                                     </td>
                                                     <td className="py-3 px-4 text-slate-600">{item.satuan ?? '-'}</td>
@@ -412,7 +427,7 @@ export default function Index({
                                                                 </span>
                                                             </div>
                                                         ) : (
-                                                            <span className="text-slate-400">-</span>
+                                                            <span className="text-slate-500">-</span>
                                                         )}
                                                     </td>
                                                     <td className="py-3 px-4">
@@ -422,17 +437,17 @@ export default function Index({
                                                                 <span className="text-xs text-slate-500">{item.kode_rekening.nama}</span>
                                                             </div>
                                                         ) : (
-                                                            <span className="text-slate-400">-</span>
+                                                            <span className="text-slate-500">-</span>
                                                         )}
                                                     </td>
                                                     <td className="py-3 px-4">
                                                         <div className="flex items-center justify-end gap-2">
-                                                            <a
+                                                            <Link
                                                                 href={`${prefix}/master/barang/${item.id}/kelola-harga`}
                                                                 className="inline-flex min-h-9 items-center gap-1 px-2.5 rounded-lg text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700"
                                                             >
                                                                 <DollarSign className="w-3.5 h-3.5" /> Kelola Harga
-                                                            </a>
+                                                            </Link>
                                                             <button
                                                                 type="button"
                                                                 onClick={() => openEdit(item)}
@@ -506,8 +521,9 @@ export default function Index({
                     </div>
 
                     <div>
-                        <label className="block text-xs font-bold uppercase text-slate-500 mb-1">File Excel (.xlsx/.xls)</label>
+                        <label htmlFor="import-file" className="block text-xs font-bold uppercase text-slate-500 mb-1">File Excel (.xlsx/.xls)</label>
                         <input
+                            id="import-file"
                             type="file"
                             accept=".xlsx,.xls"
                             onChange={(e) => setImportFile(e.target.files?.[0] ?? null)}
