@@ -53,4 +53,17 @@ class Barang extends Model
     {
         return $this->hasMany(HargaBarang::class, 'barang_id');
     }
+
+    /**
+     * Harga master terakhir (0 bila belum ada harga). Dipakai sebagai snapshot
+     * harga pada detail pengajuan agar laporan pengeluaran tidak bernilai 0.
+     */
+    public function hargaSatuanTerakhir(): int
+    {
+        $harga = $this->relationLoaded('harga')
+            ? $this->harga->sortBy('created_at')->pluck('harga_satuan')->last()
+            : $this->harga()->orderBy('created_at')->value('harga_satuan');
+
+        return (int) ($harga ?? 0);
+    }
 }

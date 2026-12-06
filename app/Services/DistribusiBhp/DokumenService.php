@@ -96,11 +96,19 @@ class DokumenService
                 $tanggal->toDateString(),
             );
 
+            $nomorNota = null;
+
             foreach (self::JENIS_WAJIB as $jenis) {
+                $nomor = $this->nomor->generate($jenis, $pengajuan->sumber_dana, $tahun, $bulan);
+
+                if ($jenis === 'nota_permintaan') {
+                    $nomorNota = $nomor;
+                }
+
                 Dokumen::create([
                     'bhp_pengajuan_id' => $pengajuan->id,
                     'jenis' => $jenis,
-                    'nomor' => $this->nomor->generate($jenis, $pengajuan->sumber_dana, $tahun, $bulan),
+                    'nomor' => $nomor,
                     'tanggal_titimangsa' => $tanggal,
                     'payload' => [
                         'sumber_dana' => $pengajuan->sumber_dana,
@@ -109,6 +117,13 @@ class DokumenService
                         'koordinator' => $koordinator,
                     ],
                 ]);
+            }
+
+            // Nomor Nota Permintaan adalah identitas resmi pengajuan di seluruh
+            // laporan. Isi hanya bila kosong: data demo/legacy yang sudah punya
+            // nomor sendiri tidak boleh berubah.
+            if ($pengajuan->nomor_pengajuan === null) {
+                $pengajuan->update(['nomor_pengajuan' => $nomorNota]);
             }
 
             return $pengajuan;

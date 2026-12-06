@@ -49,7 +49,7 @@ memasang guard `pastikanBukanPembuat()` yang menolak approve/reject bila
 reviewer adalah pembuat pengajuan (defense-in-depth selain RBAC). Terverifikasi
 `BhpHttpFlowTest::test_operator_tidak_dapat_approve_pengajuan_sendiri`.
 
-### Pencatatan BM (9 permission)
+### Pencatatan BM (10 permission)
 
 `PeranDanHakAksesSeeder` memberi `admin_kcd` **seluruh** permission Pencatatan BM
 kecuali `sinkronisasi-inventaris-bm`; pembatasan datanya bukan di matriks ini
@@ -250,5 +250,5 @@ Rute log error (`/admin/log-error` via opcodesio/log-viewer): `role:super_admin`
 - [ ] `TURNSTILE_ENABLED=true` + key valid; HTTPS + cookie secure
 - [ ] `composer audit` bersih; `npm audit` ditinjau
 - [ ] Backup DB terjadwal & pernah diuji restore
-- [x] Test regresi: `php artisan test --compact` (1180 test, 7811 assertion), `npx tsc --noEmit`, Pint
+- [x] Test regresi: `php artisan test --compact` (1234 test lulus, 6 skipped, 8258 assertion), `npx tsc --noEmit`, Pint
 - [ ] `composer test-coverage` tetap wajib dijalankan sebagai gate coverage sebelum merge

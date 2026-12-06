@@ -66,8 +66,11 @@
 | Batch PDF | **ZIP berisi satu PDF per dokumen** (bukan satu PDF gabungan: Dompdf tidak mendukung `@page` bernama sehingga ukuran/orientasi tiap jenis akan hilang); histori di `bhp_{bos,bopd}_batch_dokumen` |
 | Lunas Bayar | Barang sudah datang tetapi transaksi keuangannya belum terjadi (kwitansi kosong / `tanggal_pembayaran` null atau setelah akhir bulan laporan). Bukan tanda sudah dibayar |
 | Buku Penerimaan | Rekap barang masuk per bulan (tanggal, BAST, nota/invoice, penyedia, barang, jumlah, harga, nilai, keterangan). Tersedia sebagai halaman, Excel, dan PDF |
-| Buku pengeluaran | Laporan item yang sudah approved beserta keperluan |
-| Buku penyaluran | Dokumen/laporan penyaluran BHP |
+| Buku pengeluaran | Laporan item yang sudah approved beserta harga satuan & nilai total dari snapshot FIFO saat approval |
+| Buku penyaluran | Dokumen/laporan penyaluran BHP (harga & nilai ikut snapshot FIFO saat approval) |
+| FIFO (First In First Out) | Metode penilaian BHP: unit keluar diambil dari penerimaan tertua yang masih bersisa, urut tanggal efektif penerimaan. Layer dihitung ulang saat approval; nilai yang sudah tersimpan tidak berubah oleh penerimaan baru. Implementasi: `App\Services\DistribusiBhp\FifoService` |
+| Harga snapshot | `pengajuan_detail.harga_satuan` diisi harga master saat pengajuan dibuat sebagai perkiraan, lalu **ditimpa saat approval** dengan rata-rata FIFO (nilai / jumlah). `pengajuan_detail.nilai_total` menyimpan nilai FIFO eksak. Baris lama tanpa `nilai_total` memakai kuantitas x harga snapshot |
+| Nilai persediaan | Nilai layer **FIFO** yang belum terpakai sampai akhir periode (fallback harga master bila layer tidak bernilai). Reservasi tidak dikurangkan karena barangnya belum keluar gudang. Metode penilaian: `App\Services\DistribusiBhp\FifoService` |
 | Kartu barang | Profil barang + mutasi masuk/keluar (tanpa saldo berjalan) |
 | Kartu persediaan | Mutasi kronologis **dengan saldo berjalan** per barang |
 | Pejabat sekolah | Penandatangan dokumen (kepala sekolah, wakasek sarpras, pembantu pengurus barang). Tidak lagi tabel sendiri: diambil dari `master_data_penugasan_pegawai` pada jabatan berkode terkait |

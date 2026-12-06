@@ -49,8 +49,10 @@ class LaporanController extends Controller
             isset($validated['bulan']) ? (int) $validated['bulan'] : null,
         );
 
-        $bulanAwal = (int) ($validated['bulan_awal'] ?? 1);
-        $bulanAkhir = (int) ($validated['bulan_akhir'] ?? 12);
+        // Default rentang = bulan laporan terpilih, supaya "Tutup" rekonsiliasi
+        // menunjukkan posisi yang sama dengan tabel stok di halaman yang sama.
+        $bulanAwal = (int) ($validated['bulan_awal'] ?? $periode->bulan);
+        $bulanAkhir = (int) ($validated['bulan_akhir'] ?? $periode->bulan);
 
         if ($bulanAwal > $bulanAkhir) {
             throw ValidationException::withMessages([

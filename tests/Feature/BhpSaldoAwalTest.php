@@ -169,6 +169,69 @@ class BhpSaldoAwalTest extends TestCase
         $this->assertSame(1, Penerimaan::count());
     }
 
+    public function test_store_saldo_awal_barang_baru_menambah_header_periode_yang_sama(): void
+    {
+        $operator = $this->operator($this->sekolah());
+        $kertas = $this->barang('BOS', 'Kertas HVS');
+        $pulpen = $this->barang('BOS', 'Pulpen Biru');
+
+        $this->actingAs($operator)
+            ->post(route('distribusi-bhp.bos.saldo-awal.store'), [
+                'sumber_dana' => 'BOS',
+                'periode_tahun' => 2026,
+                'details' => [['barang_id' => $kertas->id, 'jumlah' => 5, 'harga_satuan' => 1000]],
+            ])
+            ->assertRedirect();
+
+        // Barang lain pada periode yang sama harus bergabung ke header yang ada,
+        // bukan ditolak "sudah ada" dan bukan membuat header kedua.
+        $this->actingAs($operator)
+            ->post(route('distribusi-bhp.bos.saldo-awal.store'), [
+                'sumber_dana' => 'BOS',
+                'periode_tahun' => 2026,
+                'details' => [['barang_id' => $pulpen->id, 'jumlah' => 7, 'harga_satuan' => 2000]],
+            ])
+            ->assertRedirect()
+            ->assertSessionHasNoErrors();
+
+        $this->assertSame(1, Penerimaan::count(), 'Satu header per sekolah + periode.');
+        $this->assertSame(2, PenerimaanDetail::count());
+        $this->assertSame(5, app(StokService::class)->fisik($kertas));
+        $this->assertSame(7, app(StokService::class)->fisik($pulpen));
+    }
+
+    public function test_import_saldo_awal_menambah_barang_baru_ke_periode_yang_sudah_ada(): void
+    {
+        $operator = $this->operator($this->sekolah());
+        $lama = $this->barang('BOS', 'Kertas HVS');
+        $baru = $this->barang('BOS', 'Pulpen Biru');
+
+        $this->actingAs($operator)
+            ->post(route('distribusi-bhp.bos.saldo-awal.store'), [
+                'sumber_dana' => 'BOS',
+                'periode_tahun' => 2026,
+                'details' => [['barang_id' => $lama->id, 'jumlah' => 10, 'harga_satuan' => 1000]],
+            ])
+            ->assertRedirect();
+
+        $file = $this->xlsx([
+            ['Kode Barang*', 'Jumlah*', 'Harga Satuan*', 'Merek/Tipe', 'Keterangan'],
+            [$baru->kode_barang, 4, 1500, '', ''],
+        ]);
+
+        $this->actingAs($operator)
+            ->post(route('distribusi-bhp.bos.saldo-awal.import'), [
+                'file' => $file,
+                'sumber_dana' => 'BOS',
+                'periode_tahun' => 2026,
+            ])
+            ->assertSessionHas('success');
+
+        $this->assertSame(1, Penerimaan::count(), 'Impor bergabung ke header periode yang sudah ada.');
+        $this->assertSame(2, PenerimaanDetail::count());
+        $this->assertSame(4, app(StokService::class)->fisik($baru));
+    }
+
     public function test_store_saldo_awal_periode_lain_untuk_barang_sama_diizinkan(): void
     {
         $operator = $this->operator($this->sekolah());

@@ -3,9 +3,8 @@ import { useState } from 'react';
 import AppLayout from '@/Layouts/AppLayout';
 import EmptyState from '@/Components/EmptyState';
 import PeriodeFilter, { periodeQuery, type PeriodeValue } from '@/Components/PeriodeFilter';
-import { BULAN_LIST } from '@/Utils/format';
+import { BULAN_LIST, formatRupiah, formatTanggalTabel } from '@/Utils/format';
 import { AlertTriangle, FileSpreadsheet } from 'lucide-react';
-import { formatTanggalTabel } from '@/Utils/format';
 
 interface StokRow {
     barang_id: string;
@@ -16,6 +15,9 @@ interface StokRow {
     terpakai: number;
     reservasi: number;
     tersedia: number;
+    fisik_nyata: number;
+    harga_satuan: number;
+    nilai_total: number;
 }
 
 interface PengeluaranRow {
@@ -150,6 +152,9 @@ export default function Index({
                                             <div><dt className="text-slate-500">Reservasi</dt><dd className="font-semibold text-slate-800">{row.reservasi}</dd></div>
                                             <div><dt className="text-slate-500">Tersedia</dt><dd className="font-bold text-emerald-700">{row.tersedia}</dd></div>
                                         </dl>
+                                        <div className="text-xs text-slate-500">
+                                            Nilai persediaan: <span className="font-semibold text-slate-800">{formatRupiah(row.nilai_total)}</span>
+                                        </div>
                                     </li>
                                 ))}
                             </ul>
@@ -163,6 +168,7 @@ export default function Index({
                                             <th className="text-right py-3 px-4">Terpakai</th>
                                             <th className="text-right py-3 px-4">Reservasi</th>
                                             <th className="text-right py-3 px-4">Tersedia</th>
+                                            <th className="text-right py-3 px-4 whitespace-nowrap">Nilai (Rp)</th>
                                         </tr>
                                     </thead>
                                     <tbody className="divide-y divide-slate-100">
@@ -173,6 +179,7 @@ export default function Index({
                                                 <td className="py-3 px-4 text-right">{row.terpakai}</td>
                                                 <td className="py-3 px-4 text-right">{row.reservasi}</td>
                                                 <td className="py-3 px-4 text-right font-bold">{row.tersedia}</td>
+                                                <td className="py-3 px-4 text-right whitespace-nowrap">{formatRupiah(row.nilai_total)}</td>
                                             </tr>
                                         ))}
                                     </tbody>

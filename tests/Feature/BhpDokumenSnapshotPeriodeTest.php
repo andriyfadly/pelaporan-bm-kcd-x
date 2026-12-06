@@ -116,7 +116,7 @@ class BhpDokumenSnapshotPeriodeTest extends TestCase
         return $pengajuan->fresh();
     }
 
-    public function test_buku_pengeluaran_memakai_nomor_dokumen_nota_bila_nomor_pengajuan_kosong(): void
+    public function test_nomor_pengajuan_diisi_dari_nota_saat_approval(): void
     {
         $this->terima(50, '2026-06-01');
         $pengajuan = $this->pengajuanDisetujui(5, '2026-07-05');
@@ -125,7 +125,23 @@ class BhpDokumenSnapshotPeriodeTest extends TestCase
         $rows = app(LaporanService::class)
             ->bukuPengeluaran('BOS', $this->sekolah->id, Periode::bulan(2026, 7));
 
-        $this->assertNull($pengajuan->fresh()->nomor_pengajuan, 'Kolom nomor pengajuan memang tidak diisi.');
+        $this->assertSame($nota->nomor, $pengajuan->fresh()->nomor_pengajuan);
+        $this->assertSame($nota->nomor, $rows[0]['nomor_pengajuan']);
+        $this->assertSame($nota->nomor, $rows[0]['nomor_dokumen']);
+    }
+
+    public function test_buku_pengeluaran_memakai_nomor_nota_bila_nomor_pengajuan_kosong(): void
+    {
+        $this->terima(50, '2026-06-01');
+        $pengajuan = $this->pengajuanDisetujui(5, '2026-07-05');
+        $nota = $pengajuan->dokumen()->where('jenis', 'nota_permintaan')->firstOrFail();
+
+        // Simulasi data lama: pengajuan disetujui sebelum nomor disimpan.
+        $pengajuan->update(['nomor_pengajuan' => null]);
+
+        $rows = app(LaporanService::class)
+            ->bukuPengeluaran('BOS', $this->sekolah->id, Periode::bulan(2026, 7));
+
         $this->assertSame($nota->nomor, $rows[0]['nomor_pengajuan']);
         $this->assertSame($nota->nomor, $rows[0]['nomor_dokumen']);
     }

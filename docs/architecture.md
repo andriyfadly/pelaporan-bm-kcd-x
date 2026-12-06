@@ -64,11 +64,11 @@ app/
     DistribusiBhp/            # Dashboard, Pengajuan, ReviewPengajuan, Barang,
                               # KodeRekening, Penyedia, Penerimaan, SaldoAwal,
                               # Dokumen, Laporan, Settings, Divisi
-    PencatatanBm/             # 13 controller: Dashboard, Inventaris,
+    PencatatanBm/             # 14 controller: Dashboard, Inventaris,
                               # PendaftaranInventaris, Penyaluran, Mutasi,
-                              # Pengembalian, DataPengguna, DokumenInventaris,
-                              # BeritaAcara, Penomoran, RekapPenyaluran,
-                              # Sync, UnitInventaris
+                              # Pengembalian, DataPengguna, DataBarang,
+                              # DokumenInventaris, BeritaAcara, Penomoran,
+                              # RekapPenyaluran, Sync, UnitInventaris
   Listeners/CatatLoginLogout.php   # log login/logout (Event::listen di provider)
   Models/
     Master/{Sekolah,KodeBarang,Pegawai,Ruang,Jabatan,PenugasanPegawai}
@@ -234,9 +234,9 @@ dijaga foreign key di level database (lihat `docs/database.md` §6).
 | `StokService` | Hitung stok 4-tier; `submit` (buat reservasi), `applyApprove` (tanpa transaction sendiri), `approve`, `reject`, `rekapPerBarang` (agregasi 4-tier semua barang dalam 3 query grouped untuk laporan, anti N+1) |
 | `NomorDokumenService` | Generate nomor atomic `{urut:3}/BHP/{kode}/{dana}/{romawi}/{tahun}` dengan `lockForUpdate`; insert row sequence pertama anti-race (catch `UniqueConstraintViolationException` → lock row pemenang) |
 | `DokumenService` | `approveDanGenerate` (validasi pejabat + approve + dokumen wajib dalam satu transaction), `generateTambahan` (idempotent per jenis, hanya untuk pengajuan `approved`); snapshot payload selalu ter-scope `sekolah_id` pengajuan dan menyertakan snapshot `penandatangan` |
-| `LaporanService` | `laporanStok` (via `rekapPerBarang`), `bukuPengeluaran`, `kartuBarang`, `kartuPersediaan` (saldo berjalan; filter sumber dana + sekolah di query DB, bukan collection PHP) |
+| `LaporanService` | `laporanStok` (via `rekapPerBarang`, termasuk harga & nilai persediaan), `bukuPenerimaan`, `bukuPengeluaran` (harga snapshot + fallback master), `kartuPersediaan` (saldo berjalan), `rekonsiliasiBulanan`; semua memakai tanggal efektif yang sama dan dibatasi akhir periode atau hari ini; filter sumber dana + sekolah di query DB, bukan collection PHP |
 | `SettingsService` | Satu baris `bhp_{dana}_settings` per sumber dana; `get`/`update` selalu di dalam konteks `SumberDana::dengan()` (tidak menetapkan `$aktif` secara permanen); format nomor, preferensi PDF **hardcode a4/portrait** (ukuran & orientasi tetap per jenis dokumen, bukan user-configurable) |
-| `SaldoAwalService` | Lifecycle saldo awal: `create` (header tunggal per sekolah+dana+periode, partial unique index sebagai jaring race), `deleteDetail` (hapus satu barang, bersihkan header yatim), `delete` (hapus seluruh saldo awal); menolak hapus bila barang dipakai pengajuan `submitted`/`approved` (scope per sekolah + sumber dana) |
+| `SaldoAwalService` | Lifecycle saldo awal: `create` (satu header per sekolah+dana+periode; barang baru pada periode yang sudah ada **ditambahkan ke header itu** dengan `lockForUpdate`, hanya barang duplikat yang ditolak; partial unique index sebagai jaring race), `deleteDetail` (hapus satu barang, bersihkan header yatim), `delete` (hapus seluruh saldo awal); menolak hapus bila barang dipakai pengajuan `submitted`/`approved` (scope per sekolah + sumber dana) |
 
 **Pemetaan sumber dana.** `App\Support\DistribusiBhp\SumberDana` adalah sumber
 kebenaran tunggal untuk pemisahan tabel per dana: `tabel($suffix, $dana)`
@@ -262,7 +262,7 @@ transaction sendiri agar caller (mis. `DokumenService`) dapat membungkus approve
 
 ## 6. Frontend
 
-### 6.1 Inventaris halaman Inertia (55 file `.tsx`)
+### 6.1 Inventaris halaman Inertia (56 file `.tsx`)
 
 Halaman dirender controller lewat `Inertia::render('<Nama>')`; nama string itu
 adalah path di bawah `resources/js/Pages/`. Dua halaman tidak lewat
@@ -287,7 +287,7 @@ adalah path di bawah `resources/js/Pages/`. Dua halaman tidak lewat
 | `PelaporanBm/Realisasi/Index` | `RealisasiController::index` |
 | `PelaporanBm/Rekapan/Index` | `RekapanController::index` |
 | `PelaporanBm/Cetak/Index` | `CetakController::show` |
-| **Pencatatan BM (13)** | |
+| **Pencatatan BM (14)** | |
 | `PencatatanBm/Dashboard` | `DashboardController::index` |
 | `PencatatanBm/Inventaris/Index` | `InventarisController::index` |
 | `PencatatanBm/Inventaris/Show` | `InventarisController::show` |
@@ -296,6 +296,7 @@ adalah path di bawah `resources/js/Pages/`. Dua halaman tidak lewat
 | `PencatatanBm/Mutasi/Index` | `MutasiController::index` |
 | `PencatatanBm/Pengembalian/Index` | `PengembalianController::index` |
 | `PencatatanBm/Pengguna/Index` | `DataPenggunaController::index` |
+| `PencatatanBm/DataBarang/Index` | `DataBarangController::index` |
 | `PencatatanBm/Dokumen/Index` | `DokumenInventarisController::index` |
 | `PencatatanBm/BukuInventaris/Index` | `DokumenInventarisController::halamanBukuInventaris` |
 | `PencatatanBm/BeritaAcara/Index` | `BeritaAcaraController::index` |
@@ -359,7 +360,7 @@ adalah path di bawah `resources/js/Pages/`. Dua halaman tidak lewat
 
 ## 7. Testing & Kualitas
 
-- 1180 test / 7811 assertions (116 file Feature+Unit, 36 di antaranya BHP):
+- 1234 test lulus / 6 skipped / 8258 assertions (118 file Feature+Unit, 37 di antaranya BHP):
   Feature per modul + Unit (Fortify, relasi, gate, rate limit). DB SQLite
   in-memory (`phpunit.xml`), seed `PeranDanHakAksesSeeder` per test.
 - Gate: `composer test` (cepat), `composer test-coverage` (Xdebug; total ≥ 80%
@@ -390,6 +391,8 @@ adalah path di bawah `resources/js/Pages/`. Dua halaman tidak lewat
 | `source_id` pada penerimaan | `no_bast` tidak unik di data legacy; jadikan kunci idempotensi impor |
 | Foreign key DB untuk seluruh relasi BHP (2026-10-08, diterapkan ulang saat split 2026-10-12) | Mencegah orphan record di level database: detail/dokumen cascade, histori master restrict, `users.divisi_id` set null |
 | Snapshot payload dokumen ter-scope sekolah pengajuan | Payload stok opname/buku tidak pernah memuat data sekolah lain (audit 2026-10-08) |
+| Nilai pengeluaran FIFO di-snapshot di `pengajuan_detail` (`nilai_total` + `harga_satuan`) | Dibutuhkan output rupiah di Buku Pengeluaran/Penyaluran; FIFO dinilai saat approval agar reprint tidak berubah saat ada penerimaan baru. Lookup hidup akan mengubah nilai historis |
+| Semua pembacaan stok & laporan dibatasi hari ini | Penerimaan/pengajuan bertanggal masa depan tidak boleh menambah stok tersedia atau masuk buku sebelum tanggalnya; satu aturan tanggal untuk stok, kartu, buku, dan rekonsiliasi |
 | Singleton settings per sumber dana via partial unique index | `get`/`create` bersamaan tidak menghasilkan dua baris settings; BOS & BOPD terpisah |
 | Dokumen PDF per jenis template (8 Blade terpisah) + `DokumenController::VIEW`/`PAPER` map | Struktur kolom, kop surat, signature berbeda per jenis; paper/orientasi hardcode — bukan konfigurasi user |
 | Format cetak mengikuti template baku `sistem-manajemen-aset`, **tidak diseragamkan** | Surat Permintaan & tiga buku besar memang tanpa kop; stok opname F4; dikunci `BhpPdfFormatTest` lewat `MediaBox` PDF jadi |

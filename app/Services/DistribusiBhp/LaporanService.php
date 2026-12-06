@@ -24,7 +24,10 @@ use RuntimeException;
  */
 class LaporanService
 {
-    public function __construct(private readonly StokService $stok) {}
+    public function __construct(
+        private readonly StokService $stok,
+        private readonly FifoService $fifo,
+    ) {}
 
     /**
      * Laporan stok 4-tier per barang untuk satu sumber dana, scoped sekolah.
@@ -36,26 +39,42 @@ class LaporanService
     {
         return SumberDana::dengan($sumberDana, function () use ($sekolahId, $periode): array {
             $barangs = Barang::orderBy('nama_barang')->get();
-            $rekap = $this->stok->rekapPerBarang($barangs, $sekolahId, $periode?->sampai());
-            $harga = $this->hargaSatuanPerBarang($barangs->pluck('id')->all(), $sekolahId, $periode);
+            $sampai = $periode?->sampai() ?? now()->toDateString();
+            $rekap = $this->stok->rekapPerBarang($barangs, $sekolahId, $sampai);
+            $nilaiSisa = $this->fifo->nilaiPersediaanBanyak($barangs, $sekolahId, $sampai);
+
+            // Penerimaan lama tanpa harga (harga 0) membuat nilai layer 0.
+            // Untuk baris seperti itu pakai harga master terakhir, aturan yang
+            // sama dengan buku pengeluaran, agar stok tidak tampil senilai 0.
+            $master = $this->hargaMasterTerakhir(
+                $barangs->filter(fn (Barang $b): bool => (int) ($nilaiSisa[(string) $b->id] ?? 0) === 0)
+                    ->pluck('id')
+                    ->all(),
+            );
 
             return $barangs
-                ->map(function (Barang $barang) use ($rekap, $harga): array {
-                    $satuanHarga = $harga[(string) $barang->id] ?? 0;
-
+                ->map(function (Barang $barang) use ($rekap, $nilaiSisa, $master): array {
                     // Fisik nyata = barang masuk dikurangi yang sudah disetujui
                     // keluar. Reservasi belum keluar gudang, jadi tidak dikurangi.
                     $fisikNyata = max(0, $rekap[$barang->id]['fisik'] - $rekap[$barang->id]['terpakai']);
+
+                    // Nilai persediaan = nilai layer FIFO yang belum terpakai.
+                    // Harga satuan yang ditampilkan adalah rata-rata per unit.
+                    $nilai = (int) ($nilaiSisa[(string) $barang->id] ?? 0);
+
+                    if ($nilai === 0 && $fisikNyata > 0) {
+                        $nilai = $fisikNyata * (int) ($master[(string) $barang->id] ?? 0);
+                    }
 
                     return [
                         'barang_id' => $barang->id,
                         'kode_barang' => $barang->kode_barang,
                         'nama_barang' => $barang->nama_barang,
                         'satuan' => $barang->satuan,
-                        'harga_satuan' => $satuanHarga,
+                        'harga_satuan' => $fisikNyata > 0 ? (int) round($nilai / $fisikNyata) : 0,
                         ...$rekap[$barang->id],
                         'fisik_nyata' => $fisikNyata,
-                        'nilai_total' => $fisikNyata * $satuanHarga,
+                        'nilai_total' => $nilai,
                     ];
                 })
                 ->all();
@@ -63,48 +82,24 @@ class LaporanService
     }
 
     /**
-     * Harga satuan per barang untuk laporan.
-     *
-     * Sumber utama: rata-rata tertimbang penerimaan efektif (nilai_total /
-     * jumlah) sampai akhir periode — mencerminkan harga beli nyata pada periode
-     * itu. Cadangan: harga master terakhir bila belum ada penerimaan bernilai.
+     * Harga master terakhir per barang (satu query untuk semua barang).
      *
      * @param  list<string>  $barangIds
      * @return array<string,int>
      */
-    private function hargaSatuanPerBarang(array $barangIds, ?string $sekolahId, ?Periode $periode): array
+    private function hargaMasterTerakhir(array $barangIds): array
     {
         if ($barangIds === []) {
             return [];
         }
 
-        $agregat = PenerimaanDetail::whereIn('barang_id', $barangIds)
-            ->where('jumlah', '>', 0)
-            ->when($sekolahId !== null, fn ($q) => $q->whereHas('penerimaan', fn ($p) => $p->where('sekolah_id', $sekolahId)))
-            ->when($periode !== null, fn ($q) => $q->whereHas('penerimaan', fn ($p) => $p->efektifSampai($periode->sampai())))
-            ->groupBy('barang_id')
-            ->selectRaw('barang_id, sum(nilai_total) as nilai, sum(jumlah) as jumlah')
-            ->get()
-            ->mapWithKeys(fn ($row): array => [
-                (string) $row['barang_id'] => (int) $row['jumlah'] > 0
-                    ? (int) round((int) $row['nilai'] / (int) $row['jumlah'])
-                    : 0,
-            ]);
-
-        $master = HargaBarang::query()
+        return HargaBarang::query()
             ->whereIn('barang_id', $barangIds)
             ->orderBy('created_at')
             ->get(['barang_id', 'harga_satuan'])
             ->groupBy('barang_id')
-            ->map(fn ($rows): int => (int) $rows->last()->harga_satuan);
-
-        $hasil = [];
-        foreach ($barangIds as $id) {
-            $nilai = $agregat[(string) $id] ?? 0;
-            $hasil[(string) $id] = $nilai > 0 ? $nilai : (int) ($master[(string) $id] ?? 0);
-        }
-
-        return $hasil;
+            ->map(fn ($rows): int => (int) $rows->last()->harga_satuan)
+            ->all();
     }
 
     /**
@@ -185,7 +180,7 @@ class LaporanService
     public function bukuPengeluaran(string $sumberDana, ?string $sekolahId = null, ?Periode $periode = null): array
     {
         return SumberDana::dengan($sumberDana, function () use ($sekolahId, $periode): array {
-            return PengajuanDetail::query()
+            $details = PengajuanDetail::query()
                 ->with([
                     'pengajuan:id,tanggal,created_at,nomor_pengajuan,status,sekolah_id,divisi_id',
                     'pengajuan.divisi:id,nama',
@@ -195,18 +190,30 @@ class LaporanService
                 ->whereHas('pengajuan', fn ($q) => $q
                     ->where('status', 'approved')
                     ->when($sekolahId !== null, fn ($w) => $w->where('sekolah_id', $sekolahId))
-                    ->when($periode !== null, fn ($w) => $w->dalamPeriode($periode)))
-                ->whereNotNull('jumlah_disetujui')
-                ->get()
-                ->map(function (PengajuanDetail $detail) {
+                    ->when(
+                        $periode !== null,
+                        fn ($w) => $w->dalamPeriode($periode),
+                        fn ($w) => $w->efektifSampai(now()->toDateString()),
+                    ))
+                ->where('jumlah_disetujui', '>', 0)
+                ->get();
+
+            // Baris lama tidak punya snapshot harga; pakai harga master terakhir
+            // agar buku pengeluaran tidak mencetak Rp 0.
+            $hargaFallback = $this->hargaMasterTerakhir(
+                $details->whereNull('harga_satuan')->pluck('barang_id')->filter()->unique()->values()->all(),
+            );
+
+            return $details
+                ->map(function (PengajuanDetail $detail) use ($hargaFallback) {
                     $pengajuan = $detail->pengajuan;
                     $barang = $detail->barang;
                     $jumlah = (int) $detail->jumlah_disetujui;
-                    $harga = (int) $detail->harga_satuan;
+                    $harga = (int) ($detail->harga_satuan ?? $hargaFallback[(string) $detail->barang_id] ?? 0);
 
-                    // `nomor_pengajuan` tidak pernah diisi; nomor Nota Permintaan
-                    // yang selalu dibuat saat approval adalah identitas praktis
-                    // pengajuan di buku pengeluaran.
+                    // `nomor_pengajuan` diisi saat approval (nomor Nota
+                    // Permintaan). Fallback lookup dokumen hanya untuk data lama
+                    // yang disetujui sebelum kolom itu diisi.
                     $nomor = $pengajuan?->nomor_pengajuan
                         ?: $pengajuan?->dokumen->firstWhere('jenis', 'nota_permintaan')?->nomor;
 
@@ -222,7 +229,11 @@ class LaporanService
                         'satuan' => $barang?->satuan,
                         'jumlah' => $jumlah,
                         'harga_satuan' => $harga,
-                        'nilai_total' => $jumlah * $harga,
+                        // Nilai eksak hasil FIFO saat approval. Baris lama
+                        // (sebelum kolom ini ada) tetap kuantitas x harga.
+                        'nilai_total' => $detail->nilai_total !== null
+                            ? (int) $detail->nilai_total
+                            : $jumlah * $harga,
                         'penerima' => $pengajuan?->divisi?->nama,
                         'keperluan' => $detail->keperluan,
                         'keterangan' => $detail->keperluan,
@@ -260,8 +271,8 @@ class LaporanService
             $masuk = PenerimaanDetail::where('barang_id', $barang->id)
                 ->whereHas('penerimaan', fn ($q) => $q
                     ->when($sekolahId !== null, fn ($w) => $w->where('sekolah_id', $sekolahId))
-                    ->when($periode !== null, fn ($w) => $w->efektifSampai($periode->sampai())))
-                ->with('penerimaan:id,tanggal_bast,created_at,no_bast,sekolah_id,is_saldo_awal,periode_tahun')
+                    ->efektifSampai($periode?->sampai() ?? now()->toDateString()))
+                ->with('penerimaan:id,tanggal_bast,tanggal_titimangsa,created_at,no_bast,sekolah_id,is_saldo_awal,periode_tahun')
                 ->get()
                 ->map(fn (PenerimaanDetail $d) => [
                     'tanggal' => $d->penerimaan?->tanggalEfektif()?->toDateString(),
@@ -283,8 +294,8 @@ class LaporanService
                 ->whereHas('pengajuan', fn ($q) => $q
                     ->where('status', 'approved')
                     ->when($sekolahId !== null, fn ($w) => $w->where('sekolah_id', $sekolahId))
-                    ->when($periode !== null, fn ($w) => $w->efektifSampai($periode->sampai())))
-                ->whereNotNull('jumlah_disetujui')
+                    ->efektifSampai($periode?->sampai() ?? now()->toDateString()))
+                ->where('jumlah_disetujui', '>', 0)
                 ->get()
                 ->map(function (PengajuanDetail $detail) {
                     $pengajuan = $detail->pengajuan;
@@ -378,15 +389,16 @@ class LaporanService
             $mutasi = [];
 
             PenerimaanDetail::query()
-                ->with(['penerimaan:id,tanggal_bast,created_at,is_saldo_awal,periode_tahun,sekolah_id'])
+                ->with(['penerimaan:id,tanggal_bast,tanggal_titimangsa,created_at,no_bast,is_saldo_awal,periode_tahun,sekolah_id'])
                 ->when($sekolahId !== null, fn ($q) => $q->whereHas('penerimaan', fn ($w) => $w->where('sekolah_id', $sekolahId)))
                 ->get()
                 ->each(function (PenerimaanDetail $detail) use (&$mutasi): void {
                     $penerimaan = $detail->penerimaan;
-                    // Saldo awal tidak punya tanggal bast; periodenya yang menentukan.
-                    $tanggal = $penerimaan->is_saldo_awal && $penerimaan->periode_tahun
-                        ? Carbon::create($penerimaan->periode_tahun, 1, 1)
-                        : ($penerimaan->tanggal_bast ?? $penerimaan->created_at);
+                    // Tanggal efektif yang SAMA dengan scope `efektifSampai`:
+                    // saldo awal = awal tahun periode, lalu BAST, titimangsa,
+                    // baru tanggal input. Tanpa ini rekonsiliasi bisa
+                    // menempatkan penerimaan di bulan berbeda dari kartu.
+                    $tanggal = $penerimaan?->tanggalEfektif();
 
                     $mutasi[] = [
                         'barang_id' => $detail->barang_id,
@@ -400,18 +412,18 @@ class LaporanService
                 });
 
             PengajuanDetail::query()
-                ->with('pengajuan:id,tanggal,nomor_pengajuan,status,sekolah_id')
+                ->with('pengajuan:id,tanggal,created_at,nomor_pengajuan,status,sekolah_id')
                 ->whereHas('pengajuan', fn ($q) => $q
                     ->where('status', 'approved')
                     ->when($sekolahId !== null, fn ($w) => $w->where('sekolah_id', $sekolahId)))
-                ->whereNotNull('jumlah_disetujui')
+                ->where('jumlah_disetujui', '>', 0)
                 ->get()
                 ->each(function (PengajuanDetail $detail) use (&$mutasi): void {
                     $pengajuan = $detail->pengajuan;
 
                     $mutasi[] = [
                         'barang_id' => $detail->barang_id,
-                        'tanggal' => $pengajuan?->tanggal,
+                        'tanggal' => $pengajuan?->tanggalEfektif(),
                         'masuk' => 0,
                         'keluar' => (int) $detail->jumlah_disetujui,
                         'referensi' => $pengajuan?->nomor_pengajuan ?: (string) $pengajuan?->id,

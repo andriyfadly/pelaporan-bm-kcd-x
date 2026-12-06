@@ -17,17 +17,17 @@ Dokumentasi rute web, controller, middleware, dan format payload data aplikasi.
 
 ## 2. Ringkasan Endpoint
 
-Cakupan dokumen ini terhadap rute terdaftar (`php artisan route:list`, **313
+Cakupan dokumen ini terhadap rute terdaftar (`php artisan route:list`, **317
 entri method+URI**):
 
 | Grup | Rute | Dokumentasi |
 |---|---|---|
 | `/distribusi-bhp` | 157 (61 flat + 48 `bos` + 48 `bopd`) | §2.H — tabel flat; 48×2 rute per-dana dinyatakan sebagai duplikat berprefix, permission sama |
-| `/pencatatan-bm` | 51 entri (44 path unik) | §2.3 + `docs/pencatatan-bm-peta.md` §2 (per halaman) |
+| `/pencatatan-bm` | 52 entri (45 path unik) | §2.3 + `docs/pencatatan-bm-peta.md` §2 (per halaman) |
 | `/pelaporan-bm` | 32 | §2.A–§2.E2 |
-| `/master-data` | 28 | §2.I |
-| `/admin` | 24 | §2.F2 |
-| **Subtotal domain aplikasi** | **292** | |
+| `/master-data` | 30 | §2.I |
+| `/admin` | 25 | §2.F2 |
+| **Subtotal domain aplikasi** | **296** | |
 | `kartu-barang` (publik) | 1 | `docs/pencatatan-bm-peta.md` §2.13 |
 | Vendor/kerangka | 20 | tidak didokumentasikan ulang: Fortify `user/*` (5), `login` (2), `ubah-password` (2), Sanctum `csrf-cookie`, `storage` (2), `logout`, `up`, `_boost`, `_inertia` (2), `dashboard`/`home` (redirect), dan `/` |
 
@@ -166,6 +166,7 @@ permission granular.
 | GET/POST | `/admin/kode-barang` | — | `KodeBarangController` (katalog pagu) |
 | POST | `/admin/kode-barang/import` | — | throttle 10/menit, maks 20.000 baris |
 | DELETE | `/admin/kode-barang/{kodeBarang}` | — | hapus satu kode |
+| GET | `/admin/kode-barang/template` | — | unduh template import, throttle 30/menit |
 | GET | `/admin/log-error` | `viewLogViewer` | viewer `opcodesio/log-viewer` (super_admin + admin_kcd) |
 | GET | `/admin/log-error/{view?}` | `viewLogViewer` | `IndexController` — halaman viewer |
 | GET | `/admin/log-error/api/hosts` | `viewLogViewer` | `HostsController::index` — daftar host log |
@@ -189,7 +190,7 @@ gate `viewLogViewer` didefinisikan `AppServiceProvider.php:43` sebagai
 `$user->can('lihat-log-aktivitas')`, jadi efektifnya sama dengan permission itu.
 Rute `/admin/log-error/api/*` berasal dari paket `opcodesio/log-viewer`; nama
 controller-nya sengaja tidak diberi namespace aplikasi. Total rute `admin/*`
-= **24** (`php artisan route:list --path=admin`).
+= **25** (`php artisan route:list --path=admin`).
 
 Fortify menyediakan `POST /logout`, `GET|POST /user/confirm-password`,
 `PUT /user/password`, `PUT /user/profile-information`,
@@ -225,7 +226,7 @@ Route model binding lintas tabel (BOS/BOPD) ditangani trait
 | PUT | `/distribusi-bhp/divisi/operator/{operator}/password` | `kelola-divisi-bhp` | `DivisiController::resetPassword` |
 | PUT | `/distribusi-bhp/divisi/operator/{operator}/toggle` | `kelola-divisi-bhp` | `DivisiController::toggleActive` |
 | GET | `/distribusi-bhp/pengajuan` | `lihat-distribusi-bhp` | `PengajuanController::index` |
-| POST | `/distribusi-bhp/pengajuan` | `kelola-pengajuan-bhp` | `PengajuanController::store` — buat + reservasi stok sekaligus |
+| POST | `/distribusi-bhp/pengajuan` | `kelola-pengajuan-bhp` | `PengajuanController::store` — buat + reservasi stok sekaligus; `harga_satuan` diisi harga master terakhir sebagai perkiraan, ditimpa nilai FIFO saat approval |
 | PUT | `/distribusi-bhp/pengajuan/{pengajuan}` | `kelola-pengajuan-bhp` | `PengajuanController::update` — sisa alur draft lama |
 | DELETE | `/distribusi-bhp/pengajuan/{pengajuan}` | `kelola-pengajuan-bhp` | `PengajuanController::destroy` — sisa alur draft lama |
 | POST | `/distribusi-bhp/pengajuan/{pengajuan}/submit` | `kelola-pengajuan-bhp` | `PengajuanController::submit` |
@@ -255,9 +256,9 @@ Route model binding lintas tabel (BOS/BOPD) ditangani trait
 | GET | `/distribusi-bhp/pengajuan/{pengajuan}/dokumen/{dokumen}/pdf` | `cetak-dokumen-bhp` | `DokumenController::pdf` |
 | POST | `/distribusi-bhp/pengajuan/{pengajuan}/dokumen/batch` | `cetak-dokumen-bhp` | `DokumenController::batch` |
 | POST | `/distribusi-bhp/pengajuan/{pengajuan}/dokumen/tambahan` | `cetak-dokumen-bhp` | `DokumenController::tambahan` |
-| GET | `/distribusi-bhp/laporan` | `lihat-distribusi-bhp` | `LaporanController::index` |
+| GET | `/distribusi-bhp/laporan` | `lihat-distribusi-bhp` | `LaporanController::index` — stok + nilai, buku pengeluaran, rekonsiliasi; `bulan_awal`/`bulan_akhir` default = bulan laporan |
 | GET | `/distribusi-bhp/laporan/kartu-persediaan` | `lihat-distribusi-bhp` | `LaporanController::kartuPersediaan` |
-| GET | `/distribusi-bhp/laporan/export` | `cetak-dokumen-bhp` | `LaporanController::export` — XLSX stok/pengeluaran/penerimaan/kartu persediaan per periode |
+| GET | `/distribusi-bhp/laporan/export` | `cetak-dokumen-bhp` | `LaporanController::export` — XLSX stok (termasuk harga & nilai persediaan)/pengeluaran (harga & nilai)/penerimaan/kartu persediaan per periode |
 | GET | `/distribusi-bhp/laporan/bast-internal` | `lihat-distribusi-bhp` | `LaporanController::bastInternal` — view dokumen BAST |
 | GET | `/distribusi-bhp/laporan/berita-acara-pemeriksaan` | `lihat-distribusi-bhp` | `LaporanController::bap` — view dokumen BAP |
 | GET | `/distribusi-bhp/laporan/buku-pengeluaran` | `lihat-distribusi-bhp` | `LaporanController::bukuPengeluaranPage` — view pengajuan approved |
@@ -311,8 +312,10 @@ Rute generic lintas domain (di luar `distribusi-bhp`). Dua kelompok:
 | GET | `/master-data/profil-sekolah` | `ProfilSekolahController::edit` | `kelola-master-data-sekolah` |
 | PUT | `/master-data/profil-sekolah` | `ProfilSekolahController::update` | `kelola-master-data-sekolah` |
 | GET | `/master-data/kode-sekolah` | `KodeSekolahController::index` | `kelola-master-data-sekolah` — daftar lintas sekolah, hanya-baca |
+| POST | `/master-data/kode-sekolah/import` | `KodeSekolahController::import` | `kelola-master-data-sekolah` — throttle 10/menit |
+| GET | `/master-data/kode-sekolah/template` | `KodeSekolahController::template` | `kelola-master-data-sekolah` — unduh template, throttle 30/menit |
 
-Total rute `/master-data` = **28** (`php artisan route:list --path=master-data`).
+Total rute `/master-data` = **30** (`php artisan route:list --path=master-data`).
 
 Payload penting:
 

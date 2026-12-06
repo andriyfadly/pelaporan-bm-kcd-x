@@ -18,7 +18,10 @@ use Illuminate\Validation\ValidationException;
  *
  * Saldo awal selalu milik satu sekolah (tidak ada pool pusat). Tabel dipisah
  * per sumber dana, dan keunikan (sekolah + periode) dijaga aplikasi di dalam
- * transaction + partial unique index database.
+ * transaction + partial unique index database. Karena satu periode hanya punya
+ * satu header, penambahan barang ke periode yang sudah ada MENGGABUNG ke header
+ * itu (bukan menolak / membuat header kedua); yang ditolak hanya barang yang
+ * sudah punya saldo awal pada periode tersebut.
  *
  * Penghapusan punya dua level yang sengaja dipisah:
  * - deleteDetail() = hapus satu barang (route saldo-awal.destroy);
@@ -57,14 +60,16 @@ class SaldoAwalService
 
         return SumberDana::dengan($sumberDana, function () use ($sekolahId, $actor, $details, $barangs, $periode, $sumberDana, $data) {
             return DB::transaction(function () use ($sekolahId, $actor, $details, $barangs, $periode, $sumberDana, $data) {
-                // Kunci baris saldo awal periode ini (bila sudah ada) supaya dua
-                // request bersamaan tidak sama-sama lolos cek lalu bentrok di
-                // index.
-                Penerimaan::where('is_saldo_awal', true)
+                // Satu header per sekolah + periode (dijaga unique index).
+                // Header yang sudah ada DIPAKAI ULANG, bukan ditolak: saldo awal
+                // biasa diisi bertahap (tambah barang satu-satu atau impor per
+                // kelompok). Mengunci baris ini juga mencegah dua request
+                // bersamaan bentrok di index.
+                $header = Penerimaan::where('is_saldo_awal', true)
                     ->where('sekolah_id', $sekolahId)
                     ->where('periode_tahun', $periode)
                     ->lockForUpdate()
-                    ->get();
+                    ->first();
 
                 foreach ($details as $index => $detail) {
                     $barang = $barangs[$detail['barang_id']] ?? null;
@@ -84,7 +89,7 @@ class SaldoAwalService
                 }
 
                 try {
-                    $penerimaan = Penerimaan::create([
+                    $penerimaan = $header ?? Penerimaan::create([
                         'sekolah_id' => $sekolahId,
                         'is_saldo_awal' => true,
                         'periode_tahun' => $periode,
@@ -96,11 +101,11 @@ class SaldoAwalService
                         'penyedia_id' => $data['penyedia_id'] ?? null,
                     ]);
                 } catch (UniqueConstraintViolationException) {
-                    // Race: request lain menyisipkan saldo awal periode yang sama
-                    // setelah cek di atas. Lempar sebagai ValidationException agar
-                    // controller menampilkan pesan yang sama seperti cek normal.
+                    // Race: request lain membuat header periode yang sama setelah
+                    // pembacaan di atas. Bukan data bisnis yang salah, hanya perlu
+                    // diulang setelah halaman dimuat ulang.
                     throw ValidationException::withMessages([
-                        'details' => 'Saldo awal periode '.$periode.' ('.$sumberDana.') sudah ada dan tidak dapat dibuat ulang.',
+                        'details' => 'Saldo awal periode '.$periode.' ('.$sumberDana.') baru saja dibuat proses lain. Muat ulang halaman lalu ulangi.',
                     ]);
                 }
 
@@ -118,7 +123,12 @@ class SaldoAwalService
                 activity()
                     ->performedOn($penerimaan)
                     ->causedBy($actor)
-                    ->withProperties(['periode_tahun' => $periode, 'sumber_dana' => $sumberDana, 'jumlah_item' => count($details)])
+                    ->withProperties([
+                        'periode_tahun' => $periode,
+                        'sumber_dana' => $sumberDana,
+                        'jumlah_item' => count($details),
+                        'header_baru' => $header === null,
+                    ])
                     ->log('kelola-saldo-awal');
 
                 return $penerimaan;

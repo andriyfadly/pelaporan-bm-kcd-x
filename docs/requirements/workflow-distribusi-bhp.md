@@ -27,6 +27,8 @@ Klik "Ajukan Pengajuan" → konfirmasi
         ↓
 Validasi stok tersedia, buat pengajuan + reservasi dalam satu transaksi
         ↓
+Harga master terakhir di-snapshot ke detail pengajuan
+        ↓
 Reservasi stok terbentuk (status submitted)
 ```
 
@@ -70,7 +72,10 @@ Approval harus menjalankan urutan berikut dalam satu transaction:
 3. Lock seluruh barang terkait.
 4. Hitung ulang stok fisik, terpakai, reservasi, dan tersedia.
 5. Validasi jumlah approved.
-6. Update detail approved.
+6. Nilai pengeluaran FIFO: ambil layer penerimaan tertua yang masih bersisa
+   (urut tanggal efektif penerimaan), simpan `nilai_total` eksak dan
+   `harga_satuan` = nilai / jumlah. Baris lama tanpa layer bernilai memakai
+   harga master terakhir.
 7. Konversi reservasi menjadi pemakaian.
 8. Buat nomor dokumen (lock row sequence; insert row pertama anti-race via
    unique constraint + retry).
@@ -87,3 +92,27 @@ Jika satu langkah gagal, seluruh langkah rollback.
 - Operator divisi hanya dapat mengakses dokumen (lihat, PDF, batch, tambahan)
   untuk pengajuan divisinya sendiri.
 - Statistik dashboard operator divisi difilter `divisi_id`.
+
+## 7. Batas Tanggal Laporan
+
+- Satu aturan tanggal dipakai bersama laporan stok, kartu persediaan, buku,
+  rekonsiliasi, export, dan snapshot dokumen: penerimaan → **BAST → titimangsa
+  → tanggal input**; pengajuan → **tanggal pengajuan → tanggal input**; saldo
+  awal → **1 Januari tahun periodenya**.
+- Tanpa periode, semua laporan berhenti di **hari ini**. Transaksi bertanggal
+  masa depan tidak menambah stok dan tidak masuk buku.
+- Dengan periode, batasnya akhir bulan periode. Rekonsiliasi bulanan default
+  menampilkan rentang **bulan laporan yang dipilih**, sehingga kolom "Tutup"
+  sama dengan posisi stok di halaman yang sama.
+- Nilai pengeluaran memakai FIFO: `pengajuan_detail.nilai_total` (dinilai dari
+  layer penerimaan tertua saat approval) dan `harga_satuan` = nilai / jumlah.
+  Baris lama tanpa `nilai_total` memakai kuantitas x harga snapshot.
+- Nilai persediaan di laporan stok = nilai layer FIFO yang belum terpakai;
+  harga satuannya rata-rata per unit.
+- Nomor Nota Permintaan disimpan ke `pengajuan.nomor_pengajuan` saat approval
+  (hanya bila masih kosong). Kolom itu menjadi identitas resmi pengajuan di
+  Buku Pengeluaran, Buku Penyaluran, dan kartu; lookup dokumen hanya fallback
+  untuk data lama.
+- Baris detail yang disetujui 0 tetap tersimpan sebagai keputusan reviewer
+  (menolak satu baris), tetapi tidak dihitung sebagai pemakaian dan tidak
+  ditampilkan di buku, kartu, maupun rekonsiliasi.

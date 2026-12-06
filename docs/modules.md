@@ -115,8 +115,8 @@ sinkronisasi → unit inventaris**, atau langsung **tambah manual/impor** oleh
 operator sekolah. SPJ/realisasi yang belum disetujui hanya sumber potensial,
 bukan inventaris aktif.
 
-Peta lengkap modul ini — 51 rute (44 path unik), 13 controller, 9 service,
-6 model, 13 halaman Inertia, 11 template cetak, dan asal-usul tiap file acuan
+Peta lengkap modul ini — 52 rute (45 path unik), 14 controller, 9 service,
+6 model, 14 halaman Inertia, 11 template cetak, dan asal-usul tiap file acuan
 `../pencatatan-bm-kcd-x` — ada di
 `docs/pencatatan-bm-peta.md`. Bagian ini menjelaskan **alur**; dokumen peta itu
 menjelaskan **struktur dan pemetaan**.
@@ -304,18 +304,26 @@ review/approve → dokumen + buku → laporan**.
   mengisi No. Kwitansi + Tanggal Pembayaran.
 - **Saldo Awal** (`/saldo-awal`): halaman terpisah untuk stok awal tahun;
   tambah manual atau import Excel; hapus per barang (bukan seluruh header).
+  Satu sekolah+dana+periode punya **satu header**; menambah barang baru di
+  periode yang sudah terisi menambahkan detail ke header itu, dan hanya barang
+  yang sudah ada di periode tersebut yang ditolak.
 - **Pengajuan** (`/pengajuan`): form isian dengan autosave di perangkat
   (`localStorage`, per sumber dana). Tombol **Ajukan Pengajuan** membuat record
   dan mereservasi stok dalam satu transaksi; tidak ada tombol/langkah draft
-  terpisah dan draft lama tidak ditampilkan di riwayat.
+  terpisah dan draft lama tidak ditampilkan di riwayat. Harga master terakhir
+  diisi ke detail sebagai perkiraan; saat approve nilai ditimpa **FIFO**
+  (`nilai_total` eksak + `harga_satuan` rata-rata) agar buku
+  pengeluaran/penyaluran bernilai dan stabil saat dicetak ulang.
 - **Review Pengajuan** (`/review-pengajuan`): approve dengan koreksi
   `jumlah_disetujui`, atau reject dengan alasan. Approve + generate dokumen
   berjalan dalam satu transaksi.
 - **Dokumen** (`/pengajuan/{id}/dokumen`): delapan jenis dokumen, PDF satuan atau
   **batch ZIP**. Format per jenis mengikuti template baku (lihat §8.1).
-- **Laporan** (`/laporan`): laporan stok 4-tier, buku pengeluaran, buku
+- **Laporan** (`/laporan`): laporan stok 4-tier + harga satuan/nilai
+  persediaan, buku pengeluaran (harga & nilai dari snapshot pengajuan), buku
   penerimaan, buku penyaluran, kartu persediaan (saldo berjalan), rekonsiliasi
-  bulanan, stok opname, dan halaman read-only per jenis dokumen.
+  bulanan (default rentang = bulan laporan), stok opname, dan halaman read-only
+  per jenis dokumen. Tanpa periode, semua laporan berhenti di hari ini.
 - **Master**: kode rekening (termasuk `batch-assign` kode barang), barang +
   riwayat harga + import Excel, penyedia.
 - **Divisi** (`/divisi`): buat divisi + akun `operator_divisi` per divisi

@@ -265,6 +265,10 @@ magick "$SRC" -define icon:auto-resize=16,32,48,64 public/favicon.ico
 - **BHP — kartu persediaan**: pilih barang dari dropdown → tabel mutasi dengan
   kolom Masuk/Keluar/Saldo; kartu ringkasan (saldo awal, total masuk/keluar,
   saldo akhir) di atas tabel.
+- **BHP — laporan stok**: kolom Fisik/Terpakai/Reservasi/Tersedia plus
+  **Nilai (Rp)** dari sisa layer FIFO; harga satuannya = nilai / fisik nyata.
+  Di bawah `md` angka yang sama tampil sebagai daftar kartu; rekonsiliasi
+  default mengikuti bulan laporan.
 
 ## 7. Format Data Tampilan
 

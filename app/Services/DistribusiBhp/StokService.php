@@ -21,6 +21,8 @@ use RuntimeException;
  */
 class StokService
 {
+    public function __construct(private readonly FifoService $fifo) {}
+
     /**
      * Stok fisik: total barang masuk (penerimaan + saldo awal).
      *
@@ -34,10 +36,12 @@ class StokService
      */
     public function fisik(Barang $barang, ?string $sekolahId = null, ?string $sampai = null): int
     {
+        $sampai ??= now()->toDateString();
+
         return SumberDana::dengan($barang->sumber_dana, fn (): int => (int) PenerimaanDetail::where('barang_id', $barang->id)
             ->whereHas('penerimaan', fn ($p) => $p
                 ->when($sekolahId !== null, fn ($w) => $w->where('sekolah_id', $sekolahId))
-                ->when($sampai !== null, fn ($w) => $w->efektifSampai($sampai)))
+                ->efektifSampai($sampai))
             ->sum('jumlah'));
     }
 
@@ -46,11 +50,13 @@ class StokService
      */
     public function terpakai(Barang $barang, ?string $sekolahId = null, ?string $sampai = null): int
     {
+        $sampai ??= now()->toDateString();
+
         return SumberDana::dengan($barang->sumber_dana, fn (): int => (int) PengajuanDetail::where('barang_id', $barang->id)
             ->whereHas('pengajuan', fn ($q) => $q
                 ->where('status', 'approved')
                 ->when($sekolahId !== null, fn ($w) => $w->where('sekolah_id', $sekolahId))
-                ->when($sampai !== null, fn ($w) => $w->efektifSampai($sampai)))
+                ->efektifSampai($sampai))
             ->sum('jumlah_disetujui'));
     }
 
@@ -59,11 +65,13 @@ class StokService
      */
     public function reservasi(Barang $barang, ?string $sekolahId = null, ?string $sampai = null): int
     {
+        $sampai ??= now()->toDateString();
+
         return SumberDana::dengan($barang->sumber_dana, fn (): int => (int) PengajuanDetail::where('barang_id', $barang->id)
             ->whereHas('pengajuan', fn ($q) => $q
                 ->where('status', 'submitted')
                 ->when($sekolahId !== null, fn ($w) => $w->where('sekolah_id', $sekolahId))
-                ->when($sampai !== null, fn ($w) => $w->efektifSampai($sampai)))
+                ->efektifSampai($sampai))
             ->sum('jumlah_direservasi'));
     }
 
@@ -96,6 +104,7 @@ class StokService
             return [];
         }
 
+        $sampai ??= now()->toDateString();
         $dana = collect($barangs)->first()->sumber_dana ?? SumberDana::aktif();
 
         return SumberDana::dengan($dana, fn (): array => $this->snapshot(
@@ -135,12 +144,12 @@ class StokService
      * @param  list<string>  $barangIds
      * @return array<string,array{fisik:int,terpakai:int,reservasi:int,tersedia:int}>
      */
-    private function rekapDalamDana(iterable $barangs, array $barangIds, ?string $sekolahId, ?string $sampai): array
+    private function rekapDalamDana(iterable $barangs, array $barangIds, ?string $sekolahId, string $sampai): array
     {
         $fisik = PenerimaanDetail::whereIn('barang_id', $barangIds)
             ->whereHas('penerimaan', fn ($p) => $p
                 ->when($sekolahId !== null, fn ($w) => $w->where('sekolah_id', $sekolahId))
-                ->when($sampai !== null, fn ($w) => $w->efektifSampai($sampai)))
+                ->efektifSampai($sampai))
             ->groupBy('barang_id')
             ->selectRaw('barang_id, sum(jumlah) as total')
             ->pluck('total', 'barang_id');
@@ -149,7 +158,7 @@ class StokService
             ->whereHas('pengajuan', fn ($q) => $q
                 ->where('status', 'approved')
                 ->when($sekolahId !== null, fn ($w) => $w->where('sekolah_id', $sekolahId))
-                ->when($sampai !== null, fn ($w) => $w->efektifSampai($sampai)))
+                ->efektifSampai($sampai))
             ->groupBy('barang_id')
             ->selectRaw('barang_id, sum(jumlah_disetujui) as total')
             ->pluck('total', 'barang_id');
@@ -158,7 +167,7 @@ class StokService
             ->whereHas('pengajuan', fn ($q) => $q
                 ->where('status', 'submitted')
                 ->when($sekolahId !== null, fn ($w) => $w->where('sekolah_id', $sekolahId))
-                ->when($sampai !== null, fn ($w) => $w->efektifSampai($sampai)))
+                ->efektifSampai($sampai))
             ->groupBy('barang_id')
             ->selectRaw('barang_id, sum(jumlah_direservasi) as total')
             ->pluck('total', 'barang_id');
@@ -375,6 +384,12 @@ class StokService
         // muncul di beberapa baris, dan `terpakai` belum menghitung baris yang
         // sedang disetujui (status pengajuan masih submitted). Tanpa agregasi,
         // 6 + 6 dari stok 10 dua-duanya lolos dan stok jadi minus.
+        //
+        // Setelah stok aman, nilai pengeluaran dinilai FIFO dari layer
+        // penerimaan tertua yang masih bersisa (bukan harga master terakhir).
+        /** @var array<string,array{harga_satuan:int,nilai_total:int}> $hppPerDetail */
+        $hppPerDetail = [];
+
         foreach ($perBarang as $barangId => $agg) {
             $barang = Barang::whereKey($barangId)->lockForUpdate()->firstOrFail();
 
@@ -385,11 +400,28 @@ class StokService
             if ($agg['disetujui'] > $sisaTanpaReservasiSendiri) {
                 throw new RuntimeException("Jumlah disetujui melebihi stok tersedia {$barang->nama_barang}.");
             }
+
+            $kuantitas = [];
+            foreach ($agg['detail'] as $detailId => $qty) {
+                $kuantitas[] = ['id' => (string) $detailId, 'qty' => (int) $qty];
+            }
+
+            $hppPerDetail += $this->fifo->hpp(
+                $barang,
+                $pengajuan->sekolah_id,
+                $kuantitas,
+                $pengajuan->tanggalEfektif(),
+                (string) $pengajuan->id,
+            );
         }
 
         foreach ($details as $detail) {
+            $hpp = $hppPerDetail[(string) $detail->id];
+
             $detail->update([
                 'jumlah_disetujui' => $perBarang[(string) $detail->barang_id]['detail'][$detail->id],
+                'harga_satuan' => $hpp['harga_satuan'],
+                'nilai_total' => $hpp['nilai_total'],
                 'status_reservasi' => 'tidak_direservasi',
                 'jumlah_direservasi' => 0,
             ]);

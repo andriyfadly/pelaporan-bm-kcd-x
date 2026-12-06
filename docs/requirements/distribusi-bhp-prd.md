@@ -49,6 +49,8 @@ Tersedia  = max(0, Fisik - Terpakai - Reservasi)
 
 Semua perubahan stok harus berada dalam database transaction dan menggunakan row lock pada barang/detail yang relevan.
 
+Semua pembacaan stok dibatasi **sampai hari ini**. Penerimaan atau pengajuan yang bertanggal di masa depan belum menambah Fisik/Terpakai/Reservasi, sehingga stok tidak bisa dipakai sebelum tanggal transaksinya tiba. Penerimaan dan pengajuan tanpa tanggal memakai `created_at` sebagai tanggal efektif; penerimaan memakai urutan **BAST → titimangsa → tanggal input**, dan saldo awal memakai 1 Januari tahun periodenya.
+
 ## 6. Pengajuan Divisi
 
 - User divisi mengisi form pengajuan (isian disimpan otomatis di perangkat).
@@ -59,6 +61,7 @@ Semua perubahan stok harus berada dalam database transaction dan menggunakan row
 - Jumlah tidak boleh nol/negatif atau melebihi stok tersedia.
 - Tombol ajukan langsung membuat reservasi; tidak ada draft tersimpan di server.
 - Submit mengubah status menjadi `submitted` dan membuat reservasi.
+- Harga satuan diisi dari harga master terakhir saat pengajuan dibuat sebagai perkiraan; nilai final dihitung FIFO saat approval dan dipakai buku pengeluaran/penyaluran.
 - Pengajuan submitted tidak dapat diedit pemohon.
 
 ## 7. Review dan Approval
@@ -98,3 +101,16 @@ Nomor dan tanggal dokumen harus konsisten dalam satu approval. Format nomor conf
 - Dokumen tidak dibuat dua kali untuk approval yang sama.
 - User divisi hanya melihat divisi/pengajuan yang menjadi kewenangannya.
 - Admin tidak dapat memproses sekolah lain tanpa permission/tenant scope.
+- Setiap pengajuan yang disetujui punya `harga_satuan` terisi bila master barang punya harga, sehingga Buku Pengeluaran/Penyaluran tidak mencetak Rp 0.
+- Laporan tanpa periode berhenti di hari ini, sama dengan Buku Penerimaan; rekonsiliasi bulanan memakai tanggal efektif yang sama dengan laporan stok dan kartu persediaan.
+
+## 10. Harga dan Nilai Laporan
+
+- Penilaian pengeluaran memakai **FIFO** (`App\Services\DistribusiBhp\FifoService`): unit diambil dari layer penerimaan tertua yang masih bersisa, urut tanggal efektif penerimaan (saldo awal → BAST → titimangsa → tanggal input), lalu tanggal input dan id sebagai penentu akhir.
+- Saat approval, `pengajuan_detail.nilai_total` menyimpan nilai FIFO eksak dan `harga_satuan` = `round(nilai_total / jumlah_disetujui)`. Keduanya **snapshot**: penerimaan baru sesudahnya tidak mengubah nilai pengajuan lama, jadi reprint dokumen historis tetap sama.
+- `harga_satuan` juga diisi harga master terakhir saat pengajuan dibuat, tetapi itu hanya perkiraan sementara; approval menimpanya dengan rata-rata FIFO.
+- Baris lama tanpa `nilai_total` memakai `jumlah × harga_satuan`; baris tanpa harga sama sekali memakai harga master terakhir saat laporan dibentuk, sehingga data produksi lama ikut bernilai tanpa migrasi.
+- **Buku Pengeluaran** dan **Buku Penyaluran** mencetak Harga Satuan dan Nilai Total dari snapshot tersebut; export XLSX Buku Pengeluaran memuat kolom yang sama.
+- **Laporan Stok** menampilkan nilai sisa layer FIFO yang belum terpakai sampai akhir periode; Harga Satuan yang ditampilkan = `round(nilai / fisik_nyata)`. Bila layer tidak bernilai (data lama) dipakai fallback harga master. Reservasi tidak mengurangi nilai karena barang reservasi belum keluar gudang.
+- Dua pengajuan yang di-approve pada **tanggal bisnis yang sama** tidak saling melihat konsumsi FIFO satu sama lain; kuantitas tetap divalidasi terhadap stok, hanya nilai rupiah yang dapat berbeda. Batasan ini didokumentasikan di docblock `FifoService`.
+- Tanpa periode, laporan stok/kartu/buku memakai posisi hari ini; dengan periode, batasnya akhir bulan periode.

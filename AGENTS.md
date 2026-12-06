@@ -337,6 +337,26 @@ Aturan turunannya:
   mengenai tabel yang salah. Penjaga regresi: `tests/Feature/BhpAksiPrefixSumberDanaTest.php`.
 - Model BHP memakai trait `HasSumberDanaTable`; jangan menetapkan `$table`
   literal di model baru.
+- Nama tabel selalu **huruf kecil** (`bhp_bos_*`, `bhp_bopd_*`). Migrasi baru
+  wajib memakai `['bos', 'bopd']`; menulis `'BOS'` tetap lolos di SQLite
+  (nama tabel tidak peka huruf) tetapi gagal di PostgreSQL. Cek dengan
+  `php artisan migrate --pretend` sebelum commit.
+
+### Penilaian BHP (FIFO)
+
+Nilai pengeluaran BHP memakai FIFO di `App\Services\DistribusiBhp\FifoService`:
+
+- Layer = penerimaan (termasuk saldo awal) urut tanggal efektif, lalu
+  `created_at`, lalu `id`. Kunci urutan berupa string gabungan — `sortBy`
+  dengan array of closure **tidak** mengurutkan multi-kolom.
+- Saat approval, `StokService::applyApprove` menulis `pengajuan_detail.nilai_total`
+  (eksak) dan `harga_satuan` = `round(nilai_total / jumlah_disetujui)`.
+  Keduanya snapshot: penerimaan setelahnya tidak mengubah nilai historis.
+- Laporan stok memakai nilai sisa layer (`LaporanService::laporanStok`);
+  buku pengeluaran memakai `nilai_total` dengan fallback `jumlah × harga`.
+- Jangan mengembalikan ke harga master terakhir sebagai nilai final: itu
+  perkiraan sementara saat pengajuan dibuat, dan membuat reprint berubah saat
+  harga master berubah.
 
 ### Dilarang `migrate:fresh`
 
@@ -597,4 +617,5 @@ menemukannya ulang.
 | Login ditolak di staging/produksi | `TURNSTILE_ENABLED=false` tapi environment bukan local | Isi key Turnstile yang valid |
 | Unduhan Excel 204 terus | Filter kosong — memang tidak ada berkas; status dikirim lewat cookie `download_status=empty` | Cek filter/periode, bukan queue |
 | Test hijau lokal, pecah di produksi | SQLite test tidak menegakkan aturan PostgreSQL | Jalankan suite dengan `DB_CONNECTION=pgsql` untuk perubahan query ber-lock/skema |
+| Buku Pengeluaran/Penyaluran cetak Rp 0 semua | `pengajuan_detail.harga_satuan` NULL: alur nyata tidak mengisinya, seeder demo mengisi manual sehingga test lama lolos | Snapshot harga di `PengajuanController::simpanDetail` + `StokService::applyApprove`, fallback harga master di `bukuPengeluaran`; dijaga `BhpLaporanKonsistensiTest` |
 

@@ -3,10 +3,10 @@
 > Gate: `composer test-coverage` (Xdebug, line coverage ≥ 80%) wajib hijau
 > sebelum merge. Gate memeriksa dua level: total ≥ 80% (flag `--min` phpunit)
 > **dan** tiap file ≥ 80% (script `tests/coverage-per-file.php` atas Clover XML).
-> Status terakhir: 1180 passed / 7811 assertions (112 file Feature + 4 file Unit,
-> **36** di antaranya domain Distribusi BHP — termasuk hari kerja, profil
-> sekolah, penandatangan PDF, sweep rute, dan kontrak UI). Coverage gate tetap
-> wajib dijalankan sebelum merge.
+> Status terakhir: 1234 passed / 6 skipped / 8258 assertions (114 file Feature + 4 file Unit,
+> **37** di antaranya domain Distribusi BHP). Enam test di-skip karena lingkungan:
+> ekstensi `zip` dan berkas acuan tidak tersedia. Coverage gate tetap wajib
+> dijalankan sebelum merge.
 
 ## 1. Perintah
 
@@ -87,7 +87,7 @@ mem-parse Clover XML dan keluar `exit 1` bila ada satu file di bawah ambang.
 | `SekolahFlowFixTest` | Regresi alur sekolah |
 | Unit: `FortifyActionsTest`, `ModelRelationsTest`, `ProvidersTest`, `TerbilangTest` | Action reset/update, relasi & accessor `is_realisasi`, gate super_admin, `Terbilang::angka`/tanggal, `RentangRegister` menggabung nomor berurutan |
 
-### Distribusi BHP (36 file, 489 kasus)
+### Distribusi BHP (37 file, 505 kasus)
 | File | Menjamin |
 |------|----------|
 | `BhpDomainBoundaryTest` | Pemisahan domain: tidak ada tabel/model/route BM yang tercampur BHP (dan sebaliknya); `sumber_dana` invalid di middleware → 422 (fail-closed), default BOS bila kosong, state sumber dana kembali setelah request, `availablePeriods` saldo awal hanya menampilkan periode sumber dana aktif |
@@ -96,7 +96,7 @@ mem-parse Clover XML dan keluar `exit 1` bila ada satu file di bawah ambang.
 | `BhpHttpFlowTest` | Alur HTTP pengajuan→review→approve, guard permission, cross-tenant 403, update/hapus draft, sekolah_id palsu diabaikan, divisi lintas sekolah ditolak, approve/reject/dokumen sekolah lain 403, **operator tidak dapat approve pengajuan sendiri (403)** |
 | `BhpSettingsTest` | Format nomor default/kustom, singleton satu baris **per sumber dana** (BOS & BOPD independen), preferensi PDF, 403 role tanpa `kelola-master-bhp`, placeholder asing/tanpa `{urut:N}` ditolak, sequence terpisah per (jenis × sumber dana × tahun × bulan), nomor berurutan tidak duplikat, padding `{urut:N}` |
 | `BhpMasterDataTest` | CRUD kode rekening/barang/penyedia, validasi sumber dana, riwayat harga |
-| `BhpSaldoAwalTest` | Halaman saldo awal terpisah: akses per role, tambah manual, statistik, isolasi per sekolah, periode, **hapus per barang tanpa menghapus barang lain** (regresi P0), hapus barang terakhir membersihkan header, tolak hapus saat dipakai pengajuan aktif, pengajuan beda sumber dana tidak mengunci, import Excel (sukses, batal total, beda sumber dana, duplikat DB/berkas, kode kosong/tak dikenal, jumlah desimal `1.5` ditolak, harga desimal/teks, ribuan `1.500`, nol/negatif, >2000 baris, trailing kosong, bukan Excel, periode di luar rentang), unduh template, isolasi import antar sekolah |
+| `BhpSaldoAwalTest` | Halaman saldo awal terpisah: akses per role, tambah manual, statistik, isolasi per sekolah, periode, **hapus per barang tanpa menghapus barang lain** (regresi P0), hapus barang terakhir membersihkan header, tolak hapus saat dipakai pengajuan aktif, pengajuan beda sumber dana tidak mengunci, import Excel (sukses, batal total, beda sumber dana, duplikat DB/berkas, kode kosong/tak dikenal, jumlah desimal `1.5` ditolak, harga desimal/teks, ribuan `1.500`, nol/negatif, >2000 baris, trailing kosong, bukan Excel, periode di luar rentang), unduh template, isolasi import antar sekolah, tambah/import barang baru pada periode yang sudah ada menambah detail ke header yang sama (bukan ditolak "sudah ada") |
 | `BhpPenerimaanTest` | Penerimaan + detail, saldo awal (periode wajib, duplikat per barang ditolak, BOS≠BOPD, hapus sebelum/sesudah dipakai, ownership), boundary guest/bendahara/sumber dana/penyedia/barang invalid |
 | `BhpDokumenTest` | Auto-generate dokumen wajib saat approve (dengan pejabat lengkap), penomoran atomic per jenis/dana/periode, reject bila dokumen sudah ada, rollback stok saat generate gagal, gate pejabat tidak mengubah state |
 | `BhpPejabatSekolahTest` | **Gate pejabat**: approval gagal bila pejabat belum lengkap (status tetap submitted, reservasi utuh, tanpa dokumen), snapshot penandatangan di payload, reprint pakai snapshot saat pejabat berganti, approval backdate pakai pejabat berlaku pada tanggal pengajuan, satu pejabat aktif per jabatan (auto-close H-1), overlap periode ditolak, isolasi sekolah 403, `generateTambahan` menolak pengajuan non-approved. Rute `/master-data/penugasan` |
@@ -120,7 +120,9 @@ mem-parse Clover XML dan keluar `exit 1` bila ada satu file di bawah ambang.
 | `PdfPenandatanganSourceTest` | Sumber tunggal penandatangan PDF (`master_data_pegawai` + `master_data_jabatan` + `master_data_penugasan_pegawai`): label dibaca dari DB, tidak ada jabatan hard-coded di template, terisolasi per sekolah |
 | `BhpLaporanTest` | `laporanStok` 4-tier (agregasi `rekapPerBarang` tanpa N+1), isolasi per sumber dana, `bukuPengeluaran`, `kartuBarang`, export XLSX stok/pengeluaran |
 | `BhpLaporanPeriodeTest` | **Regresi laporan bulanan**: transaksi setelah akhir periode tidak bocor ke laporan stok, reservasi hanya dihitung sampai akhir periode, saldo awal mulai awal tahun periode, buku pengeluaran hanya bulan terpilih, kartu persediaan = saldo awal + mutasi periode + saldo akhir (sama dengan laporan stok), default bulan berjalan, nama berkas export berperiode, `bulan` di luar rentang ditolak |
-| `BhpDokumenSnapshotPeriodeTest` | **Snapshot dokumen mengikuti tanggal dokumen**: stok opname bertanggal lampau memakai posisi stok tanggal itu dan tidak berubah setelah approval baru, buku pengeluaran/penyaluran bertanggal lampau hanya memuat bulan itu, kolom nilai memakai harga terakhir, referensi memakai nomor Nota Permintaan (bukan UUID), pejabat mengikuti tanggal pengajuan |
+| `BhpFifoPengeluaranTest` | **Penilaian FIFO**: pengeluaran 15 unit dari layer 10@1.000 + 10@2.000 bernilai 20.000 (bukan harga master), dua baris barang sama memakai satu rantai FIFO, nilai persediaan = sisa layer, nilai tersimpan tidak berubah setelah penerimaan baru |
+| `BhpLaporanKonsistensiTest` | **Konsistensi input→output**: harga master di-snapshot saat pengajuan dan muncul di buku pengeluaran, baris lama tanpa harga memakai fallback master, default rentang rekonsiliasi = bulan laporan (stok = tutup bulan), rekonsiliasi memakai titimangsa saat BAST kosong dan tanggal input saat tanggal pengajuan kosong, transaksi bertanggal masa depan tidak menambah stok/buku, baris disetujui 0 tidak masuk buku/kartu/rekonsiliasi, export stok & pengeluaran membawa kolom nilai |
+| `BhpDokumenSnapshotPeriodeTest` | **Snapshot dokumen mengikuti tanggal dokumen**: stok opname bertanggal lampau memakai posisi stok tanggal itu dan tidak berubah setelah approval baru, buku pengeluaran/penyaluran bertanggal lampau hanya memuat bulan itu, kolom nilai memakai harga terakhir, `nomor_pengajuan` terisi nomor Nota Permintaan saat approval (fallback lookup untuk data lama, bukan UUID), pejabat mengikuti tanggal pengajuan |
 | `BhpStokAgregasiBarisTest` | **Regresi oversell multi-baris**: satu barang di beberapa baris dihitung total saat submit dan approve (6+6 dari stok 10 ditolak, 4+6 lolos), approval kedua tidak membuat dokumen ganda |
 | `BhpAlurBersamaanTest` | Kontrak state di dalam transaksi: dua submit tidak oversell, submit ulang ditolak, reject setelah approve ditolak tanpa mengubah stok, approve kedua rollback penuh (status/reservasi/dokumen), `generateTambahan` idempotent, nomor dokumen unik per bulan, approval gagal tidak meninggalkan reservasi terbuka |
 | `BhpDokumenIsolasiTest` | Dokumen lintas sekolah 403, dokumen BOPD tidak bisa dicetak lewat URL BOS (404), dokumen milik pengajuan lain 404 |

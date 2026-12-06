@@ -2,8 +2,9 @@
 
 > Engine: **PostgreSQL**. Seluruh id entitas bisnis memakai UUID
 > (`HasUuids`); tabel bawaan Spatie memakai bigint. Sumber kebenaran:
-> `database/migrations/`. Di bawah ini ringkasan per 2026-10-27
-> (48 migrasi + `activity_log`; tabel BHP dipisah fisik per sumber dana).
+> `database/migrations/` (60 file; 5 migrasi terbaru belum dijalankan di DB lokal
+> saat ringkasan ini diperbarui). Di bawah ini ringkasan per 2026-12-06
+> (+ `activity_log`; tabel BHP dipisah fisik per sumber dana).
 
 ## 1. Diagram Relasi (tekstual)
 
@@ -164,6 +165,7 @@ Domain BHP terpisah total dari `pelaporan_bm_*` (lihat
 | `2026_10_11_000001_drop_pool_pusat_saldo_awal` | `sekolah_id` **NOT NULL** (hilangkan pool pusat); ganti unique ke `(sekolah_id, sumber_dana, periode_tahun)` |
 | `2026_10_13_000001_drop_paper_from_bhp_settings` | **Hapus** kolom `paper_size` & `orientation` dari `bhp_{bos,bopd}_settings` — PDF hardcode per jenis dokumen |
 | `2026_12_03_000001_add_koordinator_divisi_to_penugasan` | `master_data_penugasan_pegawai.divisi_id` (FK `bhp_divisi`, cascade) + dua unique index lama dipecah dengan `COALESCE(divisi_id,'…0')` agar tiap divisi boleh punya satu koordinator |
+| `2026_12_06_000001_add_nilai_total_to_bhp_pengajuan_detail` | Kolom `nilai_total` bigint nullable di `bhp_bos_pengajuan_detail` & `bhp_bopd_pengajuan_detail` — nilai FIFO eksak saat approval |
 
 ### Master
 
@@ -188,8 +190,8 @@ selalu dihitung (`StokService`).
 |---|---|
 | `bhp_{dana}_penerimaan` | `source_id` (unique, nullable) · `sekolah_id` FK **NOT NULL** (tanpa pool pusat) · `no_nota_invoice`/`no_bast`/`no_kwitansi` · `tanggal_bast`/`tanggal_titimangsa`/`tanggal_pembayaran` date · `penyedia_id` FK nullable · `is_saldo_awal` bool · `periode_tahun` int · partial unique `bhp_{dana}_penerimaan_saldo_awal_unique` `(sekolah_id, periode_tahun) WHERE is_saldo_awal` |
 | `bhp_{dana}_penerimaan_detail` | `bhp_penerimaan_id` FK · `barang_id` FK nullable · `harga_barang_id` nullable · `jumlah` int · `harga_satuan`/`nilai_total` bigint nullable · `merek_type` · `keterangan` |
-| `bhp_{dana}_pengajuan` | `sekolah_id` FK nullable · `divisi_id`/`user_id` uuid nullable · `nomor_pengajuan` · `tanggal` date · `status` enum `draft`/`submitted`/`approved`/`rejected` · `review_notes`/`rejection_reason` · `reviewed_by`/`reviewed_at` |
-| `bhp_{dana}_pengajuan_detail` | `bhp_pengajuan_id` FK · `barang_id` FK nullable · `jumlah_diminta` int · `jumlah_disetujui` int nullable · `harga_satuan` nullable · `keperluan`/`keterangan` · `status_reservasi` (30) · `jumlah_direservasi` int |
+| `bhp_{dana}_pengajuan` | `sekolah_id` FK nullable · `divisi_id`/`user_id` uuid nullable · `nomor_pengajuan` (diisi nomor Nota Permintaan saat approval; data demo/legacy bisa punya nomor sendiri) · `tanggal` date · `status` enum `draft`/`submitted`/`approved`/`rejected` · `review_notes`/`rejection_reason` · `reviewed_by`/`reviewed_at` |
+| `bhp_{dana}_pengajuan_detail` | `bhp_pengajuan_id` FK · `barang_id` FK nullable · `jumlah_diminta` int · `jumlah_disetujui` int nullable · `harga_satuan` nullable (perkiraan harga master saat pengajuan, ditimpa rata-rata FIFO saat approval) · `nilai_total` bigint nullable (nilai FIFO eksak) · `keperluan`/`keterangan` · `status_reservasi` (30) · `jumlah_direservasi` int |
 
 ### Dokumen & penomoran
 

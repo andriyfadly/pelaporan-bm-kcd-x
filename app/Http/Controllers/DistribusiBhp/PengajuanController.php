@@ -233,7 +233,7 @@ class PengajuanController extends Controller
     private function barangsSesuaiDana(array $validated): Collection
     {
         $barangIds = collect($validated['items'])->pluck('barang_id')->all();
-        $barangs = Barang::whereIn('id', $barangIds)->get()->keyBy('id');
+        $barangs = Barang::whereIn('id', $barangIds)->with('harga')->get()->keyBy('id');
 
         foreach ($validated['items'] as $index => $item) {
             if (! $barangs->has($item['barang_id'])) {
@@ -282,6 +282,9 @@ class PengajuanController extends Controller
             $pengajuan->details()->create([
                 'barang_id' => $barang->id,
                 'jumlah_diminta' => $item['jumlah_diminta'],
+                // Snapshot harga master saat pengajuan dibuat: laporan buku
+                // pengeluaran & penyaluran mencetak harga/nilai dari kolom ini.
+                'harga_satuan' => $barang->hargaSatuanTerakhir(),
                 'keperluan' => $item['keperluan'] ?? null,
             ]);
         }

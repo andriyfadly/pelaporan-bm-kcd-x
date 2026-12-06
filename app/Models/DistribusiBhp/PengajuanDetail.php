@@ -16,6 +16,7 @@ use Illuminate\Support\Carbon;
  * @property int $jumlah_diminta
  * @property int|null $jumlah_disetujui
  * @property int|null $harga_satuan
+ * @property int|null $nilai_total
  * @property string|null $keperluan
  * @property string|null $keterangan
  * @property string $status_reservasi
@@ -35,6 +36,7 @@ class PengajuanDetail extends Model
         'jumlah_diminta',
         'jumlah_disetujui',
         'harga_satuan',
+        'nilai_total',
         'keperluan',
         'keterangan',
         'status_reservasi',
@@ -52,6 +54,7 @@ class PengajuanDetail extends Model
             'jumlah_diminta' => 'integer',
             'jumlah_disetujui' => 'integer',
             'harga_satuan' => 'integer',
+            'nilai_total' => 'integer',
             'jumlah_direservasi' => 'integer',
         ];
     }

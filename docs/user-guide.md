@@ -173,6 +173,10 @@ Penyaluran, dan Laporan — mirror struktur asli aplikasi sistem-manajemen-aset.
 > **Stok selalu milik satu sekolah.** Tidak ada stok bersama antar sekolah —
 > penerimaan yang Anda catat hanya mengurangi stok sekolah Anda sendiri.
 
+Menambah barang baru ke periode saldo awal yang **sudah punya data** akan
+menambahkan barang itu ke periode tersebut; hanya barang yang sudah terdaftar
+di periode itu yang ditolak sebagai duplikat.
+
 **Saldo awal** juga punya halaman khusus **Saldo Awal BHP**
 (`/distribusi-bhp/saldo-awal`): pilih sumber dana (BOS/BOPD) dan periode,
 tambah manual, atau **import Excel** (unduh template dulu; satu baris salah
@@ -193,6 +197,11 @@ dipakai pengajuan aktif tidak dapat dihapus.
    pengajuan sekaligus **mereservasi** jumlah tersebut (belum mengurangi stok
    terpakai). Bila stok tidak cukup, seluruh pengajuan dibatalkan dan pesan
    sisa stok ditampilkan — tidak ada data setengah jadi.
+   Harga satuan tiap barang diisi otomatis dari **harga master terakhir**
+   sebagai perkiraan. Saat pengajuan disetujui, nilainya dihitung ulang dengan
+   **FIFO** (stok tertua keluar lebih dulu); nilai itulah yang tercetak di
+   Buku Pengeluaran dan Buku Penyaluran, dan tidak berubah saat harga master
+   diperbarui.
 4. Isian yang belum terkirim **tersimpan otomatis di perangkat** (per sumber
    dana), jadi menutup atau me-refresh halaman tidak menghilangkan pekerjaan.
    Isian baru hilang setelah pengajuan berhasil dikirim, atau bila Anda
@@ -245,19 +254,35 @@ dipakai pengajuan aktif tidak dapat dihapus.
 ### 6.7 Melihat Laporan
 
 1. Buka **Laporan Stok** (`/distribusi-bhp/{bos|bopd}/laporan`), pilih sumber dana BOS/BOPD (lewat grup sidebar).
+   Tabel menampilkan Fisik, Terpakai, Reservasi, Tersedia, dan **Nilai (Rp)**.
+   Nilai persediaan = nilai sisa layer **FIFO** yang belum terpakai sampai
+   akhir periode; harga satuannya = nilai / fisik nyata (fallback harga master
+   bila layer lama tidak bernilai). Reservasi belum mengurangi nilai karena
+   barangnya belum keluar gudang. Di ponsel angka yang sama tampil sebagai
+   kartu per barang.
 2. Sub-grup **Laporan** di sidebar menyediakan halaman read-only per jenis:
    - **BAST Internal**: dokumen BAST (`jenis=bast`)
    - **Berita Acara Pemeriksaan**: dokumen BAP
-   - **Buku Pengeluaran**: item yang sudah disetujui
+   - **Buku Pengeluaran**: item yang sudah disetujui, lengkap dengan harga
+     satuan dan nilai total dari snapshot FIFO saat approval
    - **Buku Penerimaan**: rekap barang masuk per bulan (tanggal, BAST,
      nota/invoice, penyedia, barang, jumlah, harga, nilai) + tombol cetak PDF
    - **Buku Penyaluran**: dokumen penyaluran
    - **Kartu Persediaan**: mutasi masuk/keluar dengan saldo berjalan
    - **Stok Opname**: dokumen stok opname
-3. **Export Excel** tersedia untuk stok, buku pengeluaran, buku penerimaan, dan
-   kartu persediaan. Kartu persediaan wajib memilih barang yang sealiran sumber
-   dana laporan; jika tidak cocok, sistem menampilkan pesan error (bukan
-   halaman rusak).
+3. **Rekonsiliasi bulanan** di halaman yang sama otomatis menampilkan rentang
+   **bulan laporan yang dipilih**, sehingga kolom **Tutup** sepadan dengan
+   angka stok di atasnya. Ubah rentang lewat pemilih bulan bila perlu melihat
+   beberapa bulan sekaligus.
+4. **Export Excel** tersedia untuk stok (termasuk harga & nilai persediaan),
+   buku pengeluaran (termasuk harga & nilai total), buku penerimaan, dan kartu
+   persediaan. Kartu persediaan wajib memilih barang yang sealiran sumber dana
+   laporan; jika tidak cocok, sistem menampilkan pesan error (bukan halaman
+   rusak).
+
+> **Batas tanggal.** Semua laporan berhenti di **hari ini** bila tanpa periode.
+> Penerimaan atau pengajuan yang bertanggal di masa depan belum menambah stok
+> dan belum masuk buku sampai tanggalnya tiba.
 
 > Catatan peran: `operator_divisi` hanya dapat membuat dan mensubmit pengajuan
 > divisinya; review, approval, master, dan cetak dikerjakan role sekolah/admin

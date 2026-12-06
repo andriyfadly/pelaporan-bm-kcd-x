@@ -25,7 +25,7 @@ class BhpPengeluaranExport implements Export, FromCollection, WithHeadings, With
 
     public function headings(): array
     {
-        return ['Tanggal', 'Nomor Pengajuan', 'Nama Barang', 'Satuan', 'Jumlah', 'Keperluan'];
+        return ['Tanggal', 'Nomor Pengajuan', 'Nama Barang', 'Satuan', 'Jumlah', 'Harga Satuan', 'Nilai Total', 'Keperluan'];
     }
 
     public function collection(): Collection
@@ -36,6 +36,8 @@ class BhpPengeluaranExport implements Export, FromCollection, WithHeadings, With
             $row['nama_barang'],
             $row['satuan'],
             $row['jumlah'],
+            $row['harga_satuan'],
+            $row['nilai_total'],
             $row['keperluan'],
         ]);
     }

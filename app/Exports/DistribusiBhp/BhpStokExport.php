@@ -25,7 +25,7 @@ class BhpStokExport implements Export, FromCollection, WithHeadings, WithTitle
 
     public function headings(): array
     {
-        return ['Kode Barang', 'Nama Barang', 'Satuan', 'Fisik', 'Terpakai', 'Reservasi', 'Tersedia'];
+        return ['Kode Barang', 'Nama Barang', 'Satuan', 'Fisik', 'Terpakai', 'Reservasi', 'Tersedia', 'Harga Satuan', 'Nilai Persediaan'];
     }
 
     public function collection(): Collection
@@ -38,6 +38,8 @@ class BhpStokExport implements Export, FromCollection, WithHeadings, WithTitle
             $row['terpakai'],
             $row['reservasi'],
             $row['tersedia'],
+            $row['harga_satuan'],
+            $row['nilai_total'],
         ]);
     }
 }
