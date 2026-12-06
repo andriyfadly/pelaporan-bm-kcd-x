@@ -1,4 +1,4 @@
-import { Head } from '@inertiajs/react';
+import { Head, usePage } from '@inertiajs/react';
 import AppLayout from '@/Layouts/AppLayout';
 import EmptyState from '@/Components/EmptyState';
 import PeriodeFilter, { periodeQuery, type PeriodeValue } from '@/Components/PeriodeFilter';
@@ -33,6 +33,8 @@ export default function BukuPenerimaan({
     const prefix = `/distribusi-bhp/${sumberDana.toLowerCase()}`;
     const query = `jenis=penerimaan&${periodeQuery(periode)}`;
     const total = items.reduce((jumlah, row) => jumlah + row.nilai_total, 0);
+    const { auth } = usePage<{ auth: { user: { permissions: string[] } } }>().props;
+    const canCetak = auth.user.permissions.includes('cetak-dokumen-bhp');
 
     return (
         <AppLayout title={jenisLabel}>
@@ -41,23 +43,25 @@ export default function BukuPenerimaan({
             <div className="space-y-6">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                     <div>
-                        <h1 className="text-lg font-bold text-slate-900">{jenisLabel} — {sumberDana}</h1>
-                        <p className="text-sm text-slate-500">Barang masuk pada {periode.label}.</p>
+                        <h1 className="text-lg font-bold text-slate-900">{jenisLabel} · {sumberDana}</h1>
+                        <p className="text-sm text-slate-500">Barang masuk pada {periode.label}. Pilih bulan atau tahun lain untuk melihat periode berbeda.</p>
                     </div>
-                    <div className="flex flex-wrap items-end gap-3">
+                    <div className="flex w-full flex-wrap items-end gap-3 sm:w-auto">
                         <PeriodeFilter path={`${prefix}/laporan/buku-penerimaan`} periode={periode} sumberDana={sumberDana} />
+                        {canCetak && items.length > 0 && <>
                         <a
                             href={`${prefix}/laporan/export?${query}`}
                             className="inline-flex min-h-10 items-center justify-center gap-2 px-4 rounded-xl text-sm font-semibold bg-emerald-600 text-white hover:bg-emerald-700"
                         >
-                            <FileSpreadsheet className="w-4 h-4" /> Export
+                            <FileSpreadsheet className="w-4 h-4" /> Unduh Excel
                         </a>
                         <a
                             href={`${prefix}/laporan/buku-penerimaan/cetak?${periodeQuery(periode)}`}
                             className="inline-flex min-h-10 items-center justify-center gap-2 px-4 rounded-xl text-sm font-semibold bg-blue-600 text-white hover:bg-blue-700"
                         >
-                            <Printer className="w-4 h-4" /> Cetak PDF
+                            <Printer className="w-4 h-4" /> Unduh PDF
                         </a>
+                        </>}
                     </div>
                 </div>
 
@@ -78,20 +82,21 @@ export default function BukuPenerimaan({
                                             </span>
                                             <span className="shrink-0 text-sm font-bold text-slate-900">{row.jumlah}</span>
                                         </div>
-                                        <div className="text-xs text-slate-500">
+                                        <div className="break-words text-xs text-slate-500">
                                             {formatTanggalTabel(row.tanggal)} · {row.no_bast ?? 'tanpa BAST'}
                                             {row.is_saldo_awal && ' · saldo awal'}
                                         </div>
+                                        <div className="break-words text-xs text-slate-500">Nota/Invoice: {row.no_nota_invoice ?? '-'}</div>
                                         <div className="flex flex-wrap gap-x-3 text-xs text-slate-600">
                                             <span>{row.penyedia ?? '-'}</span>
-                                            <span>Nilai: <strong>{row.nilai_total.toLocaleString('id-ID')}</strong></span>
+                                            <span>Nilai (Rp): <strong>{row.nilai_total.toLocaleString('id-ID')}</strong></span>
                                         </div>
                                     </li>
                                 ))}
                             </ul>
 
                             <div className="hidden md:block overflow-x-auto">
-                                <table className="w-full text-sm">
+                                <table className="w-full min-w-[1024px] text-sm">
                                     <thead className="bg-slate-50 text-slate-500 uppercase text-xs">
                                         <tr>
                                             <th className="text-left py-3 px-4">Tanggal</th>
@@ -100,8 +105,8 @@ export default function BukuPenerimaan({
                                             <th className="text-left py-3 px-4">Penyedia</th>
                                             <th className="text-left py-3 px-4">Barang</th>
                                             <th className="text-right py-3 px-4">Jumlah</th>
-                                            <th className="text-right py-3 px-4">Harga</th>
-                                            <th className="text-right py-3 px-4">Nilai</th>
+                                            <th className="text-right py-3 px-4">Harga (Rp)</th>
+                                            <th className="text-right py-3 px-4">Nilai (Rp)</th>
                                         </tr>
                                     </thead>
                                     <tbody className="divide-y divide-slate-100">
@@ -133,7 +138,7 @@ export default function BukuPenerimaan({
                             </div>
 
                             <div className="md:hidden border-t border-slate-200 bg-slate-50 px-4 py-3 text-sm font-bold text-slate-800">
-                                Total Nilai: {total.toLocaleString('id-ID')}
+                                Total Nilai (Rp): {total.toLocaleString('id-ID')}
                             </div>
                         </>
                     )}

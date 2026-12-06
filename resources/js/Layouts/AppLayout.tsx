@@ -107,14 +107,14 @@ function BhpHtmlMenu({ currentPath, collapsed, openBhp, setOpenBhp, permissions 
     const isBhpActive = currentPath.startsWith('/distribusi-bhp');
 
     const itemClass = (active: boolean) =>
-        `block px-3 py-2 text-[13.5px] rounded-lg transition ${
+        `block min-h-11 px-3 py-3 text-sm rounded-lg transition ${
             active
                 ? 'text-[#2563eb] font-bold bg-blue-50/50'
                 : 'text-slate-500 hover:text-[#2563eb] hover:bg-slate-50 font-medium'
         }`;
 
     const subNavClass = (active: boolean) =>
-        `block px-3 py-1.5 text-[12.5px] rounded-lg transition ${
+        `block min-h-11 px-3 py-3 text-sm rounded-lg transition ${
             active
                 ? 'text-[#2563eb] font-bold bg-blue-50/50'
                 : 'text-slate-500 hover:text-[#2563eb] hover:bg-slate-50 font-medium'
@@ -138,6 +138,7 @@ function BhpHtmlMenu({ currentPath, collapsed, openBhp, setOpenBhp, permissions 
                     type="button"
                     onClick={() => setOpenSection(!openSection)}
                     aria-expanded={openSection}
+                    aria-controls={`nav-bhp-${sumberDana}`}
                     className={`w-full flex items-center justify-between px-3 py-2 rounded-lg text-sm font-bold transition cursor-pointer ${
                         isActive ? 'text-[#2563eb] bg-blue-50/50' : 'text-slate-500 hover:text-[#2563eb] hover:bg-slate-50'
                     }`}
@@ -147,7 +148,7 @@ function BhpHtmlMenu({ currentPath, collapsed, openBhp, setOpenBhp, permissions 
                 </button>
 
                 {openSection && (
-                    <div className="pl-2 space-y-0.5 pt-0.5">
+                    <div id={`nav-bhp-${sumberDana}`} className="pl-2 space-y-0.5 pt-0.5">
                     {/* Saldo Awal */}
                     {canTerima && (
                         <Link href={`${prefix}/saldo-awal`} className={itemClass(currentPath.startsWith(`${prefix}/saldo-awal`))}>
@@ -179,8 +180,8 @@ function BhpHtmlMenu({ currentPath, collapsed, openBhp, setOpenBhp, permissions 
                         </Link>
                     )}
                     {canPengajuan && (
-                        <Link href={`${prefix}/pengajuan`} className={subNavClass(currentPath.startsWith(`${prefix}/pengajuan`))}>
-                            Nota Permintaan
+                        <Link href={`${prefix}/pengajuan`} className={subNavClass(currentPath === `${prefix}/pengajuan`)}>
+                            Pengajuan / Nota Permintaan
                         </Link>
                     )}
                     {canReview && (
@@ -268,7 +269,7 @@ function BhpHtmlMenu({ currentPath, collapsed, openBhp, setOpenBhp, permissions 
             className="pt-4"
         >
             {!collapsed && (
-                <div className="text-[11px] font-bold text-slate-400 uppercase tracking-wider px-3 pb-2">
+                <div className="text-xs font-bold text-slate-500 uppercase tracking-wider px-3 pb-2">
                     Distribusi BHP
                 </div>
             )}
@@ -340,6 +341,10 @@ export default function AppLayout({ title = 'Dashboard', children }: Props) {
     const namaSekolahTampil = sekolah?.nama_sekolah || 'Dinas / Administrator';
 
     const currentPath = (page.url || window.location.pathname).split('?')[0];
+    const isBhpPage = currentPath.startsWith('/distribusi-bhp');
+    useEffect(() => {
+        if (isBhpPage) setMobileOpen(false);
+    }, [currentPath, isBhpPage]);
 
     const roles: string[] = user?.roles || [];
     const permissions: string[] = user?.permissions || [];
@@ -467,7 +472,7 @@ export default function AppLayout({ title = 'Dashboard', children }: Props) {
     }, [mobileOpen]);
 
     return (
-        <div className="min-h-screen bg-[#f8fafc] text-slate-900 font-sans flex">
+        <div data-bhp-ui={isBhpPage ? 'true' : undefined} className="min-h-screen bg-[#f8fafc] text-slate-900 font-sans flex">
             {mobileOpen && (
                 <div
                     onClick={() => setMobileOpen(false)}
@@ -1295,7 +1300,7 @@ export default function AppLayout({ title = 'Dashboard', children }: Props) {
                     </div>
                 </header>
 
-                <main className="p-6 lg:p-10 flex-1">
+                <main className={`${isBhpPage ? 'p-4 sm:p-6 lg:p-10' : 'p-6 lg:p-10'} flex-1 min-w-0`}>
                     {children}
                 </main>
 

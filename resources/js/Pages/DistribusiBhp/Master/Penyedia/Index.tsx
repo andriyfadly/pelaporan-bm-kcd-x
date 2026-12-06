@@ -1,10 +1,11 @@
-import { Head, router, useForm } from '@inertiajs/react';
+import { Head, useForm, usePage } from '@inertiajs/react';
 import { useState } from 'react';
 import AppLayout from '@/Layouts/AppLayout';
 import ConfirmDialog from '@/Components/ConfirmDialog';
 import EmptyState from '@/Components/EmptyState';
 import Modal from '@/Components/Modal';
 import Pagination from '@/Components/Pagination';
+import FieldLabel, { WajibNote } from '@/Components/FieldLabel';
 import { Pencil, Plus, Trash2, Truck } from 'lucide-react';
 
 interface PenyediaItem {
@@ -22,17 +23,23 @@ interface Paginated<T> {
 }
 
 export default function Index({ items }: { items: Paginated<PenyediaItem> }) {
+    const { auth } = usePage<{ auth: { user: { permissions: string[] } | null } }>().props;
+    const canManage = auth.user?.permissions.includes('kelola-penyedia-bhp') ?? false;
     const [showCreate, setShowCreate] = useState(false);
     const [editTarget, setEditTarget] = useState<PenyediaItem | null>(null);
     const [deleteTarget, setDeleteTarget] = useState<PenyediaItem | null>(null);
 
     const createForm = useForm({ nama: '', alamat: '', telepon: '', email: '' });
+    const deleteForm = useForm({});
 
     const submitCreate = (e: React.FormEvent) => {
         e.preventDefault();
+        if (createForm.processing) return;
         createForm.post('/distribusi-bhp/penyedia', {
             preserveScroll: true,
-            onSuccess: () => {
+            onSuccess: (page) => {
+                const responseFlash = page.props.flash;
+                if (!responseFlash || typeof responseFlash !== 'object' || !('success' in responseFlash) || !responseFlash.success) return;
                 createForm.reset();
                 setShowCreate(false);
             },
@@ -43,6 +50,7 @@ export default function Index({ items }: { items: Paginated<PenyediaItem> }) {
 
     const openEdit = (item: PenyediaItem) => {
         setEditTarget(item);
+        editForm.clearErrors();
         editForm.setData({
             nama: item.nama,
             alamat: item.alamat ?? '',
@@ -53,10 +61,12 @@ export default function Index({ items }: { items: Paginated<PenyediaItem> }) {
 
     const submitEdit = (e: React.FormEvent) => {
         e.preventDefault();
-        if (!editTarget) return;
+        if (!editTarget || editForm.processing) return;
         editForm.put(`/distribusi-bhp/penyedia/${editTarget.id}`, {
             preserveScroll: true,
-            onSuccess: () => {
+            onSuccess: (page) => {
+                const responseFlash = page.props.flash;
+                if (!responseFlash || typeof responseFlash !== 'object' || !('success' in responseFlash) || !responseFlash.success) return;
                 setEditTarget(null);
                 editForm.reset();
             },
@@ -64,8 +74,8 @@ export default function Index({ items }: { items: Paginated<PenyediaItem> }) {
     };
 
     const confirmDelete = () => {
-        if (!deleteTarget) return;
-        router.delete(`/distribusi-bhp/penyedia/${deleteTarget.id}`, { preserveScroll: true });
+        if (!deleteTarget || deleteForm.processing) return;
+        deleteForm.delete(`/distribusi-bhp/penyedia/${deleteTarget.id}`, { preserveScroll: true });
     };
 
     return (
@@ -86,6 +96,7 @@ export default function Index({ items }: { items: Paginated<PenyediaItem> }) {
                         type="button"
                         onClick={() => setShowCreate(true)}
                         className="inline-flex shrink-0 items-center gap-1.5 px-4 py-2.5 bg-blue-600 text-white rounded-xl text-sm font-bold hover:bg-blue-700 transition"
+                        hidden={!canManage}
                     >
                         <Plus className="w-4 h-4" /> Tambah Penyedia
                     </button>
@@ -116,6 +127,7 @@ export default function Index({ items }: { items: Paginated<PenyediaItem> }) {
                                             <button
                                                 type="button"
                                                 onClick={() => openEdit(item)}
+                                                hidden={!canManage}
                                                 className="inline-flex min-h-10 items-center justify-center gap-1 border border-slate-300 rounded-xl text-sm font-bold text-slate-600"
                                             >
                                                 <Pencil className="w-3.5 h-3.5" /> Edit
@@ -124,6 +136,8 @@ export default function Index({ items }: { items: Paginated<PenyediaItem> }) {
                                                 type="button"
                                                 onClick={() => setDeleteTarget(item)}
                                                 className="inline-flex min-h-10 items-center justify-center gap-1 border border-rose-200 rounded-xl text-sm font-bold text-rose-600"
+                                                hidden={!canManage}
+                                                disabled={deleteForm.processing}
                                             >
                                                 <Trash2 className="w-3.5 h-3.5" /> Hapus
                                             </button>
@@ -155,6 +169,7 @@ export default function Index({ items }: { items: Paginated<PenyediaItem> }) {
                                                         <button
                                                             type="button"
                                                             onClick={() => openEdit(item)}
+                                                            hidden={!canManage}
                                                             className="inline-flex min-h-9 items-center gap-1 px-2.5 border border-slate-300 rounded-lg text-xs font-bold text-slate-600 hover:bg-slate-50"
                                                         >
                                                             <Pencil className="w-3.5 h-3.5" /> Edit
@@ -162,6 +177,8 @@ export default function Index({ items }: { items: Paginated<PenyediaItem> }) {
                                                         <button
                                                             type="button"
                                                             onClick={() => setDeleteTarget(item)}
+                                                            hidden={!canManage}
+                                                            disabled={deleteForm.processing}
                                                             className="inline-flex min-h-9 items-center gap-1 px-2.5 border border-rose-200 rounded-lg text-xs font-bold text-rose-600 hover:bg-rose-50"
                                                         >
                                                             <Trash2 className="w-3.5 h-3.5" /> Hapus
@@ -181,11 +198,11 @@ export default function Index({ items }: { items: Paginated<PenyediaItem> }) {
                 </div>
             </div>
 
-            <Modal isOpen={showCreate} onClose={() => setShowCreate(false)} title="Tambah Penyedia" maxWidth="2xl">
+            <Modal isOpen={showCreate} onClose={() => { if (!createForm.processing) setShowCreate(false); }} title="Tambah Penyedia" maxWidth="2xl">
                 <form onSubmit={submitCreate} className="space-y-4">
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <fieldset disabled={createForm.processing} className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                         <div className="sm:col-span-2">
-                            <label htmlFor="create-penyedia-nama" className="block text-xs font-bold uppercase text-slate-500 mb-1">Nama</label>
+                            <FieldLabel htmlFor="create-penyedia-nama" label="Nama" required children={null} className="block text-xs font-bold uppercase text-slate-500 mb-1" />
                             <input id="create-penyedia-nama" value={createForm.data.nama} onChange={(e) => createForm.setData('nama', e.target.value)} placeholder="cth. CV Sumber Rejeki" className="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm" />
                             {createForm.errors.nama && <p className="text-xs text-rose-600 mt-1">{createForm.errors.nama}</p>}
                         </div>
@@ -196,31 +213,32 @@ export default function Index({ items }: { items: Paginated<PenyediaItem> }) {
                         </div>
                         <div>
                             <label htmlFor="create-penyedia-telepon" className="block text-xs font-bold uppercase text-slate-500 mb-1">Telepon</label>
-                            <input id="create-penyedia-telepon" value={createForm.data.telepon} onChange={(e) => createForm.setData('telepon', e.target.value)} placeholder="cth. 0812-3456-7890" className="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm" />
+                            <input id="create-penyedia-telepon" type="tel" autoComplete="tel" value={createForm.data.telepon} onChange={(e) => createForm.setData('telepon', e.target.value)} placeholder="cth. 0812-3456-7890" className="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm" />
                             {createForm.errors.telepon && <p className="text-xs text-rose-600 mt-1">{createForm.errors.telepon}</p>}
                         </div>
                         <div>
                             <label htmlFor="create-penyedia-email" className="block text-xs font-bold uppercase text-slate-500 mb-1">Email</label>
-                            <input id="create-penyedia-email" value={createForm.data.email} onChange={(e) => createForm.setData('email', e.target.value)} placeholder="cth. supplier@contoh.co.id" className="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm" />
+                            <input id="create-penyedia-email" inputMode="email" autoComplete="email" value={createForm.data.email} onChange={(e) => createForm.setData('email', e.target.value)} placeholder="cth. supplier@contoh.co.id" className="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm" />
                             {createForm.errors.email && <p className="text-xs text-rose-600 mt-1">{createForm.errors.email}</p>}
                         </div>
-                    </div>
+                    </fieldset>
+                    <WajibNote />
                     <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-                        <button type="button" onClick={() => setShowCreate(false)} className="min-h-10 px-4 text-xs font-bold text-slate-600 hover:bg-slate-100 rounded-xl">
+                        <button type="button" disabled={createForm.processing} onClick={() => setShowCreate(false)} className="min-h-10 px-4 text-xs font-bold text-slate-600 hover:bg-slate-100 rounded-xl disabled:opacity-50">
                             Batal
                         </button>
-                        <button type="submit" disabled={createForm.processing} className="inline-flex min-h-10 items-center justify-center gap-1.5 px-4 text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 rounded-xl disabled:opacity-50">
-                            <Plus className="w-4 h-4" /> Tambah
+                        <button type="submit" disabled={createForm.processing} className="inline-flex min-h-11 items-center justify-center gap-1.5 px-4 text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 rounded-xl disabled:opacity-50">
+                            <Plus className="w-4 h-4" /> {createForm.processing ? 'Menambahkan...' : 'Tambah Penyedia'}
                         </button>
                     </div>
                 </form>
             </Modal>
 
-            <Modal isOpen={editTarget !== null} onClose={() => setEditTarget(null)} title="Edit Penyedia" maxWidth="2xl">
+            <Modal isOpen={editTarget !== null} onClose={() => { if (!editForm.processing) setEditTarget(null); }} title="Edit Penyedia" maxWidth="2xl">
                 <form onSubmit={submitEdit} className="space-y-4">
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <fieldset disabled={editForm.processing} className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                         <div className="sm:col-span-2">
-                            <label htmlFor="edit-penyedia-nama" className="block text-xs font-bold uppercase text-slate-500 mb-1">Nama</label>
+                            <FieldLabel htmlFor="edit-penyedia-nama" label="Nama" required children={null} className="block text-xs font-bold uppercase text-slate-500 mb-1" />
                             <input id="edit-penyedia-nama" value={editForm.data.nama} onChange={(e) => editForm.setData('nama', e.target.value)} placeholder="cth. CV Sumber Rejeki" className="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm" />
                             {editForm.errors.nama && <p className="text-xs text-rose-600 mt-1">{editForm.errors.nama}</p>}
                         </div>
@@ -231,21 +249,22 @@ export default function Index({ items }: { items: Paginated<PenyediaItem> }) {
                         </div>
                         <div>
                             <label htmlFor="edit-penyedia-telepon" className="block text-xs font-bold uppercase text-slate-500 mb-1">Telepon</label>
-                            <input id="edit-penyedia-telepon" value={editForm.data.telepon} onChange={(e) => editForm.setData('telepon', e.target.value)} placeholder="cth. 0812-3456-7890" className="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm" />
+                            <input id="edit-penyedia-telepon" type="tel" autoComplete="tel" value={editForm.data.telepon} onChange={(e) => editForm.setData('telepon', e.target.value)} placeholder="cth. 0812-3456-7890" className="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm" />
                             {editForm.errors.telepon && <p className="text-xs text-rose-600 mt-1">{editForm.errors.telepon}</p>}
                         </div>
                         <div>
                             <label htmlFor="edit-penyedia-email" className="block text-xs font-bold uppercase text-slate-500 mb-1">Email</label>
-                            <input id="edit-penyedia-email" value={editForm.data.email} onChange={(e) => editForm.setData('email', e.target.value)} placeholder="cth. supplier@contoh.co.id" className="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm" />
+                            <input id="edit-penyedia-email" inputMode="email" autoComplete="email" value={editForm.data.email} onChange={(e) => editForm.setData('email', e.target.value)} placeholder="cth. supplier@contoh.co.id" className="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm" />
                             {editForm.errors.email && <p className="text-xs text-rose-600 mt-1">{editForm.errors.email}</p>}
                         </div>
-                    </div>
+                    </fieldset>
+                    <WajibNote />
                     <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-                        <button type="button" onClick={() => setEditTarget(null)} className="min-h-10 px-4 text-xs font-bold text-slate-600 hover:bg-slate-100 rounded-xl">
+                        <button type="button" disabled={editForm.processing} onClick={() => setEditTarget(null)} className="min-h-10 px-4 text-xs font-bold text-slate-600 hover:bg-slate-100 rounded-xl disabled:opacity-50">
                             Batal
                         </button>
-                        <button type="submit" disabled={editForm.processing} className="min-h-10 px-4 text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 rounded-xl disabled:opacity-50">
-                            Simpan
+                        <button type="submit" disabled={editForm.processing} className="min-h-11 px-4 text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 rounded-xl disabled:opacity-50">
+                            {editForm.processing ? 'Menyimpan...' : 'Simpan Perubahan'}
                         </button>
                     </div>
                 </form>

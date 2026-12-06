@@ -3,8 +3,10 @@ import AppLayout from '@/Layouts/AppLayout';
 import CardStat from '@/Components/CardStat';
 import ConfirmDialog from '@/Components/ConfirmDialog';
 import EmptyState from '@/Components/EmptyState';
-import { useState } from 'react';
+import FieldLabel, { WajibNote } from '@/Components/FieldLabel';
+import { useRef, useState } from 'react';
 import { Boxes, Package, Wallet } from 'lucide-react';
+import { formatRupiah } from '@/Utils/format';
 
 interface SaldoAwalItem {
     id: string;
@@ -18,8 +20,6 @@ interface SaldoAwalItem {
     nilai_total: number;
 }
 
-const rupiah = (value: number) =>
-    new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(value);
 
 export default function Index({
     items,
@@ -37,10 +37,12 @@ export default function Index({
     barang: { id: string; kode_barang: string | null; nama_barang: string; satuan: string | null }[];
 }) {
     const tahunIni = new Date().getFullYear();
-    const periods = Array.from(new Set([...availablePeriods, tahunIni, tahunIni + 1])).sort((a, b) => b - a);
+    const periods = Array.from(new Set([...availablePeriods, periode, tahunIni, tahunIni + 1])).sort((a, b) => b - a);
 
     const [hapus, setHapus] = useState<SaldoAwalItem | null>(null);
     const [file, setFile] = useState<File | null>(null);
+    const fileInput = useRef<HTMLInputElement>(null);
+    const [importError, setImportError] = useState<string | null>(null);
     const form = useForm({
         sumber_dana: sumberDana,
         periode_tahun: periode,
@@ -65,7 +67,11 @@ export default function Index({
     const submit = (e: React.FormEvent) => {
         e.preventDefault();
         form.post(`${prefix}/saldo-awal`, {
-            onSuccess: () => form.reset('details'),
+            preserveScroll: true,
+            onSuccess: (page) => {
+                const flash = page.props.flash;
+                if (flash && typeof flash === 'object' && 'success' in flash && flash.success) form.reset('details');
+            },
         });
     };
 
@@ -76,8 +82,8 @@ export default function Index({
             <div className="space-y-6">
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                     <div>
-                        <h1 className="text-lg font-bold text-slate-900">Saldo Awal BHP — {sumberDana}</h1>
-                        <p className="text-xs text-slate-500 mt-1">Saldo awal memengaruhi stok fisik dan perhitungan tersedia.</p>
+                        <h1 className="text-lg font-bold text-slate-900">Saldo Awal BHP ({sumberDana})</h1>
+                        <p className="text-xs text-slate-500 mt-1">Posisi persediaan pada 1 Januari {periode}. Pilih tahun yang benar sebelum menambah atau mengimpor saldo.</p>
                     </div>
                     <div className="flex flex-wrap gap-2">
                         <label htmlFor="periode-saldo" className="sr-only">Periode</label>
@@ -97,14 +103,15 @@ export default function Index({
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                     <CardStat label="Jumlah Barang" value={stats.total_barang} icon={<Package className="w-5 h-5" />} color="blue" />
                     <CardStat label="Total Unit" value={stats.total_unit} icon={<Boxes className="w-5 h-5" />} color="amber" />
-                    <CardStat label="Total Nilai Saldo" value={rupiah(stats.total_nilai)} icon={<Wallet className="w-5 h-5" />} color="emerald" />
+                    <CardStat label="Total Nilai Saldo" value={formatRupiah(stats.total_nilai)} icon={<Wallet className="w-5 h-5" />} color="emerald" />
                 </div>
 
                 <form onSubmit={submit} className="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm space-y-4 sm:p-6">
-                    <h2 className="text-sm font-bold text-slate-900">Tambah Saldo Awal</h2>
-                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">
-                        <div className="sm:col-span-2">
-                            <label htmlFor="saldo-barang" className="block text-xs font-semibold text-slate-500 mb-1">Barang</label>
+                    <h2 className="text-sm font-bold text-slate-900">Tambah Saldo Awal {periode}</h2>
+                    <WajibNote />
+                    <div className="grid grid-cols-1 gap-3 xl:grid-cols-4">
+                        <div className="xl:col-span-2">
+                            <FieldLabel htmlFor="saldo-barang" label="Barang" required>{null}</FieldLabel>
                             <select
                                 id="saldo-barang"
                                 value={form.data.details[0].barang_id}
@@ -118,22 +125,24 @@ export default function Index({
                             </select>
                         </div>
                         <div>
-                            <label htmlFor="saldo-jumlah" className="block text-xs font-semibold text-slate-500 mb-1">Jumlah</label>
+                            <FieldLabel htmlFor="saldo-jumlah" label="Jumlah" required>{null}</FieldLabel>
                             <input
                                 id="saldo-jumlah"
                                 type="number"
                                 min={1}
+                                placeholder="Minimal 1"
                                 value={form.data.details[0].jumlah}
                                 onChange={(e) => updateRow({ jumlah: Number(e.target.value) })}
                                 className="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm"
                             />
                         </div>
                         <div>
-                            <label htmlFor="saldo-harga" className="block text-xs font-semibold text-slate-500 mb-1">Harga Satuan</label>
+                            <FieldLabel htmlFor="saldo-harga" label="Harga Satuan (Rp)" required>{null}</FieldLabel>
                             <input
                                 id="saldo-harga"
                                 type="number"
                                 min={0}
+                                placeholder="Contoh: 25000"
                                 value={form.data.details[0].harga_satuan}
                                 onChange={(e) => updateRow({ harga_satuan: Number(e.target.value) })}
                                 className="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm"
@@ -152,7 +161,7 @@ export default function Index({
                         disabled={form.processing}
                         className="min-h-11 w-full px-4 bg-blue-600 text-white rounded-xl text-sm font-bold disabled:opacity-50 sm:w-auto"
                     >
-                        Simpan
+                        {form.processing ? 'Menyimpan…' : `Simpan Saldo Awal ${periode}`}
                     </button>
                 </form>
 
@@ -161,7 +170,7 @@ export default function Index({
                         <div>
                             <h2 className="text-sm font-bold text-slate-900">Import Saldo Awal</h2>
                             <p className="text-xs text-slate-500 mt-1">
-                                Unggah berkas Excel sesuai template. Satu baris invalid membatalkan seluruh import.
+                                Excel .xlsx/.xls, maksimal 10 MB dan 2.000 baris. Satu baris tidak valid membatalkan seluruh impor. Tujuan: {sumberDana}, tahun {periode}.
                             </p>
                         </div>
                         <a
@@ -173,11 +182,12 @@ export default function Index({
                     </div>
 
                     <input
+                        ref={fileInput}
                         type="file"
                         accept=".xlsx,.xls"
                         aria-label="Berkas Excel saldo awal"
                         onChange={(e) => setFile(e.target.files?.[0] ?? null)}
-                        className="block w-full text-sm text-slate-600 file:mr-3 file:px-3 file:py-2 file:rounded-xl file:border-0 file:bg-slate-100 file:text-sm file:font-semibold"
+                        className="block w-full rounded-xl border border-slate-300 bg-white text-sm text-slate-600 file:mr-3 file:px-3 file:py-2 file:rounded-xl file:border-0 file:bg-slate-100 file:text-sm file:font-semibold"
                     />
 
                     <button
@@ -185,6 +195,7 @@ export default function Index({
                         disabled={!file || importForm.processing}
                         onClick={() => {
                             if (!file) return;
+                            setImportError(null);
                             importForm.transform(() => ({
                                 file,
                                 sumber_dana: sumberDana,
@@ -192,16 +203,23 @@ export default function Index({
                             }));
                             importForm.post(`${prefix}/saldo-awal/import`, {
                                 forceFormData: true,
-                                onSuccess: () => {
-                                    setFile(null);
-                                    importForm.reset();
+                                onSuccess: (page) => {
+                                    const flash = page.props.flash;
+                                    if (flash && typeof flash === 'object' && 'success' in flash && flash.success) {
+                                        setFile(null);
+                                        importForm.reset();
+                                        if (fileInput.current) fileInput.current.value = '';
+                                    } else if (flash && typeof flash === 'object' && 'error' in flash && typeof flash.error === 'string') {
+                                        setImportError(flash.error);
+                                    }
                                 },
                             });
                         }}
                         className="min-h-10 px-4 bg-emerald-600 text-white rounded-xl text-sm font-bold disabled:opacity-50"
                     >
-                        Import
+                        {importForm.processing ? 'Mengimpor…' : `Impor ke Tahun ${periode}`}
                     </button>
+                    {importError && <p role="alert" className="text-sm text-rose-700">{importError}</p>}
 
                     {Object.keys(importForm.errors).length > 0 && (
                         <ul className="text-xs text-rose-600 list-disc list-inside space-y-1">
@@ -231,11 +249,11 @@ export default function Index({
                                             </div>
                                             <div>
                                                 <dt className="text-slate-500">Harga</dt>
-                                                <dd className="text-slate-800">{rupiah(item.harga_satuan ?? 0)}</dd>
+                                                <dd className="text-slate-800">{formatRupiah(item.harga_satuan ?? 0)}</dd>
                                             </div>
                                             <div className="text-right">
                                                 <dt className="text-slate-500">Nilai Total</dt>
-                                                <dd className="font-semibold text-slate-800">{rupiah(item.nilai_total ?? 0)}</dd>
+                                                <dd className="font-semibold text-slate-800">{formatRupiah(item.nilai_total ?? 0)}</dd>
                                             </div>
                                         </dl>
                                         <button
@@ -267,8 +285,8 @@ export default function Index({
                                                 <td className="py-3 px-4 text-slate-500">{item.kode_barang ?? '-'}</td>
                                                 <td className="py-3 px-4 font-medium text-slate-900">{item.nama_barang ?? '-'}</td>
                                                 <td className="py-3 px-4 text-right">{item.jumlah} {item.satuan ?? ''}</td>
-                                                <td className="py-3 px-4 text-right">{rupiah(item.harga_satuan ?? 0)}</td>
-                                                <td className="py-3 px-4 text-right font-semibold">{rupiah(item.nilai_total ?? 0)}</td>
+                                                <td className="py-3 px-4 text-right">{formatRupiah(item.harga_satuan ?? 0)}</td>
+                                                <td className="py-3 px-4 text-right font-semibold">{formatRupiah(item.nilai_total ?? 0)}</td>
                                                 <td className="py-3 px-4">
                                                     <button
                                                         type="button"

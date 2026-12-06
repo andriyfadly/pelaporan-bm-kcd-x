@@ -3,6 +3,7 @@ import AppLayout from '@/Layouts/AppLayout';
 import EmptyState from '@/Components/EmptyState';
 import Modal from '@/Components/Modal';
 import Pagination from '@/Components/Pagination';
+import FieldLabel, { WajibNote } from '@/Components/FieldLabel';
 import { formatTanggalTabel } from '@/Utils/format';
 import { useState } from 'react';
 
@@ -46,7 +47,10 @@ export default function LunasBayar({
 
         form.patch(`/distribusi-bhp/${sumberDana.toLowerCase()}/penerimaan/${bayar.id}/pembayaran`, {
             preserveScroll: true,
-            onSuccess: () => setBayar(null),
+            onSuccess: (page) => {
+                const flash = page.props.flash;
+                if (flash && typeof flash === 'object' && 'success' in flash && flash.success) setBayar(null);
+            },
         });
     };
 
@@ -56,11 +60,9 @@ export default function LunasBayar({
 
             <div className="space-y-6">
                 <div>
-                    <h1 className="text-lg font-bold text-slate-900">Lunas Bayar — {sumberDana}</h1>
+                    <h1 className="text-lg font-bold text-slate-900">Lunas Bayar ({sumberDana})</h1>
                     <p className="text-sm text-slate-500 mt-1">
-                        Barang sudah diterima tetapi transaksi keuangannya belum terjadi. Isi No. Kwitansi dan Tanggal
-                        Pembayaran agar baris keluar dari daftar ini dan keterangan “Lunas Bayar” hilang dari Buku
-                        Penerimaan.
+                        Daftar penerimaan yang belum dibayar. Catat nomor kwitansi dan tanggal pembayaran setelah pembayaran terjadi.
                     </p>
                 </div>
 
@@ -143,18 +145,19 @@ export default function LunasBayar({
                 </div>
             </div>
 
-            <Modal isOpen={bayar !== null} onClose={() => setBayar(null)} title="Tandai Pembayaran">
+            <Modal isOpen={bayar !== null} onClose={() => { if (!form.processing) setBayar(null); }} title="Catat Pembayaran">
                 <form onSubmit={simpan} className="space-y-4">
+                    <WajibNote />
                     <p className="text-sm text-slate-600">
                         Penerimaan {bayar?.no_bast ?? '-'} akan ditandai sudah dibayar.
                     </p>
 
                     <div>
-                        <label htmlFor="bayar-kwitansi" className="block text-xs font-bold uppercase text-slate-500 mb-1">
-                            No. Kwitansi
-                        </label>
+                        <FieldLabel htmlFor="bayar-kwitansi" label="No. Kwitansi" required>{null}</FieldLabel>
                         <input
                             id="bayar-kwitansi"
+                            placeholder="Contoh: 123/KWT/2026"
+                            maxLength={150}
                             value={form.data.no_kwitansi}
                             onChange={(e) => form.setData('no_kwitansi', e.target.value)}
                             className="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm"
@@ -163,9 +166,7 @@ export default function LunasBayar({
                     </div>
 
                     <div>
-                        <label htmlFor="bayar-tanggal" className="block text-xs font-bold uppercase text-slate-500 mb-1">
-                            Tanggal Pembayaran
-                        </label>
+                        <FieldLabel htmlFor="bayar-tanggal" label="Tanggal Pembayaran" required>{null}</FieldLabel>
                         <input
                             id="bayar-tanggal"
                             type="date"
@@ -182,6 +183,7 @@ export default function LunasBayar({
                         <button
                             type="button"
                             onClick={() => setBayar(null)}
+                            disabled={form.processing}
                             className="min-h-10 px-4 rounded-xl text-sm font-semibold text-slate-600 hover:bg-slate-100"
                         >
                             Batal
@@ -191,7 +193,7 @@ export default function LunasBayar({
                             disabled={form.processing}
                             className="min-h-10 px-4 rounded-xl text-sm font-bold bg-blue-600 text-white disabled:opacity-50"
                         >
-                            Simpan
+                            {form.processing ? 'Menyimpan…' : 'Simpan Pembayaran'}
                         </button>
                     </div>
                 </form>

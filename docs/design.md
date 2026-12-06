@@ -91,6 +91,9 @@ Dokumen cetak tidak memakai `text-*` Tailwind; satuannya milimeter dan point.
   konten memenuhi lebar `main` di semua ukuran layar (lebar penuh konsisten
   antar modul, mulai Dashboard, Acuan, Rekapan, Cetak, User, Kode Barang,
   hingga Log Aktivitas).
+- BHP memakai padding `main` `p-4 sm:p-6 lg:p-10` agar form di ponsel tetap
+  memiliki ruang. Baris form barang ditumpuk sampai `xl`; kartu dashboard
+  berubah dari satu kolom ke dua di `sm`, lalu empat di `xl`.
 - **Breakpoint grid** (dashboard admin): kartu metrik `sm:grid-cols-3`; dua tabel
   monitoring `xl:grid-cols-2` (di `lg` 1024px dua tabel jadi terlalu sempit).
 - **Tabel dalam kartu tinggi tetap**: pembungkus `max-h-[420px] overflow-y-auto
@@ -113,7 +116,7 @@ Dokumen cetak tidak memakai `text-*` Tailwind; satuannya milimeter dan point.
 | Komponen | Props inti | Aturan pakai |
 |----------|-----------|--------------|
 | `Pagination` | `links`, `total?` | Selalu di bawah tabel; sembunyi bila ≤ 3 link; target sentuh 36px, wrap |
-| `PeriodeFilter` | `path`, `periode`, `sumberDana`, `extra?` | Pemilih bulan/tahun laporan; satu-satunya pembentuk parameter `bulan`/`tahun`; full-width di mobile |
+| `PeriodeFilter` | `path`, `periode`, `sumberDana`, `extra?` | Pemilih bulan/tahun laporan; full-width di mobile; mempertahankan tahun yang sedang dipilih dan posisi scroll; kontrol nonaktif selama pemuatan |
 | `SearchInput` | `value`, `onChange`, `placeholder?`, `className?`, `ariaLabel?`, `debounceMs?` | Ikon Search + tombol clear + `aria-label` (fallback ke placeholder); gunakan `debounceMs={350}` untuk pencarian server-side (`router.get`) agar ketikan tidak tertimpa response XHR lama |
 | `EmptyState` | `title?`, `description?`, `icon?`, `action?` | Data kosong / filter tak cocok; `action` untuk tombol ajakan (mis. "Tambah Barang Pertama") |
 | `Modal` | `isOpen`, `onClose`, `title`, `maxWidth?` | Form tambah/edit; `role="dialog"` + `aria-modal` + `aria-labelledby`, focus trap, focus restore, ESC, scroll lock; `onClose` disimpan di ref agar `useEffect` hanya bergantung pada `[isOpen]` (tidak mencuri fokus saat mengetik), fokus awal mengarah ke input aktif pertama di body modal (bukan tombol `X`) |
@@ -255,20 +258,42 @@ magick "$SRC" -define icon:auto-resize=16,32,48,64 public/favicon.ico
 - **Viewer log**: filter 6 dimensi, diff JSON dalam `<details>`,
   waktu `toLocaleString('id-ID')`.
 - **Flash**: `success` hijau / `error` merah dari session, tampil tiap redirect.
-- **BHP — pilih sumber dana dulu**: semua halaman BHP (master, penerimaan,
-  laporan) memakai toggle `BOS`/`BOPD` di header; data tidak pernah bercampur.
-- **BHP — aksi mutasi stok**: tombol Submit/Approve/Reject mengirim POST dan
-  kembali dengan flash; status pengajuan ditampilkan sebagai badge
-  (`draft` abu, `submitted` kuning, `approved` hijau, `rejected` merah).
-- **BHP — dokumen**: tabel dokumen + tombol PDF per baris, tombol
-  "+ BAST/BAP/Stok Opname" untuk dokumen tambahan, dan "Unduh Batch PDF".
-- **BHP — kartu persediaan**: pilih barang dari dropdown → tabel mutasi dengan
-  kolom Masuk/Keluar/Saldo; kartu ringkasan (saldo awal, total masuk/keluar,
-  saldo akhir) di atas tabel.
+- BHP memilih sumber dana lewat grup sidebar BOS/BOPD. Dashboard menampilkan
+  statistik terpisah dan pintasan sesuai izin pengguna; Settings memiliki
+  pemilih sumber dana sendiri. Penyedia dan divisi dipakai bersama.
+- Pengajuan memakai satu tombol **Ajukan Pengajuan** dengan konfirmasi.
+  Isian disimpan di perangkat per sumber dana, hanya dibersihkan setelah
+  berhasil. Error per baris tampil dekat isian; stok kurang mempertahankan
+  seluruh form. Penyimpanan perangkat yang gagal diberi peringatan.
+- Review menampilkan jumlah disetujui dan catatan. Catatan persetujuan
+  opsional, alasan penolakan wajib. Setujui/Tolak melalui `ConfirmDialog`;
+  membatalkan konfirmasi mempertahankan jumlah dan catatan, dan kegagalan
+  server tidak menutup dialog review. Status riwayat: Menunggu Review,
+  Disetujui, Ditolak.
+- Dokumen memisahkan navigasi pengajuan dari **Unduh PDF**. Tombol
+  **Unduh Semua PDF (ZIP)** menghasilkan arsip PDF, bukan PDF gabungan.
+  Pembuatan tambahan hanya untuk pengajuan disetujui dan izin cetak;
+  jenis yang sudah dibuat nonaktif. Pengguna baca-saja tidak mendapat aksi
+  cetak atau pembuatan. Unduhan memakai navigasi/form native, bukan XHR Inertia.
+- Kartu persediaan memakai form pilih barang yang dapat dikirim dengan Enter.
+  Bila pilihan belum diterapkan, petunjuk menyebut barang yang masih menjadi
+  sumber data dan unduhan. Filter periode dan tombol Tampilkan menerapkan
+  pilihan; ringkasan saldo awal, masuk, keluar, dan saldo akhir mengikuti data.
 - **BHP — laporan stok**: kolom Fisik/Terpakai/Reservasi/Tersedia plus
   **Nilai (Rp)** dari sisa layer FIFO; harga satuannya = nilai / fisik nyata.
   Di bawah `md` angka yang sama tampil sebagai daftar kartu; rekonsiliasi
   default mengikuti bulan laporan.
+- Rekonsiliasi menolak rentang bulan awal setelah bulan akhir. Daftar mobile
+  menampilkan masuk, keluar, dan saldo tutup per bulan; anomali dapat dibuka
+  seluruhnya melalui kontrol `details`.
+- Import barang dan saldo awal mempertahankan file serta pesan error saat
+  gagal. Form hanya direset setelah respons sukses, bukan setiap redirect.
+- Kode rekening menampilkan pilihan batch yang belum disimpan beserta aksi
+  Simpan/Batalkan; paginasi nonaktif sampai pilihan disimpan atau dibatalkan.
+  Mengganti kode barang pada form tambah tidak menghapus isian kode dan nama.
+- Settings membedakan format default wajib dari override per jenis opsional.
+  Data form mengikuti sumber dana yang dipilih; perpindahan dana nonaktif
+  selama penyimpanan.
 
 ## 7. Format Data Tampilan
 
@@ -286,6 +311,10 @@ magick "$SRC" -define icon:auto-resize=16,32,48,64 public/favicon.ico
   collapse) `p-2.5` (≈40px) + ikon `w-5 h-5` — naik dari `p-2`.
 - Tombol ikon **wajib** punya `aria-label` (mis. "Buka menu navigasi",
   "Perkecil sidebar"); jangan andalkan ikon saja.
+- Pada halaman BHP, tombol, input non-checkbox/radio, select, dan tautan
+  navigasi memiliki tinggi minimum 44px. Kontrol mempunyai outline fokus
+  keyboard; animasi/transisi berhenti saat `prefers-reduced-motion: reduce`.
+  Drawer mobile menutup setelah berpindah halaman BHP.
 
 ### State & ARIA
 

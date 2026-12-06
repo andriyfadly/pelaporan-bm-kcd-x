@@ -1,5 +1,5 @@
-import { Head, router } from '@inertiajs/react';
-import { useState } from 'react';
+import { Head, router, usePage } from '@inertiajs/react';
+import { useEffect, useState } from 'react';
 import AppLayout from '@/Layouts/AppLayout';
 import EmptyState from '@/Components/EmptyState';
 import PeriodeFilter, { periodeQuery, type PeriodeValue } from '@/Components/PeriodeFilter';
@@ -74,12 +74,20 @@ export default function Index({
 }) {
     const [pilihBulanAwal, setPilihBulanAwal] = useState(bulanAwal);
     const [pilihBulanAkhir, setPilihBulanAkhir] = useState(bulanAkhir);
+    const [memuat, setMemuat] = useState(false);
+    const { auth } = usePage<{ auth: { user: { permissions: string[] } } }>().props;
+    const canCetak = auth.user.permissions.includes('cetak-dokumen-bhp');
+    useEffect(() => {
+        setPilihBulanAwal(bulanAwal);
+        setPilihBulanAkhir(bulanAkhir);
+    }, [bulanAwal, bulanAkhir, periode.tahun, periode.bulan, sumberDana]);
 
     const prefix = `/distribusi-bhp/${sumberDana.toLowerCase()}`;
     const query = periodeQuery(periode);
     const bulanTampil = BULAN_LIST.slice(bulanAwal - 1, bulanAkhir);
 
     const terapkanRentang = () => {
+        if (memuat || pilihBulanAwal > pilihBulanAkhir) return;
         router.get(
             `${prefix}/laporan`,
             {
@@ -88,7 +96,7 @@ export default function Index({
                 bulan_awal: pilihBulanAwal,
                 bulan_akhir: pilihBulanAkhir,
             },
-            { preserveState: true },
+            { preserveState: true, preserveScroll: true, onStart: () => setMemuat(true), onFinish: () => setMemuat(false) },
         );
     };
 
@@ -99,7 +107,7 @@ export default function Index({
             <div className="space-y-6">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                     <div>
-                        <h1 className="text-lg font-bold text-slate-900">Laporan Distribusi BHP — {sumberDana}</h1>
+                        <h1 className="text-lg font-bold text-slate-900">Laporan Distribusi BHP · {sumberDana}</h1>
                         <p className="text-sm text-slate-500">
                             Posisi stok dan pengeluaran per akhir {periode.label}.
                         </p>
@@ -118,23 +126,27 @@ export default function Index({
                     >
                         Kartu Persediaan
                     </a>
+                    {canCetak && stok.length > 0 && (
                     <a
                         href={`${prefix}/laporan/export?${query}&jenis=stok`}
                         className="inline-flex min-h-10 items-center justify-center gap-2 px-4 rounded-xl text-sm font-semibold bg-emerald-600 text-white hover:bg-emerald-700"
                     >
-                        <FileSpreadsheet className="w-4 h-4" /> Export Stok
+                        <FileSpreadsheet className="w-4 h-4" /> Unduh Stok Excel
                     </a>
+                    )}
+                    {canCetak && pengeluaran.length > 0 && (
                     <a
                         href={`${prefix}/laporan/export?${query}&jenis=pengeluaran`}
                         className="inline-flex min-h-10 items-center justify-center gap-2 px-4 rounded-xl text-sm font-semibold bg-emerald-600 text-white hover:bg-emerald-700"
                     >
-                        <FileSpreadsheet className="w-4 h-4" /> Export Buku Pengeluaran
+                        <FileSpreadsheet className="w-4 h-4" /> Unduh Buku Pengeluaran Excel
                     </a>
+                    )}
                 </div>
 
                 <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
                     <div className="px-4 py-4 border-b border-slate-200 font-bold text-sm text-slate-700 sm:px-6">
-                        Laporan Stok — akhir {periode.label}
+                        Laporan Stok · akhir {periode.label}
                     </div>
                     {stok.length === 0 ? (
                         <EmptyState title="Belum Ada Data Stok" description="Belum ada barang dengan mutasi pada periode ini." />
@@ -146,7 +158,7 @@ export default function Index({
                                         <div className="font-semibold text-slate-800 break-words">
                                             {row.nama_barang} <span className="text-xs font-normal text-slate-500">({row.satuan ?? '-'})</span>
                                         </div>
-                                        <dl className="grid grid-cols-4 gap-2 text-xs">
+                                        <dl className="grid grid-cols-2 gap-2 text-xs sm:grid-cols-4">
                                             <div><dt className="text-slate-500">Fisik</dt><dd className="font-semibold text-slate-800">{row.fisik}</dd></div>
                                             <div><dt className="text-slate-500">Terpakai</dt><dd className="font-semibold text-slate-800">{row.terpakai}</dd></div>
                                             <div><dt className="text-slate-500">Reservasi</dt><dd className="font-semibold text-slate-800">{row.reservasi}</dd></div>
@@ -160,7 +172,7 @@ export default function Index({
                             </ul>
 
                             <div className="hidden md:block overflow-x-auto">
-                                <table className="w-full text-sm">
+                                <table className="w-full min-w-[720px] text-sm">
                                     <thead className="bg-slate-50 text-slate-500 uppercase text-xs">
                                         <tr>
                                             <th className="text-left py-3 px-4">Barang</th>
@@ -191,7 +203,7 @@ export default function Index({
 
                 <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
                     <div className="px-4 py-4 border-b border-slate-200 font-bold text-sm text-slate-700 sm:px-6">
-                        Buku Pengeluaran — {periode.label}
+                        Buku Pengeluaran · {periode.label}
                     </div>
                     {pengeluaran.length === 0 ? (
                         <EmptyState title="Belum Ada Pengeluaran" description="Belum ada barang keluar pada periode ini." />
@@ -237,41 +249,48 @@ export default function Index({
                 </div>
 
                 <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
-                    <div className="px-6 py-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
+                    <div className="px-4 py-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3 sm:px-6">
                         <div className="font-bold text-sm text-slate-700">
-                            Rekonsiliasi Bulanan {rekonsiliasi.tahun} — {rekonsiliasi.sumber_dana}
+                            Rekonsiliasi Bulanan {rekonsiliasi.tahun} · {rekonsiliasi.sumber_dana}
                         </div>
-                        <div className="flex flex-wrap items-center gap-2">
+                        <form onSubmit={(e) => { e.preventDefault(); terapkanRentang(); }} className="flex w-full flex-wrap items-end gap-2 sm:w-auto">
+                            <label htmlFor="rekonsiliasi-bulan-awal" className="flex-1 text-xs font-semibold text-slate-600 sm:flex-none">Bulan awal
                             <select
+                                id="rekonsiliasi-bulan-awal"
                                 value={pilihBulanAwal}
+                                disabled={memuat}
                                 onChange={(e) => setPilihBulanAwal(Number(e.target.value))}
-                                className="min-h-10 px-3 border border-slate-300 rounded-xl text-sm"
+                                className="mt-1 min-h-10 w-full px-3 border border-slate-300 rounded-xl bg-white text-sm focus:ring-2 focus:ring-blue-500"
                                 aria-label="Bulan awal rekonsiliasi"
                             >
                                 {BULAN_LIST.map((nama, i) => (
                                     <option key={nama} value={i + 1}>{nama}</option>
                                 ))}
                             </select>
-                            <span className="text-xs text-slate-500">s/d</span>
+                            </label>
+                            <label htmlFor="rekonsiliasi-bulan-akhir" className="flex-1 text-xs font-semibold text-slate-600 sm:flex-none">Bulan akhir
                             <select
+                                id="rekonsiliasi-bulan-akhir"
                                 value={pilihBulanAkhir}
+                                disabled={memuat}
                                 onChange={(e) => setPilihBulanAkhir(Number(e.target.value))}
-                                className="min-h-10 px-3 border border-slate-300 rounded-xl text-sm"
+                                className="mt-1 min-h-10 w-full px-3 border border-slate-300 rounded-xl bg-white text-sm focus:ring-2 focus:ring-blue-500"
                                 aria-label="Bulan akhir rekonsiliasi"
                             >
                                 {BULAN_LIST.map((nama, i) => (
                                     <option key={nama} value={i + 1}>{nama}</option>
                                 ))}
                             </select>
+                            </label>
                             <button
-                                type="button"
-                                onClick={terapkanRentang}
-                                disabled={pilihBulanAwal > pilihBulanAkhir}
-                                className="min-h-10 px-4 rounded-xl text-sm font-semibold bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed"
+                                type="submit"
+                                disabled={memuat || pilihBulanAwal > pilihBulanAkhir}
+                                className="min-h-11 w-full px-4 rounded-xl text-sm font-semibold bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed sm:w-auto"
                             >
-                                Tampilkan
+                                {memuat ? 'Memuat…' : 'Tampilkan'}
                             </button>
-                        </div>
+                            {pilihBulanAwal > pilihBulanAkhir && <p role="alert" className="w-full text-sm text-rose-600">Bulan awal tidak boleh melebihi bulan akhir.</p>}
+                        </form>
                     </div>
 
                     {rekonsiliasi.anomali.length > 0 && (
@@ -279,14 +298,30 @@ export default function Index({
                             <div className="flex items-center gap-2 font-bold">
                                 <AlertTriangle className="w-4 h-4" /> {rekonsiliasi.anomali.length} anomali terdeteksi
                             </div>
-                            {rekonsiliasi.anomali.slice(0, 5).map((pesan, i) => (
-                                <div key={i}>• {pesan}</div>
-                            ))}
+                            <details>
+                                <summary className="cursor-pointer min-h-10 py-2 font-semibold">Lihat semua anomali</summary>
+                                <ul className="list-disc pl-5 space-y-1">{rekonsiliasi.anomali.map((pesan, i) => <li key={i} className="break-words">{pesan}</li>)}</ul>
+                            </details>
                         </div>
                     )}
 
-                    <div className="overflow-x-auto">
-                        <table className="w-full text-sm">
+                    {rekonsiliasi.barang.length === 0 && <EmptyState title="Belum Ada Mutasi" description="Belum ada mutasi pada rentang ini. Pilih rentang bulan lain di atas." />}
+                    <ul className="md:hidden divide-y divide-slate-100">
+                        {rekonsiliasi.barang.map((row) => (
+                            <li key={row.barang_id} className="p-4 space-y-3">
+                                <div className="font-semibold text-slate-800 break-words">{row.nama_barang} <span className="text-xs font-normal text-slate-500">({row.satuan ?? '-'})</span></div>
+                                <div className="flex flex-wrap justify-between gap-3 text-sm"><span>Saldo awal: {row.saldo_awal}</span><strong>Saldo akhir: {row.saldo_akhir}</strong></div>
+                                <dl className="space-y-2 text-xs">
+                                    {bulanTampil.map((nama, i) => {
+                                        const bulan = row.bulan[String(bulanAwal + i)];
+                                        return <div key={nama} className="flex flex-wrap justify-between gap-1"><dt className="font-semibold text-slate-700">{nama}</dt><dd className={bulan.tutup < 0 ? 'text-rose-700 font-semibold' : 'text-slate-600'}>Masuk {bulan.masuk} · Keluar {bulan.keluar} · Tutup {bulan.tutup}{bulan.tutup < 0 ? ' (negatif)' : ''}</dd></div>;
+                                    })}
+                                </dl>
+                            </li>
+                        ))}
+                    </ul>
+                    <div className="hidden md:block overflow-x-auto">
+                        <table className="w-full min-w-[640px] text-sm">
                             <thead className="bg-slate-50 text-slate-500 uppercase text-xs">
                                 <tr>
                                     <th className="text-left py-3 px-4 sticky left-0 bg-slate-50">Barang</th>
@@ -302,18 +337,11 @@ export default function Index({
                                 </tr>
                             </thead>
                             <tbody className="divide-y divide-slate-100">
-                                {rekonsiliasi.barang.length === 0 ? (
-                                    <tr>
-                                        <td colSpan={bulanTampil.length + 3} className="py-10 text-center text-slate-400 text-xs">
-                                            Belum ada mutasi pada rentang ini.
-                                        </td>
-                                    </tr>
-                                ) : (
-                                    rekonsiliasi.barang.map((row) => (
+                                {rekonsiliasi.barang.map((row) => (
                                         <tr key={row.barang_id}>
                                             <td className="py-3 px-4 sticky left-0 bg-white">
                                                 {row.nama_barang}
-                                                <span className="block text-xs text-slate-400">{row.kode_barang ?? '-'}</span>
+                                                <span className="block text-xs text-slate-500">{row.kode_barang ?? '-'}</span>
                                             </td>
                                             <td className={`py-3 px-3 text-right ${row.saldo_awal < 0 ? 'bg-rose-50 text-rose-700 font-bold' : 'text-slate-500'}`}>
                                                 {row.saldo_awal}
@@ -326,6 +354,7 @@ export default function Index({
                                                     <td
                                                         key={nama}
                                                         className={`py-3 px-3 text-right ${negatif ? 'bg-rose-50 text-rose-700 font-bold' : ''}`}
+                                                        aria-label={`${nama}: Buka ${bulan.buka}, Masuk ${bulan.masuk}, Keluar ${bulan.keluar}, Tutup ${bulan.tutup}`}
                                                         title={`Buka ${bulan.buka} + Masuk ${bulan.masuk} − Keluar ${bulan.keluar}`}
                                                     >
                                                         {bulan.tutup}
@@ -334,8 +363,7 @@ export default function Index({
                                             })}
                                             <td className="py-3 px-3 text-right font-bold">{row.saldo_akhir}</td>
                                         </tr>
-                                    ))
-                                )}
+                                ))}
                             </tbody>
                         </table>
                     </div>

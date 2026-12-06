@@ -146,6 +146,31 @@ mem-parse Clover XML dan keluar `exit 1` bila ada satu file di bawah ambang.
    hanya status.
 5. Jalankan file barunya + full suite + `composer test-coverage` sebelum commit.
 
+### Verifikasi UI/UX Distribusi BHP
+
+Gunakan database QA terpisah dengan data BOS/BOPD, akun pemohon, reviewer,
+dan pengguna tanpa izin cetak. Login melalui form normal; jangan melewati
+otorisasi, mengubah akun utama, atau menyimpan transaksi QA ke database utama.
+
+| Area | Skenario yang diperiksa di browser |
+|---|---|
+| Navigasi dan akses | Dashboard hanya menawarkan aksi sesuai izin; drawer ponsel menutup setelah pindah halaman; pengguna baca-saja dapat membuka dokumen tanpa tombol unduh/pembuatan |
+| Master barang/rekening | Memilih kode barang tidak menghapus kode/nama/dana; tambah barang dari rekening yang valid; tambah varian harga; batch pilihan dapat disimpan/dibatalkan |
+| Pengajuan | Error barang per baris; stok kurang mempertahankan tanggal/jumlah/keperluan; reload memulihkan draf; sukses membersihkan isian; draf BOS/BOPD terpisah |
+| Review | Koreksi jumlah dan catatan; 0 untuk satu barang; batal konfirmasi mempertahankan input; jumlah berlebih tetap membuka dialog dengan error; sukses approval/reject memperbarui riwayat dan menyimpan catatan |
+| Penerimaan/pembayaran | Error detail terlihat; input header tidak hilang; penerimaan belum dibayar masuk Lunas Bayar; kwitansi/tanggal wajib dan sukses keluar dari daftar |
+| Saldo awal/impor | Tahun tujuan benar; duplikat mempertahankan isian; berkas tidak valid mempertahankan file dan pesan; berhasil menambah saldo pada tahun/dana yang dipilih |
+| Laporan/kartu | Rentang terbalik ditolak; bulan/tahun mengikuti data; pilihan barang belum diterapkan dijelaskan; Tampilkan bekerja dengan Enter; anomali dan ringkasan mobile dapat dibaca |
+| Dokumen | PDF satuan, Excel buku, dan ZIP batch benar-benar terunduh; dokumen tambahan sesuai izin/status; error tanggal tidak membuang isian |
+| Divisi/pengaturan | Batal reset membersihkan password; nonaktif menjelaskan penghentian sesi; format nomor BOS/BOPD tidak saling menimpa |
+
+Periksa viewport 320, 375, 768, dan 1280 px: tidak ada overflow halaman,
+daftar mobile menggantikan tabel lebar, kontrol BHP minimal 44px tinggi,
+dan fokus keyboard terlihat. Uji Tab, Enter, Escape, serta preferensi reduced
+motion. Hapus database dan fixture QA setelah pengujian; hasil browser
+melengkapi test HTTP/source, bukan menggantikannya.
+
+
 ### Matriks test master data & Pencatatan BM
 
 | File | Cakupan |

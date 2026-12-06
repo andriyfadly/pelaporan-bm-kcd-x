@@ -1,4 +1,5 @@
 import { router } from '@inertiajs/react';
+import { useState } from 'react';
 import { BULAN_LIST } from '@/Utils/format';
 
 export interface PeriodeValue {
@@ -26,13 +27,15 @@ export default function PeriodeFilter({
     className?: string;
 }) {
     const tahunIni = new Date().getFullYear();
-    const daftarTahun = Array.from({ length: 5 }, (_, i) => tahunIni - i);
+    const daftarTahun = Array.from(new Set([periode.tahun, ...Array.from({ length: 5 }, (_, i) => tahunIni - i)])).sort((a, b) => b - a);
+    const [memuat, setMemuat] = useState(false);
 
     const pindah = (patch: { tahun?: number; bulan?: number }) => {
+        if (memuat) return;
         router.get(
             path,
             { sumber_dana: sumberDana, tahun: periode.tahun, bulan: periode.bulan, ...extra, ...patch },
-            { preserveState: true },
+            { preserveState: true, preserveScroll: true, onStart: () => setMemuat(true), onFinish: () => setMemuat(false) },
         );
     };
 
@@ -44,6 +47,7 @@ export default function PeriodeFilter({
                     id="filter-bulan"
                     value={periode.bulan}
                     onChange={(e) => pindah({ bulan: Number(e.target.value) })}
+                    disabled={memuat}
                     className="min-h-10 w-full px-3 border border-slate-300 rounded-xl text-sm"
                 >
                     {BULAN_LIST.map((nama, i) => (
@@ -57,6 +61,7 @@ export default function PeriodeFilter({
                     id="filter-tahun"
                     value={periode.tahun}
                     onChange={(e) => pindah({ tahun: Number(e.target.value) })}
+                    disabled={memuat}
                     className="min-h-10 w-full px-3 border border-slate-300 rounded-xl text-sm"
                 >
                     {daftarTahun.map((t) => (

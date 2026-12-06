@@ -37,14 +37,19 @@ diajukan tidak pernah menjadi baris database, dan draft tidak ditampilkan di
 daftar pengajuan. Bila reservasi gagal (stok kurang), seluruh transaksi batal
 sehingga tidak ada record menggantung.
 
+Error validasi ditampilkan per baris. Stok kurang mempertahankan tanggal,
+barang, jumlah, dan keperluan; pemohon memperbaiki isian tanpa mengulang form.
+Isian perangkat hanya dibersihkan setelah pengajuan berhasil. Bila penyimpanan
+perangkat tidak tersedia, halaman memberi peringatan sebelum ditinggalkan.
+
 ## 3. Approval
 
 ```text
 Admin membuka pengajuan submitted
         ↓
-Review item dan jumlah
+Review item, jumlah, dan catatan
         ↓
-Approve penuh / koreksi / reject
+Pilih Setujui / Tolak → konfirmasi keputusan
         ↓
 Transaction lock
         ↓
@@ -53,6 +58,12 @@ Pemakaian ditambah
 Status diperbarui
 Dokumen dibuat
 ```
+
+Catatan persetujuan opsional dan ikut disimpan; penolakan wajib mempunyai
+alasan. Jumlah disetujui 0 menolak satu baris, tanpa menghapus detail keputusan.
+Membatalkan konfirmasi mempertahankan isian review. Kegagalan validasi atau
+stok mempertahankan dialog beserta jumlah dan catatan, hanya sukses yang
+menutupnya.
 
 ## 4. State Machine
 

@@ -1,4 +1,4 @@
-import { Head, usePage } from '@inertiajs/react';
+import { Head, Link, usePage } from '@inertiajs/react';
 import AppLayout from '@/Layouts/AppLayout';
 import EmptyState from '@/Components/EmptyState';
 import Pagination from '@/Components/Pagination';
@@ -34,7 +34,7 @@ export default function DokumenList({
     sumberDana: string;
     items: PaginatedDocs;
 }) {
-    const { auth } = usePage<any>().props;
+    const { auth } = usePage<{ auth: { user: { permissions: string[] } } }>().props;
     const permissions: string[] = auth?.user?.permissions || [];
     // Halaman ini read-only dan boleh dibuka pemegang `lihat-distribusi-bhp`,
     // tetapi menautkan PDF tanpa izin cetak hanya menghasilkan 403.
@@ -48,11 +48,12 @@ export default function DokumenList({
             <div className="space-y-6">
                 <div>
                     <h1 className="text-lg font-bold text-slate-900">
-                        Laporan Distribusi BHP — {jenisLabel} ({sumberDana})
+                        Laporan Distribusi BHP · {jenisLabel} ({sumberDana})
                     </h1>
                     <p className="text-sm text-slate-500">
                         Daftar dokumen {jenisLabel.toLowerCase()} yang sudah dibuat, terbaru lebih dulu.
                     </p>
+                    <p className="mt-1 text-xs text-slate-500">{items.total.toLocaleString('id-ID')} dokumen. Daftar ini mencakup seluruh periode{canCetak ? '; unduh PDF per dokumen melalui tombol di bawah.' : '. Akses Anda hanya untuk melihat dokumen.'}</p>
                 </div>
 
                 <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
@@ -68,35 +69,26 @@ export default function DokumenList({
                                     <li key={doc.id} className="p-4 space-y-1">
                                         <div className="font-semibold text-slate-800 break-words">{doc.nomor ?? '-'}</div>
                                         <div className="text-xs text-slate-500">{formatTanggalTabel(doc.tanggal)}</div>
-                                        <div className="text-xs">
-                                            {doc.pengajuan ? (
-                                                canCetak ? (
-                                                    <a
-                                                        href={`${prefix}/pengajuan/${doc.pengajuan.id}/dokumen/${doc.id}/pdf`}
-                                                        className="inline-flex min-h-9 items-center font-semibold text-blue-600"
-                                                    >
-                                                        {doc.pengajuan.nomor ?? 'Pengajuan'} ({formatTanggalTabel(doc.pengajuan.tanggal)})
-                                                    </a>
-                                                ) : (
-                                                    <span className="font-semibold text-slate-600">
-                                                        {doc.pengajuan.nomor ?? 'Pengajuan'} ({formatTanggalTabel(doc.pengajuan.tanggal)})
-                                                    </span>
-                                                )
-                                            ) : (
-                                                <span className="text-slate-500">-</span>
-                                            )}
-                                        </div>
+                                        {doc.pengajuan ? (
+                                            <>
+                                                <Link href={`${prefix}/pengajuan/${doc.pengajuan.id}/dokumen`} className="inline-flex min-h-10 items-center break-all text-sm font-semibold text-blue-600 hover:underline">
+                                                    Pengajuan: {doc.pengajuan.nomor ?? 'Lihat dokumen'} ({formatTanggalTabel(doc.pengajuan.tanggal)})
+                                                </Link>
+                                                {canCetak && <a href={`${prefix}/pengajuan/${doc.pengajuan.id}/dokumen/${doc.id}/pdf`} aria-label={`Unduh PDF ${jenisLabel} ${doc.nomor ?? ''}`} className="inline-flex min-h-11 w-full items-center justify-center rounded-xl bg-blue-600 px-3 text-sm font-semibold text-white hover:bg-blue-700">Unduh PDF</a>}
+                                            </>
+                                        ) : <p className="text-xs text-slate-500">Referensi pengajuan tidak tersedia.</p>}
                                     </li>
                                 ))}
                             </ul>
 
                             <div className="hidden md:block overflow-x-auto">
-                                <table className="w-full text-sm">
+                                <table className="w-full min-w-[640px] text-sm">
                                     <thead className="bg-slate-50 text-slate-500 uppercase text-xs">
                                         <tr>
                                             <th className="text-left py-3 px-4">Nomor Dokumen</th>
                                             <th className="text-left py-3 px-4">Tanggal</th>
                                             <th className="text-left py-3 px-4">Referensi Pengajuan</th>
+                                            {canCetak && <th className="text-center py-3 px-4">Unduh</th>}
                                         </tr>
                                     </thead>
                                     <tbody className="divide-y divide-slate-100">
@@ -106,22 +98,12 @@ export default function DokumenList({
                                                 <td className="py-3 px-4 whitespace-nowrap">{formatTanggalTabel(doc.tanggal)}</td>
                                                 <td className="py-3 px-4">
                                                     {doc.pengajuan ? (
-                                                        canCetak ? (
-                                                            <a
-                                                                href={`${prefix}/pengajuan/${doc.pengajuan.id}/dokumen/${doc.id}/pdf`}
-                                                                className="inline-flex min-h-9 items-center text-blue-600 hover:underline font-semibold"
-                                                            >
-                                                                {doc.pengajuan.nomor ?? 'Pengajuan'} ({formatTanggalTabel(doc.pengajuan.tanggal)})
-                                                            </a>
-                                                        ) : (
-                                                            <span className="text-slate-600 font-semibold">
-                                                                {doc.pengajuan.nomor ?? 'Pengajuan'} ({formatTanggalTabel(doc.pengajuan.tanggal)})
-                                                            </span>
-                                                        )
-                                                    ) : (
-                                                        <span className="text-slate-500">-</span>
-                                                    )}
+                                                        <Link href={`${prefix}/pengajuan/${doc.pengajuan.id}/dokumen`} className="inline-flex min-h-10 items-center text-blue-600 hover:underline font-semibold">
+                                                            {doc.pengajuan.nomor ?? 'Lihat dokumen'} ({formatTanggalTabel(doc.pengajuan.tanggal)})
+                                                        </Link>
+                                                    ) : <span className="text-slate-500">Referensi tidak tersedia</span>}
                                                 </td>
+                                                {canCetak && <td className="py-3 px-4 text-center">{doc.pengajuan && <a href={`${prefix}/pengajuan/${doc.pengajuan.id}/dokumen/${doc.id}/pdf`} aria-label={`Unduh PDF ${jenisLabel} ${doc.nomor ?? ''}`} className="inline-flex min-h-9 items-center whitespace-nowrap rounded-lg bg-blue-600 px-3 text-xs font-semibold text-white hover:bg-blue-700">Unduh PDF</a>}</td>}
                                             </tr>
                                         ))}
                                     </tbody>

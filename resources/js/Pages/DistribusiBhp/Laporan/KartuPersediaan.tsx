@@ -1,5 +1,5 @@
-import { Head, router } from '@inertiajs/react';
-import { useState } from 'react';
+import { Head, router, usePage } from '@inertiajs/react';
+import { useEffect, useState } from 'react';
 import AppLayout from '@/Layouts/AppLayout';
 import EmptyState from '@/Components/EmptyState';
 import PeriodeFilter, { periodeQuery, type PeriodeValue } from '@/Components/PeriodeFilter';
@@ -51,13 +51,18 @@ export default function KartuPersediaan({
     daftarBarang: BarangOption[];
 }) {
     const [pilihBarang, setPilihBarang] = useState(barangId);
+    const [memuat, setMemuat] = useState(false);
+    const { auth, errors } = usePage<{ auth: { user: { permissions: string[] } } }>().props;
+    const canCetak = auth.user.permissions.includes('cetak-dokumen-bhp');
+    useEffect(() => setPilihBarang(barangId), [barangId, sumberDana]);
     const prefix = `/distribusi-bhp/${sumberDana.toLowerCase()}`;
 
     const terapkan = (barang: string) => {
+        if (memuat || !barang) return;
         router.get(
             `${prefix}/laporan/kartu-persediaan`,
             { barang_id: barang, tahun: periode.tahun, bulan: periode.bulan },
-            { preserveState: true },
+            { preserveState: true, preserveScroll: true, onStart: () => setMemuat(true), onFinish: () => setMemuat(false) },
         );
     };
 
@@ -72,7 +77,7 @@ export default function KartuPersediaan({
             <div className="space-y-6">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                     <div>
-                        <h1 className="text-lg font-bold text-slate-900">Kartu Persediaan BHP — {sumberDana}</h1>
+                        <h1 className="text-lg font-bold text-slate-900">Kartu Persediaan BHP · {sumberDana}</h1>
                         <p className="text-sm text-slate-500">
                             Mutasi {periode.label} dengan saldo awal dan saldo akhir periode.
                         </p>
@@ -85,13 +90,16 @@ export default function KartuPersediaan({
                     />
                 </div>
 
-                <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm flex flex-wrap gap-3 items-end sm:p-6">
+                <form onSubmit={(e) => { e.preventDefault(); terapkan(pilihBarang); }} className="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm flex flex-wrap gap-3 items-end sm:p-6">
                     <div className="w-full sm:flex-1 sm:min-w-[240px]">
                         <label htmlFor="pilih-barang" className="block text-xs font-bold uppercase text-slate-500 mb-1">Pilih Barang</label>
                         <select
                             id="pilih-barang"
                             value={pilihBarang}
                             onChange={(e) => setPilihBarang(e.target.value)}
+                            disabled={memuat || daftarBarang.length === 0}
+                            aria-invalid={Boolean(errors.barang_id)}
+                            aria-describedby={errors.barang_id ? 'barang-error' : undefined}
                             className="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm"
                         >
                             <option value="">Pilih barang...</option>
@@ -101,24 +109,26 @@ export default function KartuPersediaan({
                                 </option>
                             ))}
                         </select>
+                        {errors.barang_id && <p id="barang-error" role="alert" className="mt-1 text-sm text-rose-600">{errors.barang_id}</p>}
                     </div>
                     <button
-                        type="button"
-                        disabled={!pilihBarang}
-                        onClick={() => terapkan(pilihBarang)}
+                        type="submit"
+                        disabled={!pilihBarang || memuat}
                         className="inline-flex min-h-10 w-full items-center justify-center gap-2 px-4 bg-blue-600 text-white rounded-xl text-sm font-bold disabled:opacity-50 sm:w-auto"
                     >
-                        <Search className="w-4 h-4" /> Tampilkan
+                        <Search className="w-4 h-4" /> {memuat ? 'Memuat…' : 'Tampilkan'}
                     </button>
-                    {exportUrl && (
+                    {canCetak && exportUrl && (
                         <a
                             href={exportUrl}
+                            aria-label={`Unduh Excel kartu persediaan ${kartu?.barang.nama_barang}, ${periode.label}`}
                             className="inline-flex min-h-10 w-full items-center justify-center gap-2 px-4 rounded-xl text-sm font-semibold bg-emerald-600 text-white hover:bg-emerald-700 sm:w-auto"
                         >
-                            <FileSpreadsheet className="w-4 h-4" /> Export Excel
+                            <FileSpreadsheet className="w-4 h-4" /> Unduh Excel
                         </a>
                     )}
-                </div>
+                </form>
+                {kartu && pilihBarang !== barangId && <p className="text-sm text-slate-600">Data dan unduhan masih untuk {kartu.barang.nama_barang}. Tekan Tampilkan untuk menerapkan pilihan barang.</p>}
 
                 {kartu && (
                     <>
@@ -206,8 +216,11 @@ export default function KartuPersediaan({
                 )}
 
                 {!kartu && (
-                    <div className="bg-white rounded-2xl border border-slate-200 py-16 text-center text-slate-400 text-sm shadow-sm">
-                        Pilih barang untuk menampilkan kartu persediaan.
+                    <div className="bg-white rounded-2xl border border-slate-200 shadow-sm">
+                        <EmptyState
+                            title={daftarBarang.length === 0 ? 'Belum Ada Barang' : 'Pilih Barang'}
+                            description={daftarBarang.length === 0 ? `Belum ada barang untuk sumber dana ${sumberDana}.` : 'Pilih barang di atas lalu tekan Tampilkan untuk melihat mutasi dan saldo periode terpilih.'}
+                        />
                     </div>
                 )}
             </div>

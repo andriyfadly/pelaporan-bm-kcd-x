@@ -1,5 +1,7 @@
 import { Head, Link, useForm } from '@inertiajs/react';
 import AppLayout from '@/Layouts/AppLayout';
+import { useEffect, useRef } from 'react';
+import FieldLabel, { WajibNote } from '@/Components/FieldLabel';
 
 interface BhpSettings {
     format_nomor: string;
@@ -26,76 +28,70 @@ const JENIS_DOKUMEN: { key: keyof BhpSettings; label: string }[] = [
 ];
 
 export default function Edit({ settings, sumberDana }: { settings: BhpSettings; sumberDana: string }) {
-    const initial: Record<string, string> = { sumber_dana: sumberDana };
-    for (const j of JENIS_DOKUMEN) {
-        initial[j.key] = settings[j.key] ?? '';
-    }
-
+    const initial = {
+        sumber_dana: sumberDana,
+        format_nomor: settings.format_nomor,
+        format_nomor_nota_permintaan: settings.format_nomor_nota_permintaan ?? '',
+        format_nomor_surat_permintaan: settings.format_nomor_surat_permintaan ?? '',
+        format_nomor_surat_penyaluran: settings.format_nomor_surat_penyaluran ?? '',
+        format_nomor_bast: settings.format_nomor_bast ?? '',
+        format_nomor_bap: settings.format_nomor_bap ?? '',
+        format_nomor_stok_opname: settings.format_nomor_stok_opname ?? '',
+        format_nomor_buku_pengeluaran: settings.format_nomor_buku_pengeluaran ?? '',
+        format_nomor_buku_penyaluran: settings.format_nomor_buku_penyaluran ?? '',
+    };
     const form = useForm(initial);
+    const activeDana = useRef(sumberDana);
+
+    useEffect(() => {
+        if (activeDana.current === sumberDana) return;
+        activeDana.current = sumberDana;
+        form.setData(initial);
+        form.clearErrors();
+    }, [sumberDana, settings]);
 
     const submit = (e: React.FormEvent) => {
         e.preventDefault();
-        form.put(`/distribusi-bhp/settings?sumber_dana=${sumberDana}`);
+        if (form.processing) return;
+        form.put(`/distribusi-bhp/settings?sumber_dana=${sumberDana}`, { preserveScroll: true });
     };
 
     return (
         <AppLayout title={`Settings BHP ${sumberDana}`}>
             <Head title={`Settings BHP ${sumberDana}`} />
-
             <div className="space-y-6">
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                    <h1 className="text-lg font-bold text-slate-900">Settings BHP {sumberDana}</h1>
-                    {/* Settings disimpan per sumber dana, sedangkan menu sidebar
-                        hanya punya satu tautan: tanpa pemilih ini format BOPD
-                        tidak bisa dijangkau dari UI. */}
-                    <div className="flex gap-2">
+                <div className="flex flex-col items-start justify-between gap-3 sm:flex-row sm:items-center">
+                    <h1 className="text-lg font-bold text-slate-900">Format Nomor Dokumen {sumberDana}</h1>
+                    <nav aria-label="Sumber dana pengaturan" className="flex gap-2" inert={form.processing}>
                         {['BOS', 'BOPD'].map((dana) => (
-                            <Link
-                                key={dana}
-                                href={`/distribusi-bhp/settings?sumber_dana=${dana}`}
-                                className={`inline-flex min-h-10 items-center px-3 rounded-xl text-sm font-bold border ${
-                                    dana === sumberDana
-                                        ? 'bg-blue-600 text-white border-blue-600'
-                                        : 'bg-white text-slate-600 border-slate-300 hover:bg-slate-50'
-                                }`}
-                            >
+                            <Link key={dana} href={`/distribusi-bhp/settings?sumber_dana=${dana}`} aria-current={dana === sumberDana ? 'page' : undefined} className={`inline-flex min-h-10 items-center px-3 rounded-xl text-sm font-bold border ${dana === sumberDana ? 'bg-blue-600 text-white border-blue-600' : 'bg-white text-slate-600 border-slate-300 hover:bg-slate-50'}`}>
                                 {dana}
                             </Link>
                         ))}
-                    </div>
+                    </nav>
                 </div>
 
-                <form onSubmit={submit} className="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm space-y-4 max-w-4xl sm:p-6">
+                <form onSubmit={submit} className="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm space-y-4 sm:p-6">
+                    <p className="text-sm text-slate-600">Format disimpan terpisah untuk BOS dan BOPD. Isi format default; format per jenis boleh dikosongkan untuk mengikuti default.</p>
                     <input type="hidden" name="sumber_dana" value={sumberDana} />
-
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <fieldset disabled={form.processing} className="grid grid-cols-1 md:grid-cols-2 gap-4">
                         {JENIS_DOKUMEN.map(({ key, label }) => (
-                            <div key={key}>
-                                <label htmlFor={`format-${key}`} className="block text-xs font-bold uppercase text-slate-500 mb-1">{label}</label>
-                                <input
-                                    id={`format-${key}`}
-                                    value={form.data[key]}
-                                    onChange={(e) => form.setData(key as any, e.target.value)}
-                                    className="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm font-mono"
-                                    placeholder="Kosongkan untuk memakai format default"
-                                />
-                                {form.errors[key] && <p className="text-xs text-rose-600 mt-1">{form.errors[key]}</p>}
+                            <div key={key} className={key === 'format_nomor' ? 'md:col-span-2' : undefined}>
+                                <FieldLabel htmlFor={`format-${key}`} label={label} required={key === 'format_nomor'}>
+                                    <input id={`format-${key}`} value={form.data[key]} onChange={(e) => form.setData(key, e.target.value)} aria-describedby="format-help" className="mt-1 w-full px-3 py-2 border border-slate-300 rounded-xl text-sm font-mono" placeholder={key === 'format_nomor' ? '{urut:3}/{kode}/{sumber_dana}/{bulan_romawi}/{tahun}' : 'Kosongkan untuk mengikuti format default'} />
+                                </FieldLabel>
+                                {form.errors[key] && <p role="alert" className="text-xs text-rose-600 mt-1">{form.errors[key]}</p>}
                             </div>
                         ))}
+                    </fieldset>
+                    <div id="format-help" className="rounded-xl border border-blue-200 bg-blue-50 p-4 space-y-2 text-xs text-blue-900">
+                        <p>Setiap format yang diisi wajib memuat nomor urut: <code>{'{urut:1}'}</code>, <code>{'{urut:2}'}</code>, <code>{'{urut:3}'}</code>, atau <code>{'{urut:4}'}</code>. Angka menunjukkan jumlah digit.</p>
+                        <p>Placeholder lain: <code>{'{kode}'}</code>, <code>{'{sumber_dana}'}</code>, <code>{'{bulan_romawi}'}</code>, <code>{'{bulan}'}</code>, <code>{'{tahun}'}</code>. Gunakan kurung kurawal berpasangan.</p>
                     </div>
-
-                    <p className="text-xs text-slate-500">
-                        Placeholder: <code>{'{urut:3}'}</code>, <code>{'{kode}'}</code>, <code>{'{sumber_dana}'}</code>, <code>{'{bulan_romawi}'}</code>, <code>{'{bulan}'}</code>, <code>{'{tahun}'}</code>
-                        &nbsp;— isi per jenis untuk override format default.
-                    </p>
-
-                    <p className="text-xs text-slate-500">
-                        Data penandatangan dokumen dikelola di menu <strong>Master Data → Penugasan Pegawai</strong>.
-                    </p>
-
-                    <button type="submit" disabled={form.processing} className="min-h-11 w-full px-4 bg-blue-600 text-white rounded-xl text-sm font-bold disabled:opacity-50 sm:w-auto">
-                        Simpan Settings {sumberDana}
-                    </button>
+                    <WajibNote />
+                    {form.errors.sumber_dana && <p role="alert" className="text-xs text-rose-600">{form.errors.sumber_dana}</p>}
+                    <p className="text-xs text-slate-500">Data penandatangan dikelola di <strong>Master Data · Penugasan Pegawai</strong>.</p>
+                    <button type="submit" disabled={form.processing} className="min-h-11 w-full px-4 bg-blue-600 text-white rounded-xl text-sm font-bold hover:bg-blue-700 disabled:opacity-50 sm:w-auto">{form.processing ? 'Menyimpan...' : `Simpan Format ${sumberDana}`}</button>
                 </form>
             </div>
         </AppLayout>

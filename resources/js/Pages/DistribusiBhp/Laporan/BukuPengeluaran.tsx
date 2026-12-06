@@ -1,4 +1,4 @@
-import { Head } from '@inertiajs/react';
+import { Head, usePage } from '@inertiajs/react';
 import AppLayout from '@/Layouts/AppLayout';
 import EmptyState from '@/Components/EmptyState';
 import PeriodeFilter, { periodeQuery, type PeriodeValue } from '@/Components/PeriodeFilter';
@@ -26,6 +26,8 @@ export default function BukuPengeluaran({
     items: PengeluaranRow[];
 }) {
     const prefix = `/distribusi-bhp/${sumberDana.toLowerCase()}`;
+    const { auth } = usePage<{ auth: { user: { permissions: string[] } } }>().props;
+    const canCetak = auth.user.permissions.includes('cetak-dokumen-bhp');
 
     return (
         <AppLayout title={jenisLabel}>
@@ -34,17 +36,19 @@ export default function BukuPengeluaran({
             <div className="space-y-6">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                     <div>
-                        <h1 className="text-lg font-bold text-slate-900">{jenisLabel} — {sumberDana}</h1>
-                        <p className="text-sm text-slate-500">Transaksi disetujui pada {periode.label}.</p>
+                        <h1 className="text-lg font-bold text-slate-900">{jenisLabel} · {sumberDana}</h1>
+                        <p className="text-sm text-slate-500">Barang keluar dari pengajuan yang disetujui, berdasarkan tanggal pengajuan pada {periode.label}.</p>
                     </div>
-                    <div className="flex flex-wrap items-end gap-3">
+                    <div className="flex w-full flex-wrap items-end gap-3 sm:w-auto">
                         <PeriodeFilter path={`${prefix}/laporan/buku-pengeluaran`} periode={periode} sumberDana={sumberDana} />
+                        {canCetak && items.length > 0 && (
                         <a
                             href={`${prefix}/laporan/export?jenis=pengeluaran&${periodeQuery(periode)}`}
                             className="inline-flex min-h-10 items-center justify-center gap-2 px-4 rounded-xl text-sm font-semibold bg-emerald-600 text-white hover:bg-emerald-700"
                         >
-                            <FileSpreadsheet className="w-4 h-4" /> Export
+                            <FileSpreadsheet className="w-4 h-4" /> Unduh Excel
                         </a>
+                        )}
                     </div>
                 </div>
 
@@ -52,7 +56,7 @@ export default function BukuPengeluaran({
                     {items.length === 0 ? (
                         <EmptyState
                             title="Belum Ada Pengeluaran"
-                            description={`Belum ada transaksi disetujui pada ${periode.label}.`}
+                            description={`Belum ada barang keluar pada ${periode.label}. Pilih bulan atau tahun lain untuk melihat periode berbeda.`}
                         />
                     ) : (
                         <>
@@ -65,16 +69,16 @@ export default function BukuPengeluaran({
                                             </span>
                                             <span className="shrink-0 text-sm font-bold text-slate-900">{row.jumlah}</span>
                                         </div>
-                                        <div className="text-xs text-slate-500">
+                                        <div className="break-words text-xs text-slate-500">
                                             {formatTanggalTabel(row.tanggal)} · {row.nomor_pengajuan ?? '-'}
                                         </div>
-                                        {row.keperluan && <div className="text-xs text-slate-500">{row.keperluan}</div>}
+                                        {row.keperluan && <div className="break-words text-xs text-slate-500">{row.keperluan}</div>}
                                     </li>
                                 ))}
                             </ul>
 
                             <div className="hidden md:block overflow-x-auto">
-                                <table className="w-full text-sm">
+                                <table className="w-full min-w-[720px] text-sm">
                                     <thead className="bg-slate-50 text-slate-500 uppercase text-xs">
                                         <tr>
                                             <th className="text-left py-3 px-4">Tanggal</th>

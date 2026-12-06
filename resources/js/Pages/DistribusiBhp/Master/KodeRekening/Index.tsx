@@ -2,6 +2,7 @@ import { Head, useForm, usePage, router } from '@inertiajs/react';
 import AppLayout from '@/Layouts/AppLayout';
 import EmptyState from '@/Components/EmptyState';
 import Pagination from '@/Components/Pagination';
+import FieldLabel, { WajibNote } from '@/Components/FieldLabel';
 import { useState } from 'react';
 import { Save, Loader2 } from 'lucide-react';
 
@@ -26,20 +27,25 @@ interface Paginated<T> {
 }
 
 export default function Index({ items, sumberDana, kodeBarangOptions }: { items: Paginated<KodeRekeningItem>; sumberDana: string; kodeBarangOptions: KodeBarangOption[] }) {
-    const { auth } = usePage<any>().props;
-    const roles: string[] = auth?.user?.roles || [];
-    const permissions: string[] = auth?.user?.permissions || [];
-    const isAdmin = roles.includes('admin_kcd') || roles.includes('super_admin');
-    // Kolom Assign mengikuti izin endpoint batch-assign, bukan `!isAdmin`:
-    // operator melihat kolomnya tetapi selalu 403, sementara admin yang
-    // berizin tidak pernah melihatnya — sehingga kode barang tak pernah terisi.
+    const prefix = `/distribusi-bhp/${sumberDana.toLowerCase()}`;
+    const { auth } = usePage<{ auth: { user: { permissions: string[] } | null } }>().props;
+    const permissions = auth.user?.permissions ?? [];
+    const canCreate = permissions.includes('kelola-master-bhp');
     const canAssign = permissions.includes('assign-kode-rekening-bhp');
 
     const form = useForm({ kode: '', nama: '', sumber_dana: sumberDana, kode_barang: '', uraian_kode_barang: '' });
 
     const submit = (e: React.FormEvent) => {
         e.preventDefault();
-        form.post('/distribusi-bhp/master/kode-rekening', { onSuccess: () => form.reset('kode', 'nama', 'kode_barang', 'uraian_kode_barang') });
+        if (form.processing) return;
+        form.post(`${prefix}/master/kode-rekening`, {
+            preserveScroll: true,
+            onSuccess: (page) => {
+                const responseFlash = page.props.flash;
+                if (!responseFlash || typeof responseFlash !== 'object' || !('success' in responseFlash) || !responseFlash.success) return;
+                form.reset('kode', 'nama', 'kode_barang', 'uraian_kode_barang');
+            },
+        });
     };
 
     const [assign, setAssign] = useState<Record<string, { kode_barang: string; uraian_kode_barang: string }>>({});
@@ -47,22 +53,40 @@ export default function Index({ items, sumberDana, kodeBarangOptions }: { items:
 
     const handleAssign = (id: string, kode: string) => {
         const opt = kodeBarangOptions.find(o => o.kode === kode);
-        setAssign(p => ({ ...p, [id]: { kode_barang: kode, uraian_kode_barang: opt?.uraian ?? '' } }));
+        setAssign(previous => {
+            const next = { ...previous };
+            if (kode) next[id] = { kode_barang: kode, uraian_kode_barang: opt?.uraian ?? '' };
+            else delete next[id];
+            return next;
+        });
     };
 
     const saveAssign = () => {
         const vals = Object.entries(assign).map(([id, v]) => ({ id, ...v }));
-        if (!vals.length) return;
+        if (!vals.length || saving) return;
         setSaving(true);
-        // `sumber_dana` wajib ikut: tabel kode rekening dipisah per sumber
-        // dana, dan URL flat default ke BOS sehingga id BOPD akan ditolak.
-        router.post('/distribusi-bhp/master/kode-rekening/batch-assign', { sumber_dana: sumberDana, assignments: vals }, {
-            onSuccess: () => { setAssign({}); setSaving(false); },
-            onError: () => setSaving(false),
+        setAssignErrors({});
+        router.post(`${prefix}/master/kode-rekening/batch-assign`, { sumber_dana: sumberDana, assignments: vals }, {
+            preserveScroll: true,
+            onSuccess: (page) => {
+                const responseFlash = page.props.flash;
+                if (!responseFlash || typeof responseFlash !== 'object' || !('success' in responseFlash) || !responseFlash.success) return;
+                setAssign({});
+            },
+            onError: (errors) => {
+                const nextErrors: Record<string, string> = {};
+                for (const [key, message] of Object.entries(errors)) {
+                    const match = /^assignments\.(\d+)\./.exec(key);
+                    const id = match ? vals[Number(match[1])]?.id : undefined;
+                    nextErrors[id ?? 'assignments'] = message;
+                }
+                setAssignErrors(nextErrors);
+            },
+            onFinish: () => setSaving(false),
         });
     };
 
-    const recordsWithoutKodeBarang = items.data.filter(i => !i.kode_barang);
+    const [assignErrors, setAssignErrors] = useState<Record<string, string>>({});
     const hasLocalAssignments = Object.keys(assign).length > 0;
 
     return (
@@ -71,50 +95,53 @@ export default function Index({ items, sumberDana, kodeBarangOptions }: { items:
 
             <div className="space-y-6">
                 <div className="flex items-center justify-between">
-                    <h1 className="text-lg font-bold text-slate-900">Kode Rekening BHP — {sumberDana}</h1>
+                    <h1 className="text-lg font-bold text-slate-900">Kode Rekening BHP {sumberDana}</h1>
                 </div>
 
-                {isAdmin && (
-                    <form onSubmit={submit} className="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm grid grid-cols-1 sm:grid-cols-4 gap-4 items-end sm:p-6">
-                        <div>
-                            <label htmlFor="kode-rekening-kode" className="block text-xs font-bold uppercase text-slate-500 mb-1">Kode</label>
-                            <input id="kode-rekening-kode" value={form.data.kode} onChange={(e) => form.setData('kode', e.target.value)} placeholder="Contoh: 5.1.02.01.01.0001" className="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm" />
-                            {form.errors.kode && <p className="text-xs text-rose-600 mt-1">{form.errors.kode}</p>}
-                        </div>
-                        <div>
-                            <label htmlFor="kode-rekening-nama" className="block text-xs font-bold uppercase text-slate-500 mb-1">Nama</label>
-                            <input id="kode-rekening-nama" value={form.data.nama} onChange={(e) => form.setData('nama', e.target.value)} placeholder="Masukkan nama rekening" className="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm" />
-                            {form.errors.nama && <p className="text-xs text-rose-600 mt-1">{form.errors.nama}</p>}
-                        </div>
-                        <div>
-                            <label htmlFor="kode-rekening-barang" className="block text-xs font-bold uppercase text-slate-500 mb-1">Kode Barang</label>
-                            <select
-                                id="kode-rekening-barang"
-                                value={form.data.kode_barang}
-                                onChange={(e) => {
+                {canCreate && (
+                    <form onSubmit={submit} className="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm space-y-4 sm:p-6">
+                        <fieldset disabled={form.processing} className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 items-end">
+                            <div>
+                                <FieldLabel htmlFor="kode-rekening-kode" label="Kode" required>
+                                    <input id="kode-rekening-kode" value={form.data.kode} onChange={(e) => form.setData('kode', e.target.value)} placeholder="Contoh: 5.1.02.01.01.0001" className="mt-1 w-full px-3 py-2 border border-slate-300 rounded-xl text-sm" />
+                                </FieldLabel>
+                                {form.errors.kode && <p className="text-xs text-rose-600 mt-1">{form.errors.kode}</p>}
+                            </div>
+                            <div>
+                                <FieldLabel htmlFor="kode-rekening-nama" label="Nama" required>
+                                    <input id="kode-rekening-nama" value={form.data.nama} onChange={(e) => form.setData('nama', e.target.value)} placeholder="Contoh: belanja alat tulis kantor" className="mt-1 w-full px-3 py-2 border border-slate-300 rounded-xl text-sm" />
+                                </FieldLabel>
+                                {form.errors.nama && <p className="text-xs text-rose-600 mt-1">{form.errors.nama}</p>}
+                            </div>
+                            <div>
+                                <label htmlFor="kode-rekening-barang" className="block text-xs font-semibold text-slate-600 mb-1">Kode Barang (opsional)</label>
+                                <select id="kode-rekening-barang" value={form.data.kode_barang} onChange={(e) => {
                                     const selected = kodeBarangOptions.find(o => o.kode === e.target.value);
-                                    form.setData({ kode_barang: e.target.value, uraian_kode_barang: selected?.uraian ?? '' });
-                                }}
-                                className="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm bg-white"
-                            >
-                                <option value="">— Pilih —</option>
-                                {kodeBarangOptions.map((o) => (
-                                    <option key={o.kode} value={o.kode}>{o.kode} — {o.uraian}</option>
-                                ))}
-                            </select>
-                        </div>
-                        <button type="submit" disabled={form.processing} className="min-h-10 px-4 bg-blue-600 text-white rounded-xl text-sm font-bold disabled:opacity-50">
-                            Tambah Kode Rekening
-                        </button>
+                                    form.setData({ ...form.data, kode_barang: e.target.value, uraian_kode_barang: selected?.uraian ?? '' });
+                                }} className="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm bg-white">
+                                    <option value="">Belum ditentukan</option>
+                                    {kodeBarangOptions.map((o) => <option key={o.kode} value={o.kode}>{o.kode} · {o.uraian}</option>)}
+                                </select>
+                                {form.errors.kode_barang && <p className="text-xs text-rose-600 mt-1">{form.errors.kode_barang}</p>}
+                            </div>
+                            <button type="submit" disabled={form.processing} className="min-h-11 px-4 bg-blue-600 text-white rounded-xl text-sm font-bold hover:bg-blue-700 disabled:opacity-50">{form.processing ? 'Menambahkan...' : 'Tambah Kode Rekening'}</button>
+                        </fieldset>
+                        {form.errors.sumber_dana && <p className="text-xs text-rose-600">{form.errors.sumber_dana}</p>}
+                        <WajibNote />
                     </form>
                 )}
 
-                {canAssign && recordsWithoutKodeBarang.length > 0 && hasLocalAssignments && (
-                    <div className="sticky bottom-3 z-10 flex justify-end">
-                        <button onClick={saveAssign} disabled={saving} className="inline-flex min-h-10 items-center gap-2 px-4 bg-orange-600 text-white rounded-xl text-sm font-bold shadow-lg disabled:opacity-50">
-                            {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
-                            {saving ? 'Menyimpan...' : `Simpan ${Object.keys(assign).length} Assignment`}
-                        </button>
+                {canAssign && hasLocalAssignments && (
+                    <div className="rounded-xl border border-blue-200 bg-blue-50 p-4 space-y-3">
+                        <p className="text-sm text-blue-900">Simpan pilihan kode barang sebelum pindah halaman. Batalkan pilihan untuk membuka navigasi halaman kembali.</p>
+                        {assignErrors.assignments && <p role="alert" className="text-sm text-rose-600">{assignErrors.assignments}</p>}
+                        <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+                            <button type="button" disabled={saving} onClick={() => { setAssign({}); setAssignErrors({}); }} className="min-h-10 px-4 border border-blue-300 rounded-xl text-sm font-bold text-blue-800 hover:bg-blue-100 disabled:opacity-50">Batalkan Pilihan</button>
+                            <button type="button" onClick={saveAssign} disabled={saving} className="inline-flex min-h-11 items-center justify-center gap-2 px-4 bg-blue-600 text-white rounded-xl text-sm font-bold hover:bg-blue-700 disabled:opacity-50">
+                                {saving ? <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" /> : <Save className="h-4 w-4" />}
+                                {saving ? 'Menyimpan...' : `Simpan ${Object.keys(assign).length} Pilihan`}
+                            </button>
+                        </div>
                     </div>
                 )}
 
@@ -148,6 +175,7 @@ export default function Index({ items, sumberDana, kodeBarangOptions }: { items:
                                                     id={`assign-mobile-${item.id}`}
                                                     value={assign[item.id]?.kode_barang ?? ''}
                                                     onChange={(e) => handleAssign(item.id, e.target.value)}
+                                                    disabled={saving}
                                                     className="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm bg-white"
                                                 >
                                                     <option value="">— Pilih —</option>
@@ -155,6 +183,7 @@ export default function Index({ items, sumberDana, kodeBarangOptions }: { items:
                                                         <option key={o.kode} value={o.kode}>{o.kode} — {o.uraian}</option>
                                                     ))}
                                                 </select>
+                                                {assignErrors[item.id] && <p role="alert" className="mt-1 text-xs text-rose-600">{assignErrors[item.id]}</p>}
                                             </div>
                                         )}
                                     </li>
@@ -191,6 +220,7 @@ export default function Index({ items, sumberDana, kodeBarangOptions }: { items:
                                                                 value={assign[item.id]?.kode_barang ?? ''}
                                                                 onChange={(e) => handleAssign(item.id, e.target.value)}
                                                                 className="w-full px-2 py-1.5 border border-slate-300 rounded-lg text-xs bg-white"
+                                                                disabled={saving}
                                                             >
                                                                 <option value="">— Pilih —</option>
                                                                 {kodeBarangOptions.map((o) => (
@@ -198,6 +228,7 @@ export default function Index({ items, sumberDana, kodeBarangOptions }: { items:
                                                                 ))}
                                                             </select>
                                                         )}
+                                                        {assignErrors[item.id] && <p role="alert" className="mt-1 text-xs text-rose-600">{assignErrors[item.id]}</p>}
                                                     </td>
                                                 )}
                                             </tr>
@@ -207,7 +238,7 @@ export default function Index({ items, sumberDana, kodeBarangOptions }: { items:
                             </div>
                         </>
                     )}
-                    <div className="border-t border-slate-100 px-4">
+                    <div className="border-t border-slate-100 px-4" inert={hasLocalAssignments || saving}>
                         <Pagination links={items.links} total={items.total} />
                     </div>
                 </div>

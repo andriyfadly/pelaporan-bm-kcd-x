@@ -4,6 +4,7 @@ import ConfirmDialog from '@/Components/ConfirmDialog';
 import EmptyState from '@/Components/EmptyState';
 import Modal from '@/Components/Modal';
 import Pagination from '@/Components/Pagination';
+import FieldLabel, { WajibNote } from '@/Components/FieldLabel';
 import { useEffect, useState } from 'react';
 import { formatTanggalTabel, tanggalHariIni } from '@/Utils/format';
 
@@ -59,12 +60,18 @@ const emptyRow = (): Row => ({ barang_id: '', jumlah_diminta: 1, keperluan: '' }
 const pulihkanDraf = (kunci: string, idBarang: string[]): { tanggal: string; rows: Row[] } => {
     const kosong = { tanggal: tanggalHariIni(), rows: [emptyRow()] };
     try {
-        const tersimpan = JSON.parse(localStorage.getItem(kunci) ?? 'null') as { tanggal?: string; rows?: Row[] } | null;
-        // Barang yang sudah dihapus dari master dibuang, kalau tidak form
-        // menyimpan id mati yang baru ketahuan saat submit.
-        const rows = (tersimpan?.rows ?? []).filter((row) => !row.barang_id || idBarang.includes(row.barang_id));
+        const tersimpan: unknown = JSON.parse(localStorage.getItem(kunci) ?? 'null');
+        if (!tersimpan || typeof tersimpan !== 'object' || !('rows' in tersimpan) || !Array.isArray(tersimpan.rows)) return kosong;
+        const rows = tersimpan.rows.filter((row: unknown): row is Row => {
+            if (!row || typeof row !== 'object') return false;
+            return 'barang_id' in row && typeof row.barang_id === 'string'
+                && 'jumlah_diminta' in row && typeof row.jumlah_diminta === 'number'
+                && 'keperluan' in row && typeof row.keperluan === 'string'
+                && (!row.barang_id || idBarang.includes(row.barang_id));
+        });
         if (rows.length) {
-            return { tanggal: tersimpan?.tanggal || kosong.tanggal, rows };
+            const tanggal = 'tanggal' in tersimpan && typeof tersimpan.tanggal === 'string' && tersimpan.tanggal ? tersimpan.tanggal : kosong.tanggal;
+            return { tanggal, rows };
         }
     } catch {
         // draf rusak, mulai dari isian kosong
@@ -88,6 +95,8 @@ export default function Index({
 
     const [detail, setDetail] = useState<PengajuanItem | null>(null);
     const [akanAjukan, setAkanAjukan] = useState(false);
+    const [submissionError, setSubmissionError] = useState<string | null>(null);
+    const [storageError, setStorageError] = useState(false);
     const [drafAwal] = useState(() => pulihkanDraf(draftKey, barang.map((b) => b.id)));
     const [rows, setRows] = useState<Row[]>(drafAwal.rows);
 
@@ -97,10 +106,16 @@ export default function Index({
         items: rows,
     });
 
+    const errors = form.errors as Record<string, string | undefined>;
     // Isian disimpan per sumber dana supaya draf BOS tidak menimpa BOPD.
     useEffect(() => {
         const timer = setTimeout(() => {
-            localStorage.setItem(draftKey, JSON.stringify({ tanggal: form.data.tanggal, rows }));
+            try {
+                localStorage.setItem(draftKey, JSON.stringify({ tanggal: form.data.tanggal, rows }));
+                setStorageError(false);
+            } catch {
+                setStorageError(true);
+            }
         }, 400);
         return () => clearTimeout(timer);
     }, [draftKey, form.data.tanggal, rows]);
@@ -117,15 +132,22 @@ export default function Index({
 
     const kirim = () => {
         setAkanAjukan(false);
+        if (form.processing) return;
+        setSubmissionError(null);
         form.transform((data) => ({ ...data, items: rows }));
         form.post(`${prefix}/pengajuan`, {
             // Inertia memanggil onSuccess juga saat server membalas dengan
             // flash error (stok kurang). Isian hanya boleh dibersihkan kalau
             // pengajuannya benar-benar tersimpan.
             onSuccess: (page) => {
-                const sukses = (page.props as { flash?: { success?: string } }).flash?.success;
-                if (!sukses) return;
-                localStorage.removeItem(draftKey);
+                const flash = page.props.flash;
+                if (!flash || typeof flash !== 'object' || !('success' in flash) || !flash.success) {
+                    const message = flash && typeof flash === 'object' && 'error' in flash && typeof flash.error === 'string'
+                        ? flash.error : 'Pengajuan belum tersimpan. Periksa isian dan coba lagi.';
+                    setSubmissionError(message);
+                    return;
+                }
+                try { localStorage.removeItem(draftKey); } catch { setStorageError(true); }
                 setRows([emptyRow()]);
                 form.setData('tanggal', tanggalHariIni());
             },
@@ -138,17 +160,19 @@ export default function Index({
 
             <div className="space-y-6">
                 <div>
-                    <h1 className="text-lg font-bold text-slate-900">Pengajuan BHP — {sumberDana}</h1>
-                    <p className="text-sm text-slate-500">
-                        Isian tersimpan otomatis di perangkat ini. Menekan Ajukan akan mereservasi stok.
-                    </p>
+                    <h1 className="text-lg font-bold text-slate-900">Pengajuan BHP ({sumberDana})</h1>
+                    <p className="text-sm text-slate-500">Pilih barang dan jumlah, lalu ajukan untuk ditinjau. Stok direservasi setelah pengajuan berhasil.</p>
                 </div>
 
                 <form onSubmit={ajukan} className="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm space-y-5 sm:p-6">
+                    <WajibNote />
+                    <p role="status" className={`text-xs ${storageError ? 'text-amber-800' : 'text-slate-500'}`}>
+                        {storageError ? 'Penyimpanan perangkat tidak tersedia. Jangan tinggalkan halaman sebelum pengajuan berhasil.' : 'Isian disimpan otomatis di perangkat ini, terpisah untuk BOS dan BOPD.'}
+                    </p>
+                    {submissionError && <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">{submissionError}</p>}
+                    {barang.length === 0 && <p className="text-sm text-amber-800">Belum ada barang {sumberDana}. Hubungi pengelola untuk melengkapi Data Barang dan penerimaan stok.</p>}
                     <div className="max-w-xs">
-                        <label htmlFor="tanggal-pengajuan" className="block text-xs font-bold uppercase text-slate-500 mb-1">
-                            Tanggal Pengajuan
-                        </label>
+                        <FieldLabel htmlFor="tanggal-pengajuan" label="Tanggal Pengajuan" required>{null}</FieldLabel>
                         <input
                             id="tanggal-pengajuan"
                             type="date"
@@ -177,11 +201,9 @@ export default function Index({
                             const melebihi = tersedia !== null && row.jumlah_diminta > tersedia;
 
                             return (
-                                <div key={index} className="grid grid-cols-1 gap-3 rounded-xl border border-slate-200 p-3 sm:grid-cols-12 sm:items-start">
-                                    <div className="sm:col-span-5">
-                                        <label htmlFor={`barang-${index}`} className="block text-xs font-semibold text-slate-500 mb-1">
-                                            Barang
-                                        </label>
+                                <div key={index} className="grid grid-cols-1 gap-3 rounded-xl border border-slate-200 p-3 xl:grid-cols-12 xl:items-start">
+                                    <div className="xl:col-span-5">
+                                        <FieldLabel htmlFor={`barang-${index}`} label={`Barang ${index + 1}`} required>{null}</FieldLabel>
                                         <select
                                             id={`barang-${index}`}
                                             value={row.barang_id}
@@ -195,39 +217,42 @@ export default function Index({
                                                 </option>
                                             ))}
                                         </select>
+                                        {errors[`items.${index}.barang_id`] && <p role="alert" className="mt-1 text-xs text-rose-700">{errors[`items.${index}.barang_id`]}</p>}
                                     </div>
-                                    <div className="sm:col-span-2">
-                                        <label htmlFor={`jumlah-${index}`} className="block text-xs font-semibold text-slate-500 mb-1">
-                                            Jumlah
-                                        </label>
+                                    <div className="xl:col-span-2">
+                                        <FieldLabel htmlFor={`jumlah-${index}`} label="Jumlah" required>{null}</FieldLabel>
                                         <input
                                             id={`jumlah-${index}`}
                                             type="number"
                                             min={1}
+                                            placeholder="Minimal 1"
                                             value={row.jumlah_diminta}
                                             onChange={(e) => updateRow(index, { jumlah_diminta: Number(e.target.value) })}
                                             className={`w-full px-3 py-2 border rounded-xl text-sm ${melebihi ? 'border-rose-300 text-rose-700' : 'border-slate-300'}`}
                                         />
                                         <p className={`text-xs mt-1 ${melebihi ? 'text-rose-600 font-semibold' : 'text-slate-500'}`}>
-                                            Tersedia: {tersedia ?? '-'}
+                                            Tersedia: {tersedia ?? '-'} {barang.find((b) => b.id === row.barang_id)?.satuan}. {melebihi && 'Jumlah melebihi stok tersedia.'}
                                         </p>
+                                        {errors[`items.${index}.jumlah_diminta`] && <p role="alert" className="mt-1 text-xs text-rose-700">{errors[`items.${index}.jumlah_diminta`]}</p>}
                                     </div>
-                                    <div className="sm:col-span-4">
+                                    <div className="xl:col-span-4">
                                         <label htmlFor={`keperluan-${index}`} className="block text-xs font-semibold text-slate-500 mb-1">
                                             Keperluan
                                         </label>
                                         <input
                                             id={`keperluan-${index}`}
+                                            maxLength={255}
                                             value={row.keperluan}
                                             onChange={(e) => updateRow(index, { keperluan: e.target.value })}
                                             placeholder="cth. Kegiatan praktik"
                                             className="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm"
                                         />
+                                        {errors[`items.${index}.keperluan`] && <p role="alert" className="mt-1 text-xs text-rose-700">{errors[`items.${index}.keperluan`]}</p>}
                                     </div>
-                                    <div className="sm:col-span-1 sm:pt-5">
+                                    <div className="xl:col-span-1 xl:pt-5">
                                         <button
                                             type="button"
-                                            onClick={() => setRows((prev) => prev.filter((_, i) => i !== index))}
+                                            onClick={() => { setRows((prev) => prev.filter((_, i) => i !== index)); form.clearErrors(); }}
                                             disabled={rows.length === 1}
                                             aria-label={`Hapus baris ${index + 1}`}
                                             className="inline-flex min-h-10 w-full items-center justify-center px-3 text-rose-600 border border-rose-200 rounded-xl text-sm font-semibold disabled:opacity-40 disabled:cursor-not-allowed"
@@ -243,10 +268,10 @@ export default function Index({
 
                     <button
                         type="submit"
-                        disabled={form.processing}
-                        className="min-h-11 w-full px-4 bg-blue-600 text-white rounded-xl text-sm font-bold disabled:opacity-50 sm:w-auto"
+                        disabled={form.processing || barang.length === 0}
+                        className="min-h-11 w-full px-4 bg-blue-600 text-white rounded-xl text-sm font-bold hover:bg-blue-700 disabled:opacity-50 sm:w-auto"
                     >
-                        Ajukan Pengajuan
+                        {form.processing ? 'Mengajukan…' : 'Ajukan Pengajuan'}
                     </button>
                 </form>
 
@@ -265,8 +290,8 @@ export default function Index({
                             <ul className="md:hidden divide-y divide-slate-100">
                                 {items.data.map((item) => (
                                     <li key={item.id} className="p-4 space-y-3">
-                                        <div className="flex items-start justify-between gap-3">
-                                            <div>
+                                        <div className="flex flex-wrap items-start justify-between gap-3">
+                                            <div className="min-w-0">
                                                 <div className="font-semibold text-slate-800">
                                                     {formatTanggalTabel(item.tanggal)}
                                                 </div>
@@ -285,12 +310,12 @@ export default function Index({
                                             >
                                                 Detail
                                             </button>
-                                            <Link
+                                            {item.status === 'approved' && <Link
                                                 href={`${prefix}/pengajuan/${item.id}/dokumen`}
                                                 className="inline-flex min-h-10 flex-1 items-center justify-center border border-slate-300 rounded-xl text-sm font-bold"
                                             >
                                                 Dokumen
-                                            </Link>
+                                            </Link>}
                                         </div>
                                     </li>
                                 ))}
@@ -326,12 +351,12 @@ export default function Index({
                                                         >
                                                             Detail
                                                         </button>
-                                                        <Link
+                                                        {item.status === 'approved' && <Link
                                                             href={`${prefix}/pengajuan/${item.id}/dokumen`}
                                                             className="inline-flex min-h-9 items-center px-3 border border-slate-300 rounded-lg text-xs font-bold"
                                                         >
                                                             Dokumen
-                                                        </Link>
+                                                        </Link>}
                                                     </div>
                                                 </td>
                                             </tr>
@@ -351,12 +376,12 @@ export default function Index({
             <Modal
                 isOpen={detail !== null}
                 onClose={() => setDetail(null)}
-                title={`Detail Pengajuan — ${detail?.sumber_dana ?? ''}`}
+                title={`Detail Pengajuan (${detail?.sumber_dana ?? ''})`}
                 maxWidth="2xl"
             >
                 {detail && (
                     <div className="space-y-3">
-                        <div className="flex items-center justify-between">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
                             <div className="text-sm text-slate-500">Tanggal: {formatTanggalTabel(detail.tanggal)}</div>
                                             <span className={`px-2.5 py-1 rounded-lg text-xs font-bold ${statusStyle[detail.status] ?? 'bg-slate-100 text-slate-700'}`}>
                                                 {statusLabel[detail.status] ?? detail.status}
@@ -368,8 +393,8 @@ export default function Index({
                             </div>
                         )}
                         {detail.details.map((d) => (
-                            <div key={d.id} className="flex items-center justify-between border border-slate-200 rounded-xl p-3 text-sm">
-                                <div>
+                            <div key={d.id} className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between border border-slate-200 rounded-xl p-3 text-sm">
+                                <div className="min-w-0 break-words">
                                     <div className="font-semibold text-slate-800">{d.barang?.nama_barang ?? '-'}</div>
                                     {d.keperluan && <div className="text-xs text-slate-500">Keperluan: {d.keperluan}</div>}
                                 </div>
@@ -382,12 +407,12 @@ export default function Index({
                             </div>
                         ))}
                         <div className="flex justify-end gap-2 pt-2">
-                            <Link
+                            {detail.status === 'approved' && <Link
                                 href={`${prefix}/pengajuan/${detail.id}/dokumen`}
-                                className="px-4 py-2 bg-blue-600 text-white rounded-xl text-sm font-semibold"
+                                className="inline-flex min-h-11 items-center px-4 bg-blue-600 text-white rounded-xl text-sm font-semibold"
                             >
                                 Lihat Dokumen
-                            </Link>
+                            </Link>}
                             <button onClick={() => setDetail(null)} className="px-4 py-2 border border-slate-300 rounded-xl text-sm font-semibold">
                                 Tutup
                             </button>

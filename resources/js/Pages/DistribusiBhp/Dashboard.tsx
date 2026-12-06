@@ -1,7 +1,7 @@
-import { Head, Link } from '@inertiajs/react';
+import { Head, Link, usePage } from '@inertiajs/react';
 import AppLayout from '@/Layouts/AppLayout';
 import CardStat from '@/Components/CardStat';
-import { Boxes, ClipboardList, PackageCheck, ArrowRight } from 'lucide-react';
+import { Boxes, ClipboardList, PackageCheck } from 'lucide-react';
 
 interface StatDana {
     totalBarang: number;
@@ -15,6 +15,8 @@ type PerDana = Record<'BOS' | 'BOPD', StatDana>;
 const DANA: Array<'BOS' | 'BOPD'> = ['BOS', 'BOPD'];
 
 export default function Dashboard({ perDana }: { perDana: PerDana }) {
+    const { auth } = usePage<{ auth: { user: { permissions: string[] } | null } }>().props;
+    const permissions = auth.user?.permissions ?? [];
     return (
         <AppLayout title="Dashboard BHP">
             <Head title="Distribusi BHP | Dashboard" />
@@ -39,32 +41,32 @@ export default function Dashboard({ perDana }: { perDana: PerDana }) {
                                     Sumber Dana {dana}
                                 </h2>
                                 <div className="flex flex-wrap gap-2">
-                                    <Link
-                                        href={`${prefix}/pengajuan`}
-                                        className="inline-flex min-h-10 items-center gap-1.5 px-3 rounded-xl text-xs font-bold border border-slate-300 text-slate-700 hover:bg-slate-50"
-                                    >
-                                        Pengajuan <ArrowRight className="w-3.5 h-3.5" />
-                                    </Link>
-                                    <Link
-                                        href={`${prefix}/penerimaan`}
-                                        className="inline-flex min-h-10 items-center gap-1.5 px-3 rounded-xl text-xs font-bold border border-slate-300 text-slate-700 hover:bg-slate-50"
-                                    >
-                                        Penerimaan <ArrowRight className="w-3.5 h-3.5" />
-                                    </Link>
-                                    <Link
-                                        href={`${prefix}/laporan`}
-                                        className="inline-flex min-h-10 items-center gap-1.5 px-3 rounded-xl text-xs font-bold bg-blue-600 text-white hover:bg-blue-700"
-                                    >
-                                        Laporan <ArrowRight className="w-3.5 h-3.5" />
+                                    {permissions.includes('kelola-pengajuan-bhp') && (
+                                        <Link href={`${prefix}/pengajuan`} className="inline-flex min-h-11 items-center px-4 rounded-xl text-sm font-bold bg-blue-600 text-white hover:bg-blue-700">
+                                            Ajukan Barang
+                                        </Link>
+                                    )}
+                                    {permissions.includes('review-pengajuan-bhp') && (
+                                        <Link href={`${prefix}/review-pengajuan`} className="inline-flex min-h-11 items-center px-4 rounded-xl text-sm font-bold bg-blue-600 text-white hover:bg-blue-700">
+                                            Review Pengajuan ({s.pengajuanSubmitted})
+                                        </Link>
+                                    )}
+                                    {permissions.includes('kelola-penerimaan-bhp') && (
+                                        <Link href={`${prefix}/penerimaan`} className="inline-flex min-h-11 items-center px-4 rounded-xl text-sm font-semibold border border-slate-300 text-slate-700 hover:bg-slate-50">
+                                            Catat Penerimaan
+                                        </Link>
+                                    )}
+                                    <Link href={`${prefix}/laporan`} className="inline-flex min-h-11 items-center px-4 rounded-xl text-sm font-semibold border border-slate-300 text-slate-700 hover:bg-slate-50">
+                                        Lihat Stok
                                     </Link>
                                 </div>
                             </div>
 
-                            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                            <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
                                 <CardStat label="Barang" value={s.totalBarang} icon={<Boxes className="w-5 h-5" />} color="blue" />
                                 <CardStat label="Menunggu Review" value={s.pengajuanSubmitted} icon={<ClipboardList className="w-5 h-5" />} color="rose" />
                                 <CardStat label="Disetujui" value={s.pengajuanApproved} icon={<PackageCheck className="w-5 h-5" />} color="emerald" />
-                                <CardStat label="Penerimaan" value={s.totalPenerimaan} icon={<PackageCheck className="w-5 h-5" />} color="purple" />
+                                <CardStat label="Penerimaan" value={s.totalPenerimaan} icon={<PackageCheck className="w-5 h-5" />} color="blue" />
                             </div>
                         </section>
                     );

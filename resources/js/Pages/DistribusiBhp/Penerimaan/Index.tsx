@@ -1,11 +1,12 @@
-import { Head, router, useForm } from '@inertiajs/react';
+import { Head, Link, router, useForm } from '@inertiajs/react';
 import AppLayout from '@/Layouts/AppLayout';
 import ConfirmDialog from '@/Components/ConfirmDialog';
 import EmptyState from '@/Components/EmptyState';
 import Pagination from '@/Components/Pagination';
+import FieldLabel, { WajibNote } from '@/Components/FieldLabel';
 import { useState } from 'react';
 import { Trash2 } from 'lucide-react';
-import { formatTanggalTabel } from '@/Utils/format';
+import { formatRupiah, formatTanggalTabel } from '@/Utils/format';
 
 interface PenerimaanItem {
     id: string;
@@ -70,7 +71,16 @@ export default function Index({
     const submit = (e: React.FormEvent) => {
         e.preventDefault();
         form.transform((data) => ({ ...data, details: rows }));
-        form.post(`/distribusi-bhp/${sumberDana.toLowerCase()}/penerimaan`, { onSuccess: () => setRows([barisKosong()]) });
+        form.post(`/distribusi-bhp/${sumberDana.toLowerCase()}/penerimaan`, {
+            preserveScroll: true,
+            onSuccess: (page) => {
+                const flash = page.props.flash;
+                if (flash && typeof flash === 'object' && 'success' in flash && flash.success) {
+                    setRows([barisKosong()]);
+                    form.reset();
+                }
+            },
+        });
     };
 
     const konfirmasiHapus = () => {
@@ -90,40 +100,43 @@ export default function Index({
 
             <div className="space-y-6">
                 <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-                    <h1 className="text-lg font-bold text-slate-900">Penerimaan Barang BHP — {sumberDana}</h1>
-                    <a
-                        href={`/distribusi-bhp/${sumberDana.toLowerCase()}/saldo-awal`}
-                        className="inline-flex min-h-10 items-center text-sm font-semibold text-blue-600 hover:text-blue-700"
+                    <h1 className="text-lg font-bold text-slate-900">Penerimaan Barang BHP ({sumberDana})</h1>
+                    <Link
+                        href={`/distribusi-bhp/${sumberDana.toLowerCase()}/penerimaan/lunas-bayar`}
+                        className="inline-flex min-h-11 items-center text-sm font-semibold text-blue-600 hover:text-blue-700"
                     >
-                        Saldo Awal →
-                    </a>
+                        Catat Pembayaran
+                    </Link>
                 </div>
 
                 <form onSubmit={submit} className="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm space-y-5 sm:p-6">
+                    <WajibNote />
+                    <p className="text-sm text-slate-600">Catat barang yang sudah diterima. Tanggal BAST menentukan bulan stok masuk.</p>
+                    {(barang.length === 0 || penyedia.length === 0) && <p className="text-sm text-amber-800">Lengkapi Data Barang dan Penyedia sebelum mencatat penerimaan.</p>}
                     <div className="space-y-4">
                         <h2 className="text-xs font-bold uppercase tracking-wider text-slate-500">
                             Dokumen Penerimaan
                         </h2>
-                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
                         <div>
-                            <label htmlFor="no-bast" className="block text-xs font-semibold text-slate-500 mb-1">No. BAST *</label>
+                            <FieldLabel htmlFor="no-bast" label="No. BAST" required>{null}</FieldLabel>
                             <input id="no-bast" placeholder="cth. 123/BAST/2026" value={form.data.no_bast} onChange={(e) => form.setData('no_bast', e.target.value)} className="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm" />
                             {fieldError('no_bast')}
                         </div>
                         <div>
-                            <label htmlFor="tanggal-bast" className="block text-xs font-semibold text-slate-500 mb-1">Tanggal BAST *</label>
+                            <FieldLabel htmlFor="tanggal-bast" label="Tanggal BAST" required>{null}</FieldLabel>
                             <input id="tanggal-bast" type="date" value={form.data.tanggal_bast} onChange={(e) => form.setData('tanggal_bast', e.target.value)} className="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm" />
                             {fieldError('tanggal_bast')}
                         </div>
                         <div>
-                            <label htmlFor="penyedia" className="block text-xs font-semibold text-slate-500 mb-1">Penyedia *</label>
+                            <FieldLabel htmlFor="penyedia" label="Penyedia" required>{null}</FieldLabel>
                             <select id="penyedia" value={form.data.penyedia_id} onChange={(e) => form.setData('penyedia_id', e.target.value)} className="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm">
                                 <option value="">Pilih penyedia…</option>
                                 {penyedia.map((p) => <option key={p.id} value={p.id}>{p.nama}</option>)}
                             </select>
                             {fieldError('penyedia_id')}
                             {penyedia.length === 0 && (
-                                <p className="text-xs text-amber-600 mt-1">
+                                <p className="text-xs text-amber-800 mt-1">
                                     Belum ada penyedia. Tambahkan dulu di menu <strong>Penyedia</strong>.
                                 </p>
                             )}
@@ -131,6 +144,7 @@ export default function Index({
                         <div>
                             <label htmlFor="no-nota" className="block text-xs font-semibold text-slate-500 mb-1">No. Nota / Invoice</label>
                             <input id="no-nota" placeholder="Opsional" value={form.data.no_nota_invoice} onChange={(e) => form.setData('no_nota_invoice', e.target.value)} className="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm" />
+                            {fieldError('no_nota_invoice')}
                         </div>
                         <div>
                             <label htmlFor="no-kwitansi" className="block text-xs font-semibold text-slate-500 mb-1">No. Kwitansi</label>
@@ -145,11 +159,11 @@ export default function Index({
                         <div>
                             <label htmlFor="tanggal-titimangsa" className="block text-xs font-semibold text-slate-500 mb-1">Tanggal Titimangsa</label>
                             <input id="tanggal-titimangsa" type="date" value={form.data.tanggal_titimangsa} onChange={(e) => form.setData('tanggal_titimangsa', e.target.value)} className="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm" />
+                            {fieldError('tanggal_titimangsa')}
                         </div>
                     </div>
                         <p className="text-xs text-slate-500">
-                            Kosongkan No. Kwitansi bila belum dibayar — data akan masuk daftar <strong>Lunas Bayar</strong> dan
-                            diberi keterangan “Lunas Bayar” pada Buku Penerimaan bulan berjalan.
+                            Belum dibayar? Kosongkan No. Kwitansi dan Tanggal Pembayaran. Isi keduanya melalui <strong>Lunas Bayar</strong> setelah pembayaran terjadi.
                         </p>
                     </div>
 
@@ -167,27 +181,31 @@ export default function Index({
                             </button>
                         </div>
                         {rows.map((row, index) => (
-                            <div key={index} className="grid grid-cols-1 gap-3 rounded-xl border border-slate-200 p-3 sm:grid-cols-12 sm:items-start">
-                                <div className="sm:col-span-5">
-                                    <label htmlFor={`penerimaan-barang-${index}`} className="block text-xs font-semibold text-slate-500 mb-1">Barang</label>
+                            <div key={index} className="grid grid-cols-1 gap-3 rounded-xl border border-slate-200 p-3 xl:grid-cols-12 xl:items-start">
+                                <div className="xl:col-span-5">
+                                    <FieldLabel htmlFor={`penerimaan-barang-${index}`} label={`Barang ${index + 1}`} required>{null}</FieldLabel>
                                     <select id={`penerimaan-barang-${index}`} value={row.barang_id} onChange={(e) => updateRow(index, { barang_id: e.target.value })} className="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm">
                                         <option value="">Pilih barang…</option>
                                         {barang.map((b) => <option key={b.id} value={b.id}>{b.nama_barang} ({b.satuan})</option>)}
                                     </select>
+                                    {fieldError(`details.${index}.barang_id`)}
                                 </div>
-                                <div className="sm:col-span-2">
-                                    <label htmlFor={`penerimaan-jumlah-${index}`} className="block text-xs font-semibold text-slate-500 mb-1">Jumlah</label>
-                                    <input id={`penerimaan-jumlah-${index}`} type="number" min={1} value={row.jumlah} onChange={(e) => updateRow(index, { jumlah: Number(e.target.value) })} className="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm" />
+                                <div className="xl:col-span-2">
+                                    <FieldLabel htmlFor={`penerimaan-jumlah-${index}`} label="Jumlah" required>{null}</FieldLabel>
+                                    <input id={`penerimaan-jumlah-${index}`} type="number" min={1} placeholder="Minimal 1" value={row.jumlah} onChange={(e) => updateRow(index, { jumlah: Number(e.target.value) })} className="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm" />
+                                    {fieldError(`details.${index}.jumlah`)}
                                 </div>
-                                <div className="sm:col-span-3">
-                                    <label htmlFor={`penerimaan-harga-${index}`} className="block text-xs font-semibold text-slate-500 mb-1">Harga Satuan</label>
-                                    <input id={`penerimaan-harga-${index}`} type="number" min={0} value={row.harga_satuan} onChange={(e) => updateRow(index, { harga_satuan: Number(e.target.value) })} className="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm" />
+                                <div className="xl:col-span-3">
+                                    <FieldLabel htmlFor={`penerimaan-harga-${index}`} label="Harga Satuan (Rp)" required>{null}</FieldLabel>
+                                    <input id={`penerimaan-harga-${index}`} type="number" min={0} placeholder="Contoh: 25000" value={row.harga_satuan} onChange={(e) => updateRow(index, { harga_satuan: Number(e.target.value) })} className="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm" />
+                                    {fieldError(`details.${index}.harga_satuan`)}
+                                    <p className="mt-1 text-xs text-slate-500">Subtotal: {formatRupiah(row.jumlah * row.harga_satuan)}</p>
                                 </div>
-                                <div className="sm:col-span-2 sm:pt-5">
+                                <div className="xl:col-span-2 xl:pt-5">
                                     <button
                                         type="button"
                                         disabled={rows.length === 1}
-                                        onClick={() => setRows((prev) => prev.filter((_, i) => i !== index))}
+                                        onClick={() => { setRows((prev) => prev.filter((_, i) => i !== index)); form.clearErrors(); }}
                                         aria-label={`Hapus baris ${index + 1}`}
                                         className="inline-flex min-h-10 w-full items-center justify-center px-3 text-rose-600 border border-rose-200 rounded-xl text-sm font-semibold disabled:opacity-40 disabled:cursor-not-allowed"
                                     >
@@ -205,7 +223,7 @@ export default function Index({
 
                     <button
                         type="submit"
-                        disabled={form.processing}
+                        disabled={form.processing || barang.length === 0 || penyedia.length === 0}
                         className="min-h-11 w-full px-4 bg-blue-600 text-white rounded-xl text-sm font-bold disabled:opacity-50 sm:w-auto"
                     >
                         {form.processing ? 'Menyimpan…' : 'Simpan Penerimaan'}

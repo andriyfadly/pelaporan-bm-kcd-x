@@ -1,8 +1,9 @@
-import { Head, router } from '@inertiajs/react';
+import { Head, useForm } from '@inertiajs/react';
 import AppLayout from '@/Layouts/AppLayout';
 import EmptyState from '@/Components/EmptyState';
 import Modal from '@/Components/Modal';
 import Pagination from '@/Components/Pagination';
+import ConfirmDialog from '@/Components/ConfirmDialog';
 import { useState } from 'react';
 import { formatTanggalTabel } from '@/Utils/format';
 
@@ -35,8 +36,10 @@ interface Props {
 
 export default function Index({ items, sumberDana, pejabatWarning }: Props) {
     const [active, setActive] = useState<PengajuanItem | null>(null);
-    const [qty, setQty] = useState<Record<string, number>>({});
-    const [alasan, setAlasan] = useState('');
+    const [decision, setDecision] = useState<'approve' | 'reject' | null>(null);
+    const [submissionError, setSubmissionError] = useState<string | null>(null);
+    const form = useForm({ jumlah_disetujui: {} as Record<string, number>, review_notes: '', rejection_reason: '' });
+    const errors = form.errors as Record<string, string | undefined>;
 
     // Halaman ini hidup di bawah prefix sumber dana: route flat jatuh ke
     // BOS sehingga antrean BOPD akan menyetujui pengajuan dana yang salah.
@@ -44,18 +47,31 @@ export default function Index({ items, sumberDana, pejabatWarning }: Props) {
 
     const open = (item: PengajuanItem) => {
         setActive(item);
-        setAlasan('');
-        setQty(Object.fromEntries(item.details.map((d) => [d.id, d.jumlah_direservasi || d.jumlah_diminta])));
+        setDecision(null);
+        setSubmissionError(null);
+        form.clearErrors();
+        form.setData({
+            jumlah_disetujui: Object.fromEntries(item.details.map((d) => [d.id, d.jumlah_direservasi || d.jumlah_diminta])),
+            review_notes: '',
+            rejection_reason: '',
+        });
     };
 
-    const approve = () => {
-        if (!active) return;
-        router.post(`${prefix}/review-pengajuan/${active.id}/approve`, { jumlah_disetujui: qty }, { onSuccess: () => setActive(null) });
-    };
-
-    const reject = () => {
-        if (!active) return;
-        router.post(`${prefix}/review-pengajuan/${active.id}/reject`, { rejection_reason: alasan }, { onSuccess: () => setActive(null) });
+    const sendDecision = () => {
+        if (!active || !decision || form.processing) return;
+        setSubmissionError(null);
+        form.transform((data) => decision === 'approve'
+            ? { jumlah_disetujui: data.jumlah_disetujui, review_notes: data.review_notes }
+            : { rejection_reason: data.review_notes });
+        form.post(`${prefix}/review-pengajuan/${active.id}/${decision}`, {
+            preserveScroll: true,
+            onSuccess: (page) => {
+                const flash = page.props.flash;
+                if (flash && typeof flash === 'object' && 'success' in flash && flash.success) setActive(null);
+                else setSubmissionError(flash && typeof flash === 'object' && 'error' in flash && typeof flash.error === 'string'
+                    ? flash.error : 'Keputusan belum tersimpan. Periksa data dan coba lagi.');
+            },
+        });
     };
 
     return (
@@ -64,13 +80,13 @@ export default function Index({ items, sumberDana, pejabatWarning }: Props) {
 
             <div className="space-y-6">
                 <div>
-                    <h1 className="text-lg font-bold text-slate-900">Review Pengajuan BHP — {sumberDana}</h1>
-                    <p className="text-sm text-slate-500">Pengajuan yang sudah disubmit dan menunggu keputusan.</p>
+                    <h1 className="text-lg font-bold text-slate-900">Review Pengajuan BHP ({sumberDana})</h1>
+                    <p className="text-sm text-slate-500">Periksa jumlah barang, lalu setujui atau tolak pengajuan. Keputusan memperbarui stok.</p>
                 </div>
 
                 {pejabatWarning && (
                     <div className="bg-amber-50 border border-amber-200 text-amber-800 rounded-2xl px-4 py-3 text-sm">
-                        {pejabatWarning} — approval akan ditolak sampai data pejabat dilengkapi di menu <strong>Master Data → Penugasan Pegawai</strong>.
+                        {pejabatWarning}. Approval akan ditolak sampai data pejabat dilengkapi di menu <strong>Master Data / Penugasan Pegawai</strong>.
                     </div>
                 )}
 
@@ -148,13 +164,17 @@ export default function Index({ items, sumberDana, pejabatWarning }: Props) {
             </div>
 
             <Modal
-                isOpen={active !== null}
-                onClose={() => setActive(null)}
+                isOpen={active !== null && decision === null}
+                onClose={() => { if (!form.processing) setActive(null); }}
                 title="Review Pengajuan Barang"
                 maxWidth="2xl"
             >
                 {active && (
                     <div className="space-y-4">
+                        <p className="text-sm text-slate-600">{active.pemohon?.name ?? 'Pemohon'} · {formatTanggalTabel(active.tanggal)} · {sumberDana}</p>
+                        <p className="text-xs text-slate-500">Isi 0 untuk tidak menyetujui satu barang. Jumlah lainnya tidak boleh melebihi jumlah diminta.</p>
+                        {submissionError && <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">{submissionError}</p>}
+                        {errors.jumlah_disetujui && <p role="alert" className="text-sm text-rose-700">{errors.jumlah_disetujui}</p>}
                         {active.details.map((d) => (
                             <div
                                 key={d.id}
@@ -173,51 +193,71 @@ export default function Index({ items, sumberDana, pejabatWarning }: Props) {
                                         type="number"
                                         min={0}
                                         max={d.jumlah_diminta}
-                                        value={qty[d.id] ?? 0}
-                                        onChange={(e) => setQty({ ...qty, [d.id]: Number(e.target.value) })}
+                                        placeholder={`0–${d.jumlah_diminta}`}
+                                        disabled={form.processing}
+                                        value={form.data.jumlah_disetujui[d.id] ?? 0}
+                                        onChange={(e) => form.setData('jumlah_disetujui', { ...form.data.jumlah_disetujui, [d.id]: Number(e.target.value) })}
                                         className="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm sm:w-28"
                                     />
+                                    {errors[`jumlah_disetujui.${d.id}`] && <p role="alert" className="mt-1 text-xs text-rose-700">{errors[`jumlah_disetujui.${d.id}`]}</p>}
                                 </div>
                             </div>
                         ))}
 
                         <div>
-                            <label htmlFor="alasan-review" className="block text-xs font-bold uppercase text-slate-500 mb-1">
-                                Catatan review / alasan penolakan
+                            <label htmlFor="alasan-review" className="block text-xs font-bold text-slate-600 mb-1">
+                                Catatan persetujuan / alasan penolakan
                             </label>
                             <textarea
                                 id="alasan-review"
-                                placeholder="Wajib diisi bila menolak"
-                                value={alasan}
-                                onChange={(e) => setAlasan(e.target.value)}
+                                placeholder="Jelaskan koreksi jumlah atau alasan penolakan"
+                                disabled={form.processing}
+                                value={form.data.review_notes}
+                                onChange={(e) => form.setData('review_notes', e.target.value)}
                                 className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
                                 rows={3}
                             />
+                            <p className="mt-1 text-xs text-slate-500">Opsional saat menyetujui, wajib saat menolak.</p>
+                            {(errors.rejection_reason || errors.review_notes) && <p role="alert" className="mt-1 text-xs text-rose-700">{errors.rejection_reason || errors.review_notes}</p>}
                         </div>
 
                         <div className="flex flex-col-reverse gap-2 pt-2 sm:flex-row sm:justify-end">
                             <button
                                 onClick={() => setActive(null)}
-                                className="min-h-10 px-4 border border-slate-300 rounded-xl text-sm font-semibold"
+                                disabled={form.processing}
+                                className="min-h-11 px-4 border border-slate-300 rounded-xl text-sm font-semibold disabled:opacity-50"
                             >
                                 Batal
                             </button>
                             <button
-                                onClick={reject}
-                                className="min-h-10 px-4 bg-rose-600 text-white rounded-xl text-sm font-semibold"
+                                onClick={() => setDecision('reject')}
+                                disabled={form.processing || !form.data.review_notes.trim()}
+                                className="min-h-11 px-4 border border-rose-300 text-rose-700 rounded-xl text-sm font-semibold hover:bg-rose-50 disabled:opacity-50"
                             >
-                                Tolak
+                                Tolak Pengajuan
                             </button>
                             <button
-                                onClick={approve}
-                                className="min-h-10 px-4 bg-emerald-600 text-white rounded-xl text-sm font-semibold"
+                                onClick={() => setDecision('approve')}
+                                disabled={form.processing || Boolean(pejabatWarning)}
+                                className="min-h-11 px-4 bg-blue-600 text-white rounded-xl text-sm font-semibold hover:bg-blue-700 disabled:opacity-50"
                             >
-                                Setujui Pengajuan
+                                {form.processing ? 'Menyimpan keputusan…' : 'Setujui Pengajuan'}
                             </button>
                         </div>
                     </div>
                 )}
             </Modal>
+            <ConfirmDialog
+                isOpen={active !== null && decision !== null}
+                onClose={() => setDecision(null)}
+                onConfirm={sendDecision}
+                title={decision === 'reject' ? 'Tolak Pengajuan?' : 'Setujui Pengajuan?'}
+                message={decision === 'reject'
+                    ? 'Pengajuan akan ditolak dan reservasi stok dilepas. Alasan penolakan dikirim kepada pemohon.'
+                    : `${active?.details.length ?? 0} barang akan diproses sesuai jumlah yang Anda isi. Stok diperbarui dan dokumen dibuat; keputusan tidak dapat diubah.`}
+                confirmText={decision === 'reject' ? 'Ya, Tolak' : 'Ya, Setujui'}
+                isDestructive={decision === 'reject'}
+            />
         </AppLayout>
     );
 }

@@ -286,24 +286,32 @@ disimpan di sana. Data historis legacy tidak dimigrasikan.
 
 ## 8. Modul Distribusi BHP (`/distribusi-bhp/{bos|bopd}/…`)
 
-Domain terpisah dari Pelaporan BM. Setiap halaman BHP selalu berada di bawah
-prefix sumber dana (`bos` atau `bopd`); stok, dokumen, dan laporan tidak pernah
-tercampur antar sumber dana. Flat route (tanpa prefix) tetap dilayani untuk
-backward compatibility dan default ke `BOS`.
+Domain terpisah dari Pelaporan BM. Halaman transaksi, master barang/rekening,
+dan laporan memakai prefix `bos` atau `bopd`; stok, dokumen, dan laporan tidak
+tercampur. Dashboard, Settings, Divisi, dan Penyedia memakai rute bersama;
+Settings menyimpan format terpisah per dana. Rute transaksi tanpa prefix
+tetap dilayani untuk backward compatibility dan default ke `BOS`.
 
-Alur: **penerimaan/saldo awal → stok fisik → pengajuan (reservasi) → submit →
-review/approve → dokumen + buku → laporan**.
+Alur: **penerimaan/saldo awal → stok fisik → ajukan + reservasi →
+review → dokumen + buku → laporan**. Tidak ada langkah submit terpisah
+setelah membuat pengajuan.
 
-- **Dashboard** (`/dashboard`): ringkasan pengajuan per status, stok kritis,
-  dan aktivitas terakhir. Operator divisi hanya melihat divisinya sendiri.
-- **Penerimaan** (`/penerimaan`): catat nota/invoice, BAST, penyedia, titimangsa
-  + detail barang. Menambah **stok fisik**. Kwitansi boleh kosong → baris masuk
-  daftar **Lunas Bayar**.
+- **Dashboard** (`/distribusi-bhp/dashboard`): jumlah barang, pengajuan
+  menunggu review, pengajuan disetujui, dan penerimaan dipisah BOS/BOPD.
+  Pintasan Ajukan Barang, Review Pengajuan, dan Catat Penerimaan mengikuti
+  izin pengguna; Lihat Stok tersedia bagi pemegang akses modul.
+  Statistik pengajuan operator divisi hanya mencakup divisinya sendiri.
+- **Penerimaan** (`/penerimaan`): No. BAST, tanggal BAST, penyedia, barang,
+  jumlah, dan harga satuan wajib. Tanggal BAST menentukan bulan stok masuk;
+  subtotal tiap barang tampil dalam rupiah. Kwitansi dan tanggal pembayaran
+  diisi bersama atau dikosongkan bersama untuk masuk daftar Lunas Bayar.
 - **Lunas Bayar** (`/penerimaan/lunas-bayar`): penerimaan yang barangnya sudah
-  datang tetapi transaksi keuangannya belum terjadi. Aksi **Tandai Bayar**
-  mengisi No. Kwitansi + Tanggal Pembayaran.
-- **Saldo Awal** (`/saldo-awal`): halaman terpisah untuk stok awal tahun;
-  tambah manual atau import Excel; hapus per barang (bukan seluruh header).
+  datang tetapi belum dibayar. Aksi Tandai Bayar membuka form Catat Pembayaran;
+  kesalahan nomor kwitansi/tanggal tetap ditampilkan tanpa menutup form.
+- **Saldo Awal** (`/saldo-awal`): posisi awal 1 Januari tahun yang dipilih;
+  tambah manual atau import Excel maksimal 10 MB/2.000 baris. Tahun tujuan
+  terlihat pada form dan tombol impor; kegagalan mempertahankan pilihan file.
+  Hapus per barang, bukan seluruh header.
   Satu sekolah+dana+periode punya **satu header**; menambah barang baru di
   periode yang sudah terisi menambahkan detail ke header itu, dan hanya barang
   yang sudah ada di periode tersebut yang ditolak.
@@ -314,26 +322,45 @@ review/approve → dokumen + buku → laporan**.
   diisi ke detail sebagai perkiraan; saat approve nilai ditimpa **FIFO**
   (`nilai_total` eksak + `harga_satuan` rata-rata) agar buku
   pengeluaran/penyaluran bernilai dan stabil saat dicetak ulang.
-- **Review Pengajuan** (`/review-pengajuan`): approve dengan koreksi
-  `jumlah_disetujui`, atau reject dengan alasan. Approve + generate dokumen
+  Error validasi tampil per baris; kegagalan stok mempertahankan isian.
+  Status penyimpanan perangkat dijelaskan, termasuk saat tidak tersedia.
+  Tombol Dokumen pada riwayat hanya tampil untuk pengajuan disetujui.
+- **Review Pengajuan** (`/review-pengajuan`): koreksi jumlah disetujui,
+  termasuk 0 untuk menolak satu barang, lalu konfirmasi keputusan.
+  Catatan persetujuan ikut disimpan; penolakan wajib mempunyai alasan.
+  Kegagalan mempertahankan dialog dan isian. Approve + generate dokumen
   berjalan dalam satu transaksi.
-- **Dokumen** (`/pengajuan/{id}/dokumen`): delapan jenis dokumen, PDF satuan atau
-  **batch ZIP**. Format per jenis mengikuti template baku (lihat §8.1).
+- **Dokumen** (`/pengajuan/{id}/dokumen`): PDF satuan atau
+  **Unduh Semua PDF (ZIP)**. Format mengikuti template baku (lihat §8.1).
+  Pengguna baca-saja dapat membuka halaman tanpa tombol unduh/pembuatan.
+  Dokumen tambahan hanya untuk pengajuan disetujui dan izin cetak;
+  jenis yang sudah dibuat tidak dapat dibuat ulang dari UI.
 - **Laporan** (`/laporan`): laporan stok 4-tier + harga satuan/nilai
   persediaan, buku pengeluaran (harga & nilai dari snapshot pengajuan), buku
   penerimaan, buku penyaluran, kartu persediaan (saldo berjalan), rekonsiliasi
   bulanan (default rentang = bulan laporan), stok opname, dan halaman read-only
   per jenis dokumen. Tanpa periode, semua laporan berhenti di hari ini.
-- **Master**: kode rekening (termasuk `batch-assign` kode barang), barang +
-  riwayat harga + import Excel, penyedia.
-- **Divisi** (`/divisi`): buat divisi + akun `operator_divisi` per divisi
+  Rentang rekonsiliasi divalidasi sebelum dimuat; ringkasan mobile menampilkan
+  masuk/keluar/tutup. Kartu persediaan membedakan pilihan barang yang belum
+  diterapkan dari barang pada data dan unduhan saat ini. Daftar dokumen
+  mencakup seluruh periode, dengan navigasi pengajuan terpisah dari PDF.
+- **Master**: kode rekening + batch pilihan kode barang dengan Simpan/Batalkan;
+  barang + varian harga + import Excel. Pergantian rekening pada barang
+  menjelaskan bahwa NUSP akan dibuat ulang. Penyedia dipakai bersama BOS/BOPD.
+  Kegagalan impor tidak membuang file atau menutup dialog.
+- **Divisi** (`/divisi`): buat divisi + akun `operator_divisi`
   (username `{npsn}-{suffix}`), reset password, aktif/nonaktif, hapus.
+  Penonaktifan melalui konfirmasi yang menjelaskan penghentian sesi;
+  akun sendiri tidak dapat dinonaktifkan lewat UI. Membatalkan reset
+  membersihkan isian password.
   Koordinator divisi dipilih dari **master pegawai**; server mencatat/menutup
   penugasan jabatan `koordinator_divisi` ber-`divisi_id` (riwayat tetap utuh).
   Koordinator tercetak sebagai **Pemohon** pada Nota Permintaan dari snapshot
   dokumen (`payload.koordinator`), bukan lookup hidup.
-- **Settings** (`/settings`): hanya `format_nomor`; ukuran/orientasi kertas
-  hardcode per jenis di `DokumenController::PAPER`.
+- **Settings** (`/distribusi-bhp/settings`): format nomor default wajib,
+  override per jenis opsional; format terpisah per sumber dana. Format yang
+  diisi wajib mempunyai `{urut:1}` sampai `{urut:4}`. Ukuran/orientasi kertas
+  tetap ditentukan per jenis di `DokumenController::PAPER`.
 
 ### 8.1 Format cetak (mengikuti `sistem-manajemen-aset`)
 

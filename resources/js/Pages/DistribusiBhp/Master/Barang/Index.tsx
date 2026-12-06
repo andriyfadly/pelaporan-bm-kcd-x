@@ -1,4 +1,4 @@
-import { Head, Link, router, useForm, type InertiaForm } from '@inertiajs/react';
+import { Head, Link, useForm, usePage, type InertiaForm } from '@inertiajs/react';
 import { useMemo, useState } from 'react';
 import AppLayout from '@/Layouts/AppLayout';
 import Modal from '@/Components/Modal';
@@ -70,6 +70,8 @@ export default function Index({
     kodeRekening: KodeRekeningOption[];
 }) {
     const prefix = `/distribusi-bhp/${sumberDana.toLowerCase()}`;
+    const { auth, flash } = usePage<{ auth: { user: { permissions: string[] } | null }; flash?: { success?: string; error?: string } }>().props;
+    const canManage = auth.user?.permissions.includes('kelola-barang-bhp') ?? false;
     const [search, setSearch] = useState('');
     const [showCreate, setShowCreate] = useState(false);
     const [showImport, setShowImport] = useState(false);
@@ -80,6 +82,7 @@ export default function Index({
     const createForm = useForm({ ...EMPTY_FORM, sumber_dana: sumberDana });
     const editForm = useForm({ ...EMPTY_FORM, sumber_dana: sumberDana });
     const importForm = useForm<{ file: File | null; sumber_dana: string }>({ file: null, sumber_dana: sumberDana });
+    const deleteForm = useForm({ sumber_dana: sumberDana });
 
     const filtered = useMemo(() => {
         const q = search.trim().toLowerCase();
@@ -98,9 +101,12 @@ export default function Index({
 
     const submitCreate = (e: React.FormEvent) => {
         e.preventDefault();
+        if (createForm.processing) return;
         createForm.post(`${prefix}/master/barang`, {
             preserveScroll: true,
-            onSuccess: () => {
+            onSuccess: (page) => {
+                const responseFlash = page.props.flash;
+                if (!responseFlash || typeof responseFlash !== 'object' || !('success' in responseFlash) || !responseFlash.success) return;
                 createForm.reset();
                 setShowCreate(false);
             },
@@ -108,12 +114,14 @@ export default function Index({
     };
 
     const submitImport = () => {
-        if (!importFile) return;
+        if (!importFile || importForm.processing) return;
         importForm.transform(() => ({ file: importFile, sumber_dana: sumberDana }));
         importForm.post(`${prefix}/master/barang/import`, {
             forceFormData: true,
             preserveScroll: true,
-            onSuccess: () => {
+            onSuccess: (page) => {
+                const responseFlash = page.props.flash;
+                if (!responseFlash || typeof responseFlash !== 'object' || !('success' in responseFlash) || !responseFlash.success) return;
                 setImportFile(null);
                 importForm.reset();
                 setShowImport(false);
@@ -123,6 +131,7 @@ export default function Index({
 
     const openEdit = (item: BarangItem) => {
         setEditTarget(item);
+        editForm.clearErrors();
         editForm.setData({
             kode_barang: item.kode_barang ?? '',
             nama_barang: item.nama_barang,
@@ -135,10 +144,12 @@ export default function Index({
 
     const submitEdit = (e: React.FormEvent) => {
         e.preventDefault();
-        if (!editTarget) return;
+        if (!editTarget || editForm.processing) return;
         editForm.put(`${prefix}/master/barang/${editTarget.id}`, {
             preserveScroll: true,
-            onSuccess: () => {
+            onSuccess: (page) => {
+                const responseFlash = page.props.flash;
+                if (!responseFlash || typeof responseFlash !== 'object' || !('success' in responseFlash) || !responseFlash.success) return;
                 setEditTarget(null);
                 editForm.reset();
             },
@@ -146,11 +157,8 @@ export default function Index({
     };
 
     const confirmDelete = () => {
-        if (!deleteTarget) return;
-        router.delete(`${prefix}/master/barang/${deleteTarget.id}`, {
-            preserveScroll: true,
-            data: { sumber_dana: sumberDana },
-        });
+        if (!deleteTarget || deleteForm.processing) return;
+        deleteForm.delete(`${prefix}/master/barang/${deleteTarget.id}`, { preserveScroll: true });
     };
 
     const handleExport = () => {
@@ -179,6 +187,7 @@ export default function Index({
     const fields = (form: BarangForm, isEdit: boolean) => {
         const selectedRekening = kodeRekening.find((r) => r.id === form.data.kode_rekening_id);
         const kodeBarangPreview = selectedRekening?.kode_barang ?? null;
+        const rekeningChanged = isEdit && editTarget?.kode_rekening_id !== form.data.kode_rekening_id;
         // Modal create dan edit hidup bersama di DOM: id harus unik per form
         // agar htmlFor menunjuk input yang benar.
         const id = (name: string) => `${isEdit ? 'edit' : 'create'}-${name}`;
@@ -193,9 +202,9 @@ export default function Index({
                             onChange={(e) => form.setData('kode_rekening_id', e.target.value)}
                             className="mt-1 w-full px-3 py-2 border border-slate-300 rounded-xl text-sm bg-white"
                         >
-                            <option value="">— Pilih Kode Rekening —</option>
+                            <option value="">Pilih kode rekening</option>
                             {kodeRekening.map((r) => (
-                                <option key={r.id} value={r.id}>{r.kode} — {r.nama}</option>
+                                <option key={r.id} value={r.id}>{r.kode} · {r.nama}{!r.kode_barang ? ' (kode barang belum diisi)' : ''}</option>
                             ))}
                         </select>
                     </FieldLabel>
@@ -206,13 +215,13 @@ export default function Index({
                     <label htmlFor={id('kode-barang')} className="block text-xs font-bold uppercase text-slate-500">Kode Barang / NUSP</label>
                     <input
                         id={id('kode-barang')}
-                        value={isEdit ? form.data.kode_barang : (kodeBarangPreview ? `${kodeBarangPreview}.### (otomatis)` : '')}
+                        value={isEdit && !rekeningChanged ? form.data.kode_barang : (kodeBarangPreview ? `${kodeBarangPreview}.### (otomatis)` : '')}
                         readOnly
                         placeholder="Otomatis"
                         className="mt-1 w-full px-3 py-2 border border-slate-200 rounded-xl text-sm bg-slate-50 text-slate-600 cursor-not-allowed font-mono"
                     />
                     <p className="text-xs text-slate-500 mt-1">
-                        NUSP di-generate otomatis dari kode barang kode rekening (mis. 1.1.7.01.01.001).
+                        {rekeningChanged ? 'Mengubah rekening akan membuat NUSP baru saat disimpan.' : 'NUSP dibuat otomatis dari kode barang pada kode rekening (mis. 1.1.7.01.01.001).'}
                     </p>
                 </div>
 
@@ -235,7 +244,7 @@ export default function Index({
                             id={id('nama-barang')}
                             value={form.data.nama_barang}
                             onChange={(e) => form.setData('nama_barang', e.target.value)}
-                            placeholder="Masukkan nama barang"
+                            placeholder="Contoh: kertas HVS A4 80 gram"
                             className="mt-1 w-full px-3 py-2 border border-slate-300 rounded-xl text-sm"
                         />
                     </FieldLabel>
@@ -257,6 +266,7 @@ export default function Index({
                             />
                         </FieldLabel>
                         {form.errors.harga_satuan && <p className="text-xs text-rose-600 mt-1">{form.errors.harga_satuan}</p>}
+                        {form.errors.sumber_dana && <p className="text-xs text-rose-600 mt-1">{form.errors.sumber_dana}</p>}
                         <p className="text-xs text-slate-500 mt-1">Harga referensi; harga aktual bisa berbeda saat penerimaan.</p>
                     </div>
                 )}
@@ -286,6 +296,7 @@ export default function Index({
                         <button
                             type="button"
                             onClick={() => setShowImport(true)}
+                            hidden={!canManage}
                             className="inline-flex min-h-10 items-center gap-1.5 px-3 border border-slate-300 text-slate-700 rounded-xl text-sm font-bold hover:bg-slate-50"
                         >
                             <Upload className="w-4 h-4" /> Import
@@ -301,6 +312,7 @@ export default function Index({
                         <button
                             type="button"
                             onClick={() => setShowCreate(true)}
+                            hidden={!canManage}
                             className="inline-flex min-h-10 items-center gap-1.5 px-3 bg-blue-600 text-white rounded-xl text-sm font-bold hover:bg-blue-700 transition"
                         >
                             <Plus className="w-4 h-4" /> Tambah Barang
@@ -316,7 +328,8 @@ export default function Index({
 
                 <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
                     <div className="p-4 border-b border-slate-100">
-                        <SearchInput value={search} onChange={setSearch} placeholder="Cari barang..." className="max-w-xs" />
+                        <SearchInput value={search} onChange={setSearch} placeholder="Cari nama, kode barang, atau rekening" className="w-full sm:max-w-md" />
+                        <p className="mt-2 text-xs text-slate-500">{filtered.length.toLocaleString('id-ID')} dari {items.length.toLocaleString('id-ID')} barang {sumberDana}</p>
                     </div>
 
                     {filtered.length === 0 ? (
@@ -361,6 +374,7 @@ export default function Index({
                                                 </Link>
                                                 <button
                                                     type="button"
+                                                    hidden={!canManage}
                                                     onClick={() => openEdit(item)}
                                                     className="inline-flex min-h-10 items-center justify-center border border-slate-300 rounded-xl text-sm font-bold text-slate-600"
                                                 >
@@ -369,6 +383,8 @@ export default function Index({
                                                 <button
                                                     type="button"
                                                     onClick={() => setDeleteTarget(item)}
+                                                    hidden={!canManage}
+                                                    disabled={deleteForm.processing}
                                                     className="inline-flex min-h-10 items-center justify-center border border-rose-200 rounded-xl text-sm font-bold text-rose-600"
                                                 >
                                                     Hapus
@@ -451,6 +467,7 @@ export default function Index({
                                                             <button
                                                                 type="button"
                                                                 onClick={() => openEdit(item)}
+                                                                hidden={!canManage}
                                                                 className="inline-flex min-h-9 items-center gap-1 px-2.5 border border-slate-300 rounded-lg text-xs font-bold text-slate-600 hover:bg-slate-50"
                                                             >
                                                                 <Pencil className="w-3.5 h-3.5" /> Edit
@@ -458,6 +475,8 @@ export default function Index({
                                                             <button
                                                                 type="button"
                                                                 onClick={() => setDeleteTarget(item)}
+                                                                hidden={!canManage}
+                                                                disabled={deleteForm.processing}
                                                                 className="inline-flex min-h-9 items-center gap-1 px-2.5 border border-rose-200 rounded-lg text-xs font-bold text-rose-600 hover:bg-rose-50"
                                                             >
                                                                 <Trash2 className="w-3.5 h-3.5" /> Hapus
@@ -475,103 +494,76 @@ export default function Index({
                 </div>
             </div>
 
-            <Modal isOpen={showCreate} onClose={() => setShowCreate(false)} title="Tambah Barang Baru" maxWidth="3xl">
+            <Modal isOpen={showCreate} onClose={() => { if (!createForm.processing) setShowCreate(false); }} title="Tambah Barang Baru" maxWidth="3xl">
                 <form onSubmit={submitCreate} className="space-y-4">
-                    {fields(createForm, false)}
-                    <div className="flex justify-end gap-2 pt-2">
-                        <button type="button" onClick={() => setShowCreate(false)} className="px-4 py-2 text-xs font-bold text-slate-600 hover:bg-slate-100 rounded-xl">
-                            Batal
-                        </button>
-                        <button type="submit" disabled={createForm.processing} className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 rounded-xl disabled:opacity-50">
-                            <Plus className="w-4 h-4" /> Tambah Barang
+                    <fieldset disabled={createForm.processing}>{fields(createForm, false)}</fieldset>
+                    <div className="flex flex-col-reverse gap-2 pt-2 sm:flex-row sm:justify-end">
+                        <button type="button" disabled={createForm.processing} onClick={() => setShowCreate(false)} className="min-h-10 px-4 py-2 text-xs font-bold text-slate-600 hover:bg-slate-100 rounded-xl disabled:opacity-50">Batal</button>
+                        <button type="submit" disabled={createForm.processing} className="inline-flex min-h-11 items-center justify-center gap-1.5 px-4 py-2 text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 rounded-xl disabled:opacity-50">
+                            <Plus className="w-4 h-4" /> {createForm.processing ? 'Menambahkan...' : 'Tambah Barang'}
                         </button>
                     </div>
                 </form>
             </Modal>
 
-            <Modal isOpen={editTarget !== null} onClose={() => setEditTarget(null)} title="Edit Barang" maxWidth="3xl">
+            <Modal isOpen={editTarget !== null} onClose={() => { if (!editForm.processing) setEditTarget(null); }} title="Edit Barang" maxWidth="3xl">
                 <form onSubmit={submitEdit} className="space-y-4">
-                    {fields(editForm, true)}
-                    <div className="flex justify-end gap-2 pt-2">
-                        <button type="button" onClick={() => setEditTarget(null)} className="px-4 py-2 text-xs font-bold text-slate-600 hover:bg-slate-100 rounded-xl">
-                            Batal
-                        </button>
-                        <button type="submit" disabled={editForm.processing} className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 rounded-xl disabled:opacity-50">
-                            <Save className="w-4 h-4" /> Simpan Perubahan
+                    <fieldset disabled={editForm.processing}>{fields(editForm, true)}</fieldset>
+                    <div className="flex flex-col-reverse gap-2 pt-2 sm:flex-row sm:justify-end">
+                        <button type="button" disabled={editForm.processing} onClick={() => setEditTarget(null)} className="min-h-10 px-4 py-2 text-xs font-bold text-slate-600 hover:bg-slate-100 rounded-xl disabled:opacity-50">Batal</button>
+                        <button type="submit" disabled={editForm.processing} className="inline-flex min-h-11 items-center justify-center gap-1.5 px-4 py-2 text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 rounded-xl disabled:opacity-50">
+                            <Save className="w-4 h-4" /> {editForm.processing ? 'Menyimpan...' : 'Simpan Perubahan'}
                         </button>
                     </div>
                 </form>
             </Modal>
 
-            <Modal isOpen={showImport} onClose={() => setShowImport(false)} title="Import Data Barang" maxWidth="2xl">
+            <Modal isOpen={showImport} onClose={() => { if (!importForm.processing) setShowImport(false); }} title="Import Data Barang" maxWidth="2xl">
                 <div className="space-y-5">
-                    <div className="flex items-start justify-between gap-4 rounded-2xl border border-blue-200 bg-blue-50/60 p-4">
+                    <div className="flex flex-col items-start justify-between gap-4 rounded-2xl border border-blue-200 bg-blue-50/60 p-4 sm:flex-row">
                         <div>
                             <h4 className="text-sm font-bold text-blue-900">Unduh Template</h4>
-                            <p className="text-xs text-blue-700 mt-1">
-                                Gunakan template Excel agar format kolom sesuai.
-                            </p>
+                            <p className="text-xs text-blue-700 mt-1">Gunakan template Excel agar format kolom sesuai.</p>
                         </div>
-                        <a
-                            href={`${prefix}/master/barang/template?sumber_dana=${sumberDana}`}
-                            className="inline-flex shrink-0 items-center gap-1.5 px-3 py-2 text-xs font-bold text-blue-700 border border-blue-300 rounded-xl hover:bg-blue-100"
-                        >
-                            <Download className="w-4 h-4" /> Download
+                        <a href={`${prefix}/master/barang/template?sumber_dana=${sumberDana}`} className="inline-flex min-h-10 shrink-0 items-center gap-1.5 px-3 text-xs font-bold text-blue-700 border border-blue-300 rounded-xl hover:bg-blue-100">
+                            <Download className="w-4 h-4" /> Unduh Template
                         </a>
                     </div>
 
                     <div>
-                        <label htmlFor="import-file" className="block text-xs font-bold uppercase text-slate-500 mb-1">File Excel (.xlsx/.xls)</label>
-                        <input
-                            id="import-file"
-                            type="file"
-                            accept=".xlsx,.xls"
-                            onChange={(e) => setImportFile(e.target.files?.[0] ?? null)}
-                            className="block w-full text-sm text-slate-600 file:mr-3 file:px-3 file:py-2 file:rounded-xl file:border-0 file:bg-slate-100 file:text-sm file:font-semibold"
-                        />
+                        <FieldLabel htmlFor="import-file" label="File Excel (.xlsx/.xls)" required className="block text-xs font-bold uppercase text-slate-500">
+                            <input id="import-file" type="file" accept=".xlsx,.xls" disabled={importForm.processing} onChange={(e) => setImportFile(e.target.files?.[0] ?? null)} className="mt-1 block w-full rounded-xl border border-slate-300 bg-white p-2 text-sm text-slate-600 file:mr-3 file:px-3 file:py-2 file:rounded-lg file:border-0 file:bg-slate-100 file:text-sm file:font-semibold" />
+                        </FieldLabel>
                         {importForm.errors.file && <p className="text-xs text-rose-600 mt-1">{importForm.errors.file}</p>}
                         {importForm.errors.sumber_dana && <p className="text-xs text-rose-600 mt-1">{importForm.errors.sumber_dana}</p>}
+                        {flash?.error && <p role="alert" className="mt-2 text-sm text-rose-600">{flash.error}</p>}
+                        <WajibNote />
                     </div>
 
                     <div className="rounded-2xl border border-slate-200 bg-slate-50/60 p-4 text-xs text-slate-600 space-y-1">
                         <p className="font-bold text-slate-700">Petunjuk:</p>
                         <ul className="list-disc list-inside space-y-0.5">
                             <li>Urutan kolom: Kode Rekening, Nama Barang, Satuan, Harga Satuan.</li>
-                            <li>Kode Barang & NUSP di-generate otomatis dari Kode Rekening.</li>
+                            <li>Kode Barang &amp; NUSP dibuat otomatis dari Kode Rekening.</li>
                             <li>Kode Rekening wajib sudah memiliki Kode Barang.</li>
                             <li>Kode Rekening, Nama Barang, Satuan, dan Harga Satuan wajib diisi.</li>
                             <li>Harga Satuan berupa angka tanpa Rp/titik.</li>
-                            <li>Nama sama + harga beda → menambah varian harga; sama persis → ditolak (duplikat).</li>
-                            <li>Import bersifat all-or-nothing: satu baris invalid membatalkan seluruh import.</li>
-                            <li>Maksimal 1000 baris per upload, file maksimal 10MB.</li>
+                            <li>Nama sama + harga beda menambah varian harga; sama persis ditolak (duplikat).</li>
+                            <li>Satu baris tidak valid membatalkan seluruh impor.</li>
+                            <li>Maksimal 1000 baris per unggah, file maksimal 10MB.</li>
                         </ul>
                     </div>
 
-                    <div className="flex justify-end gap-2">
-                        <button type="button" onClick={() => setShowImport(false)} className="px-4 py-2 text-xs font-bold text-slate-600 hover:bg-slate-100 rounded-xl">
-                            Batal
-                        </button>
-                        <button
-                            type="button"
-                            onClick={submitImport}
-                            disabled={!importFile || importForm.processing}
-                            className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 rounded-xl disabled:opacity-50"
-                        >
-                            <Upload className="w-4 h-4" /> {importForm.processing ? 'Mengimpor...' : 'Import'}
+                    <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+                        <button type="button" disabled={importForm.processing} onClick={() => setShowImport(false)} className="min-h-10 px-4 text-xs font-bold text-slate-600 hover:bg-slate-100 rounded-xl disabled:opacity-50">Batal</button>
+                        <button type="button" onClick={submitImport} disabled={!importFile || importForm.processing} className="inline-flex min-h-11 items-center justify-center gap-1.5 px-4 text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 rounded-xl disabled:opacity-50">
+                            <Upload className="w-4 h-4" /> {importForm.processing ? 'Mengimpor...' : 'Impor Barang'}
                         </button>
                     </div>
                 </div>
             </Modal>
 
-            <ConfirmDialog
-                isOpen={deleteTarget !== null}
-                onClose={() => setDeleteTarget(null)}
-                onConfirm={confirmDelete}
-                title="Hapus Barang"
-                message={`Hapus barang "${deleteTarget?.nama_barang ?? ''}"? Tindakan ini tidak dapat dibatalkan.`}
-                confirmText="Ya, Hapus"
-                isDestructive
-            />
+            <ConfirmDialog isOpen={deleteTarget !== null} onClose={() => setDeleteTarget(null)} onConfirm={confirmDelete} title="Hapus Barang" message={`Hapus barang "${deleteTarget?.nama_barang ?? ''}"? Tindakan ini tidak dapat dibatalkan.`} confirmText="Ya, Hapus" isDestructive />
         </AppLayout>
     );
 }

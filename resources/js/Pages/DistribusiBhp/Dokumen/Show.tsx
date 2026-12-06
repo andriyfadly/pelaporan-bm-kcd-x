@@ -1,9 +1,9 @@
-import { Head, Link, router } from '@inertiajs/react';
+import { Head, Link, router, usePage } from '@inertiajs/react';
 import { useState } from 'react';
 import AppLayout from '@/Layouts/AppLayout';
 import EmptyState from '@/Components/EmptyState';
 import { FileDown, Printer } from 'lucide-react';
-import { formatTanggal, formatTanggalTabel } from '@/Utils/format';
+import { formatTanggalTabel } from '@/Utils/format';
 
 interface DokumenItem {
     id: string;
@@ -43,21 +43,22 @@ export default function Show({ pengajuan }: { pengajuan: Pengajuan }) {
     // Tanggal titimangsa dokumen tambahan. Kosong = tanggal pengajuan. Tanggal
     // lampau berarti snapshot isi mengikuti periode tanggal itu.
     const [tanggal, setTanggal] = useState('');
-    // `generateTambahan` menolak jenis yang sudah ada, tetapi klik ganda tetap
-    // mengirim dua request; kunci per jenis agar tombolnya tidak aktif lagi.
     const [membuat, setMembuat] = useState<string | null>(null);
+    const { auth, errors, flash } = usePage<{ auth: { user: { permissions: string[] } }; flash: { error?: string } }>().props;
+    const canCetak = auth.user.permissions.includes('cetak-dokumen-bhp');
+    const canBuat = canCetak && pengajuan.status === 'approved';
 
     // Selalu lewat prefix sumber dana pengajuan: route tanpa prefix jatuh ke
     // sumber dana aktif request, bukan sumber dana dokumen ini.
     const prefix = `/distribusi-bhp/${pengajuan.sumber_dana.toLowerCase()}`;
 
     const buat = (jenis: string) => {
-        if (membuat) return;
+        if (membuat || !canBuat || pengajuan.dokumen.some((doc) => doc.jenis === jenis)) return;
         setMembuat(jenis);
         router.post(
             `${prefix}/pengajuan/${pengajuan.id}/dokumen/tambahan`,
             { jenis, tanggal: tanggal || null },
-            { onFinish: () => setMembuat(null) },
+            { preserveState: true, preserveScroll: true, onFinish: () => setMembuat(null) },
         );
     };
 
@@ -72,7 +73,7 @@ export default function Show({ pengajuan }: { pengajuan: Pengajuan }) {
         const csrf = document.createElement('input');
         csrf.type = 'hidden';
         csrf.name = '_token';
-        csrf.value = (document.querySelector('meta[name="csrf-token"]') as HTMLMetaElement)?.content ?? '';
+        csrf.value = document.querySelector<HTMLMetaElement>('meta[name="csrf-token"]')?.content ?? '';
 
         form.appendChild(csrf);
         document.body.appendChild(form);
@@ -100,7 +101,7 @@ export default function Show({ pengajuan }: { pengajuan: Pengajuan }) {
                             ← Kembali
                         </Link>
                     </div>
-                    <div className="mt-4 space-y-3">
+                    {canBuat && <div className="mt-4 space-y-3">
                         <div className="max-w-xs">
                             <label htmlFor="tanggal-dokumen" className="block text-xs font-bold uppercase text-slate-500 mb-1">
                                 Tanggal Titimangsa
@@ -110,9 +111,13 @@ export default function Show({ pengajuan }: { pengajuan: Pengajuan }) {
                                 type="date"
                                 value={tanggal}
                                 onChange={(e) => setTanggal(e.target.value)}
+                                disabled={membuat !== null}
+                                aria-invalid={Boolean(errors.tanggal)}
+                                aria-describedby="tanggal-dokumen-hint"
                                 className="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm"
                             />
-                            <p className="text-xs text-slate-500 mt-1">Kosong = tanggal pengajuan.</p>
+                            <p id="tanggal-dokumen-hint" className="text-xs text-slate-500 mt-1">Opsional. Kosong memakai tanggal pengajuan. Tanggal lampau memakai snapshot periode tersebut. Stok opname hanya pada hari kerja dan satu kali per sekolah per bulan.</p>
+                            {errors.tanggal && <p role="alert" className="mt-1 text-sm text-rose-600">{errors.tanggal}</p>}
                         </div>
                         <div className="flex flex-wrap gap-2">
                             {[
@@ -126,21 +131,24 @@ export default function Show({ pengajuan }: { pengajuan: Pengajuan }) {
                                     key={opt.jenis}
                                     type="button"
                                     onClick={() => buat(opt.jenis)}
-                                    disabled={membuat !== null}
+                                    disabled={membuat !== null || pengajuan.dokumen.some((doc) => doc.jenis === opt.jenis)}
                                     className="inline-flex min-h-10 items-center gap-2 px-3 rounded-xl text-sm font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200 disabled:opacity-50 disabled:cursor-not-allowed"
                                 >
-                                    {membuat === opt.jenis ? 'Membuat…' : `+ ${opt.label}`}
+                                    {membuat === opt.jenis ? 'Membuat…' : pengajuan.dokumen.some((doc) => doc.jenis === opt.jenis) ? `${opt.label} sudah dibuat` : `+ ${opt.label}`}
                                 </button>
                             ))}
                         </div>
-                    </div>
-                    {pengajuan.dokumen.length > 0 && (
+                        {errors.jenis && <p role="alert" className="text-sm text-rose-600">{errors.jenis}</p>}
+                        {flash.error && <p role="alert" className="text-sm text-rose-600">{flash.error}</p>}
+                    </div>}
+                    {!canBuat && <p className="mt-4 text-sm text-slate-500">{canCetak ? 'Dokumen tambahan dapat dibuat setelah pengajuan disetujui.' : 'Akses Anda hanya untuk melihat dokumen; pembuatan dan unduhan memerlukan izin cetak.'}</p>}
+                    {canCetak && pengajuan.dokumen.length > 0 && (
                         <button
                             type="button"
                             onClick={() => unduhBatch()}
                             className="mt-4 inline-flex min-h-10 w-full items-center justify-center gap-2 px-4 rounded-xl text-sm font-semibold bg-emerald-600 text-white hover:bg-emerald-700 sm:w-auto"
                         >
-                            <Printer className="w-4 h-4" /> Unduh Batch PDF
+                            <Printer className="w-4 h-4" /> Unduh Semua PDF (ZIP)
                         </button>
                     )}
                 </div>
@@ -150,7 +158,7 @@ export default function Show({ pengajuan }: { pengajuan: Pengajuan }) {
                     {pengajuan.dokumen.length === 0 ? (
                         <EmptyState
                             title="Belum Ada Dokumen"
-                            description="Buat BAST, BAP, atau dokumen lain lewat tombol di atas."
+                            description={canBuat ? 'Buat BAST, BAP, atau dokumen lain lewat tombol di atas.' : pengajuan.status === 'approved' ? 'Dokumen belum dibuat untuk pengajuan ini.' : 'Dokumen akan tersedia setelah pengajuan disetujui.'}
                         />
                     ) : (
                         <>
@@ -166,12 +174,15 @@ export default function Show({ pengajuan }: { pengajuan: Pengajuan }) {
                                                 {formatTanggalTabel(doc.tanggal_titimangsa)}
                                             </div>
                                         </div>
+                                        {canCetak && (
                                         <a
                                             href={`${prefix}/pengajuan/${pengajuan.id}/dokumen/${doc.id}/pdf`}
+                                            aria-label={`Unduh PDF ${labelJenis[doc.jenis] ?? doc.jenis}, ${doc.nomor}`}
                                             className="inline-flex min-h-10 w-full items-center justify-center gap-1 rounded-xl text-sm font-semibold bg-blue-600 text-white"
                                         >
                                             <FileDown className="w-4 h-4" /> Unduh PDF
                                         </a>
+                                        )}
                                     </li>
                                 ))}
                             </ul>
@@ -193,12 +204,13 @@ export default function Show({ pengajuan }: { pengajuan: Pengajuan }) {
                                                 <td className="py-3 px-4 font-mono text-slate-700">{doc.nomor}</td>
                                                 <td className="py-3 px-4">{formatTanggalTabel(doc.tanggal_titimangsa)}</td>
                                                 <td className="py-3 px-4 text-center">
-                                                    <a
+                                                    {canCetak && <a
                                                         href={`${prefix}/pengajuan/${pengajuan.id}/dokumen/${doc.id}/pdf`}
+                                                        aria-label={`Unduh PDF ${labelJenis[doc.jenis] ?? doc.jenis}, ${doc.nomor}`}
                                                         className="inline-flex min-h-9 items-center gap-1 px-3 rounded-lg text-xs font-semibold bg-blue-600 text-white hover:bg-blue-700"
                                                     >
-                                                        <FileDown className="w-3.5 h-3.5" /> PDF
-                                                    </a>
+                                                        <FileDown className="w-3.5 h-3.5" /> Unduh PDF
+                                                    </a>}
                                                 </td>
                                             </tr>
                                         ))}
@@ -210,12 +222,13 @@ export default function Show({ pengajuan }: { pengajuan: Pengajuan }) {
                 </div>
 
                 <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
-                    <div className="px-4 py-4 border-b border-slate-200 font-bold text-sm text-slate-700 sm:px-6">Item Disetujui</div>
+                    <div className="px-4 py-4 border-b border-slate-200 font-bold text-sm text-slate-700 sm:px-6">Barang Pengajuan</div>
+                    {pengajuan.details.length === 0 && <EmptyState title="Belum Ada Barang" description="Pengajuan ini tidak memiliki rincian barang." />}
                     <div className="overflow-x-auto">
                         <table className="w-full text-sm">
                             <thead className="bg-slate-50 text-slate-500 uppercase text-xs">
                                 <tr>
-                                    <th className="text-left py-3 px-4">Barang</th>
+                                    <th className="text-left py-3 px-4">Barang / Satuan</th>
                                     <th className="text-right py-3 px-4">Diminta</th>
                                     <th className="text-right py-3 px-4">Disetujui</th>
                                 </tr>
@@ -223,7 +236,7 @@ export default function Show({ pengajuan }: { pengajuan: Pengajuan }) {
                             <tbody className="divide-y divide-slate-100">
                                 {pengajuan.details.map((d) => (
                                     <tr key={d.id}>
-                                        <td className="py-3 px-4">{d.barang?.nama_barang}</td>
+                                        <td className="py-3 px-4 break-words">{d.barang?.nama_barang ?? '-'} <span className="text-xs text-slate-500">({d.barang?.satuan ?? '-'})</span></td>
                                         <td className="py-3 px-4 text-right">{d.jumlah_diminta}</td>
                                         <td className="py-3 px-4 text-right">{d.jumlah_disetujui ?? '-'}</td>
                                     </tr>
