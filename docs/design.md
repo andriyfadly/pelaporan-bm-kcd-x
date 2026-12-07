@@ -260,25 +260,44 @@ magick "$SRC" -define icon:auto-resize=16,32,48,64 public/favicon.ico
 - **Flash**: `success` hijau / `error` merah dari session, tampil tiap redirect.
 - BHP memilih sumber dana lewat grup sidebar BOS/BOPD. Dashboard menampilkan
   statistik terpisah dan pintasan sesuai izin pengguna; Settings memiliki
-  pemilih sumber dana sendiri. Penyedia dan divisi dipakai bersama.
+  pemilih sumber dana sendiri. Penyedia dan divisi dipakai bersama lintas dana,
+  tetapi penyedia tetap dimiliki per sekolah. Halaman master menampilkan
+  `SekolahFilter` (select native, target 40px) untuk admin KCD; komponen yang
+  sama tidak dirender untuk operator sekolah karena daftar opsinya kosong.
+  Pemilih dana di bawah header menunjukkan dana aktif dan mempertahankan periode
+  saat berganti laporan tanpa membawa UUID barang lintas dana. Sidebar memakai
+  kelompok dokumen yang dapat dibuka; drawer mobile mendukung Escape dan fokus.
 - Pengajuan memakai satu tombol **Ajukan Pengajuan** dengan konfirmasi.
   Isian disimpan di perangkat per sumber dana, hanya dibersihkan setelah
   berhasil. Error per baris tampil dekat isian; stok kurang mempertahankan
   seluruh form. Penyimpanan perangkat yang gagal diberi peringatan.
-- Review menampilkan jumlah disetujui dan catatan. Catatan persetujuan
-  opsional, alasan penolakan wajib. Setujui/Tolak melalui `ConfirmDialog`;
-  membatalkan konfirmasi mempertahankan jumlah dan catatan, dan kegagalan
-  server tidak menutup dialog review. Status riwayat: Menunggu Review,
-  Disetujui, Ditolak.
-- Dokumen memisahkan navigasi pengajuan dari **Unduh PDF**. Tombol
-  **Unduh Semua PDF (ZIP)** menghasilkan arsip PDF, bukan PDF gabungan.
-  Pembuatan tambahan hanya untuk pengajuan disetujui dan izin cetak;
-  jenis yang sudah dibuat nonaktif. Pengguna baca-saja tidak mendapat aksi
-  cetak atau pembuatan. Unduhan memakai navigasi/form native, bukan XHR Inertia.
+- Pemilihan barang pengajuan memakai modal fullscreen multi-pilih dengan
+  pencarian nama/NUSP: katalog kiri, pilihan kanan; header dan tombol penerapan
+  tetap terlihat sementara daftar di-scroll. Pada ponsel berganti tampilan
+  Katalog/Terpilih. Tambahkan ke Pengajuan hanya menerapkan pilihan ke form
+  utama. Jumlah/keperluan tetap diedit di form utama; batal tidak mengubahnya.
+  Barang yang sudah ditambahkan atau stoknya kosong tidak dapat dipilih.
+- Penerimaan memakai pemilih multi-barang fullscreen dengan pencarian nama/NUSP.
+  Batal tidak mengubah form, barang tanpa stok boleh dipilih. Jumlah/harga tetap
+  di form utama, subtotal dan total nilai terlihat sebelum simpan.
+- Review memakai dialog fullscreen: jumlah permintaan/reservasi, keperluan,
+  jumlah disetujui, dan aksi Sesuai Permintaan/Tidak Disetujui per barang.
+  Footer keputusan tetap terlihat. ConfirmDialog menampilkan ringkasan jumlah
+  dan 7 jenis dokumen transaksi; loading indeterminate mengikuti request server,
+  bukan persentase buatan. Kontrol nonaktif selama pemrosesan.
+  Batal mempertahankan jumlah/catatan; error membuka kembali review. Setelah
+  sukses ada tautan Lihat Dokumen. Stok Opname tetap terpisah per periode.
+- Dokumen memisahkan daftar siap unduh dari **Stok Opname Periode**. Arsip
+  punya filter periode/semua periode dan `SekolahFilter` untuk admin; Stok
+  Opname mandiri dibuat dari arsip dengan tanggal hari kerja. Dokumen transaksi
+  lama yang belum tersedia tetap dapat dilengkapi tanpa menimpa yang sudah ada. **Unduh Semua PDF (ZIP)** menampilkan proses selama respons server,
+  menolak klik berulang, dan mempertahankan halaman bila unduhan gagal.
+  Satu PDF tetap memakai tautan native; ZIP diterima sebagai berkas, bukan respons
+  Inertia. Pengguna baca-saja tidak mendapat aksi cetak/pembuatan.
 - Kartu persediaan memakai form pilih barang yang dapat dikirim dengan Enter.
   Bila pilihan belum diterapkan, petunjuk menyebut barang yang masih menjadi
-  sumber data dan unduhan. Filter periode dan tombol Tampilkan menerapkan
-  pilihan; ringkasan saldo awal, masuk, keluar, dan saldo akhir mengikuti data.
+  sumber data dan unduhan. Filter periode mempertahankan barang yang sudah
+  diterapkan; Tampilkan menerapkan pilihan baru. Ringkasan dan unduhan mengikuti data.
 - **BHP — laporan stok**: kolom Fisik/Terpakai/Reservasi/Tersedia plus
   **Nilai (Rp)** dari sisa layer FIFO; harga satuannya = nilai / fisik nyata.
   Di bawah `md` angka yang sama tampil sebagai daftar kartu; rekonsiliasi
@@ -286,8 +305,10 @@ magick "$SRC" -define icon:auto-resize=16,32,48,64 public/favicon.ico
 - Rekonsiliasi menolak rentang bulan awal setelah bulan akhir. Daftar mobile
   menampilkan masuk, keluar, dan saldo tutup per bulan; anomali dapat dibuka
   seluruhnya melalui kontrol `details`.
-- Import barang dan saldo awal mempertahankan file serta pesan error saat
-  gagal. Form hanya direset setelah respons sukses, bukan setiap redirect.
+- Import barang dan saldo awal memakai **Periksa Berkas → pratinjau → Simpan**.
+  Pratinjau menampilkan dana/tahun, nilai sel, aksi, dan seluruh kesalahan dengan
+  nomor baris Excel asli. Pratinjau tidak menyimpan data; berkas asli diperiksa
+  ulang saat simpan atomik. File/pesan dipertahankan saat gagal, reset hanya sukses.
 - Kode rekening menampilkan pilihan batch yang belum disimpan beserta aksi
   Simpan/Batalkan; paginasi nonaktif sampai pilihan disimpan atau dibatalkan.
   Mengganti kode barang pada form tambah tidak menghapus isian kode dan nama.

@@ -101,8 +101,12 @@ Modul ini mengelola **Barang Habis Pakai** dengan sumber dana **BOS** atau
 BOS dan BOPD **tidak pernah tercampur**.
 
 Menu BHP di sidebar menampilkan grup **Distribusi BHP BOS** dan
-**Distribusi BHP BOPD**, masing-masing dengan Distribusi Barang, Penyaluran,
-dan Laporan. Menu mobile menutup setelah Anda berpindah halaman.
+**Distribusi BHP BOPD**. Dokumen dikelompokkan dalam **Dokumen Penyaluran**
+dan **Buku & Dokumen Laporan** yang dapat dibuka sesuai kebutuhan. Pemilih dana
+di bawah header menunjukkan dana aktif. Pergantian dana pada laporan mempertahankan
+bulan/tahun, tetapi tidak membawa pilihan barang dari dana sebelumnya.
+Menu mobile dapat ditutup lewat tombol tutup atau Escape dan menutup setelah
+Anda berpindah halaman.
 
 Dashboard BHP menampilkan statistik BOS/BOPD terpisah. Gunakan pintasan
 **Ajukan Barang**, **Review Pengajuan**, **Catat Penerimaan**, atau
@@ -136,8 +140,11 @@ Dashboard BHP menampilkan statistik BOS/BOPD terpisah. Gunakan pintasan
    isi, lalu unggah. Kode Barang/NUSP di-generate otomatis; nama barang sama dengan harga
    berbeda menambah varian harga, nama & harga sama persis ditolak (duplikat). Import bersifat
    **all-or-nothing** (satu baris tidak valid membatalkan seluruh impor;
-   maksimal 1.000 baris dan 10 MB). Bila gagal, file tetap dipilih dan dialog
-   menampilkan alasannya; perbaiki berkas lalu unggah kembali.
+   maksimal 1.000 baris dan 10 MB). Pilih berkas, lalu **Periksa Berkas** untuk
+   melihat nilai yang dibaca, aksi setiap baris, dan kesalahan bernomor baris
+   Excel. Pratinjau belum menyimpan data. **Simpan Impor BOS/BOPD** hanya aktif
+   bila seluruh baris valid; server memeriksa ulang berkas asli sebelum menyimpan.
+   Bila gagal, file tetap dipilih; perbaiki berkas lalu unggah kembali.
 3. **Penyedia** (`/distribusi-bhp/penyedia`) — data rekanan/supplier (berlaku lintas sumber dana).
 4. **Penugasan Pegawai** (`/master-data/penugasan`, menu Master Data sekolah — di luar menu BHP) — data penandatangan
    dokumen: **Kepala Sekolah**, **Wakasek Sarpras**, dan **Pembantu
@@ -147,12 +154,14 @@ Dashboard BHP menampilkan statistik BOS/BOPD terpisah. Gunakan pintasan
    menambah pejabat aktif otomatis menutup masa jabatan pejabat sebelumnya.
 5. **Divisi & Operator** (`/distribusi-bhp/divisi`) — buat divisi sekaligus akun
    operatornya (username otomatis `{npsn}-{suffix}`). Tiap kartu divisi punya
-   tombol **Edit** (ubah nama divisi via modal) dan **Hapus** (modal konfirmasi;
-   menghapus divisi sekaligus seluruh akun operatornya — ditolak bila divisi
-   masih memiliki pengajuan). Penonaktifan operator memerlukan konfirmasi dan
-   menghentikan sesi login operator. Password baru minimal 8 karakter,
-   dengan huruf besar/kecil, angka, dan simbol. Membatalkan dialog reset
-   membersihkan isian password; jangan gunakan akun bersama.
+   tombol **Edit Divisi** dan **Hapus Divisi**; penghapusan juga menghapus
+   seluruh akun operatornya dan ditolak bila divisi masih memiliki pengajuan.
+   Preview username lengkap tampil saat suffix diketik. Bagian **Akun Operator**
+   memiliki **Reset Password** serta **Nonaktifkan/Aktifkan** yang hanya mengubah
+   akun. Penonaktifan menghentikan sesi login tanpa menghapus divisi atau pengajuan.
+   Password baru minimal 8 karakter, huruf besar/kecil, angka, dan simbol.
+   Password awal dan password hasil reset wajib diganti saat login berikutnya.
+   Membatalkan dialog reset membersihkan isian password; jangan gunakan akun bersama.
 
    **Koordinator Divisi**: pilih dari daftar pegawai sekolah pada modal
    Tambah/Edit. Server mencatatnya sebagai penugasan jabatan
@@ -167,10 +176,14 @@ Dashboard BHP menampilkan statistik BOS/BOPD terpisah. Gunakan pintasan
 
 1. Buka **Penerimaan Barang** (`/distribusi-bhp/{bos|bopd}/penerimaan`) pada
    grup sumber dana yang benar.
-2. Isi No. BAST, Tanggal BAST, Penyedia, barang, jumlah, dan harga satuan.
-   Tanggal BAST menentukan bulan stok masuk. Subtotal tiap barang tampil
-   dalam rupiah; kesalahan detail ditampilkan dekat baris yang perlu diperbaiki.
-   Simpan Penerimaan menambah stok fisik sekolah Anda.
+2. Isi No. BAST, Tanggal BAST, dan Penyedia. Klik **Pilih Barang** untuk memilih
+   beberapa barang sekaligus dengan pencarian nama/NUSP. Pada ponsel gunakan
+   **Katalog/Terpilih**, lalu **Tambahkan ke Penerimaan**. Batal tidak mengubah
+   daftar utama. Barang tanpa stok tetap boleh dipilih karena ini barang masuk.
+   Isi jumlah dan harga satuan di form utama. Subtotal serta **Total Nilai
+   Penerimaan** tampil dalam rupiah. Kesalahan ditampilkan dekat isian;
+   kegagalan tidak menghapus form. **Simpan Penerimaan** menambah stok sekolah.
+   Tanggal BAST menentukan bulan stok masuk.
    Bila belum dibayar, kosongkan **No. Kwitansi dan Tanggal Pembayaran**.
    Bila salah satunya diisi, yang lain wajib ikut diisi.
 3. Untuk posisi persediaan awal 1 Januari, gunakan **Saldo Awal**, bukan
@@ -190,21 +203,31 @@ menambahkan barang itu ke periode tersebut; hanya barang yang sudah terdaftar
 di periode itu yang ditolak sebagai duplikat.
 
 Halaman **Saldo Awal BHP** (`/distribusi-bhp/{bos|bopd}/saldo-awal`)
-menyediakan tambah manual atau import Excel. Tahun tujuan tampil pada form
-dan tombol impor; periksa tahun sebelum menyimpan. Gunakan template .xlsx/.xls,
-maksimal 10 MB dan 2.000 baris. Satu baris tidak valid membatalkan seluruh impor;
-file tetap dipilih ketika gagal. Hapus pada satu baris hanya menghapus barang
-itu; barang lain pada periode yang sama tetap ada. Barang yang sudah dipakai
-pengajuan aktif tidak dapat dihapus.
+menyediakan tambah manual atau import Excel. Pilih tahun dan berkas lalu
+**Periksa Berkas untuk Tahun …**. Pratinjau menampilkan dana, tahun, nilai sel,
+dan kesalahan dengan nomor baris Excel asli. **Simpan Saldo Awal …** hanya aktif
+untuk pratinjau valid; server memeriksa ulang sebelum menyimpan secara atomik.
+Gunakan template .xlsx/.xls, maksimal 10 MB dan 2.000 baris. Satu baris tidak
+valid membatalkan seluruh impor; file tetap dipilih saat gagal atau batal.
+Hapus satu baris hanya menghapus barang itu; barang lain pada periode yang sama
+tetap ada. Barang yang dipakai pengajuan aktif tidak dapat dihapus.
 
 ### 6.4 Membuat & Mengajukan Pengajuan
 
 1. Buka **Pengajuan / Nota Permintaan** (`/distribusi-bhp/{bos|bopd}/pengajuan`, menu sidebar
    di sub-grup **Distribusi Barang**). Sumber dana sudah ditentukan oleh grup
    BOS/BOPD yang dipilih.
-2. Isi tanggal, lalu tambahkan baris barang + jumlah diminta lewat **+ Tambah
-   Baris**. Kolom barang menampilkan **stok tersedia** sekolah Anda, dan
-   peringatan muncul bila jumlah melebihi stok.
+2. Isi tanggal, lalu klik **+ Tambah Barang** untuk membuka pemilih fullscreen.
+   Cari nama barang atau NUSP dan centang beberapa barang di katalog;
+   pilihan tampil di panel Barang Terpilih.
+   Pada ponsel, gunakan tombol **Katalog** / **Terpilih** untuk berganti tampilan.
+   Barang yang sudah masuk pengajuan ditandai dan tidak bisa ditambahkan lagi;
+   stok kosong tetap terlihat tetapi tidak bisa dipilih.
+   Klik **Tambahkan ke Pengajuan**, lalu isi jumlah dan keperluan di halaman
+   utama. Langkah ini belum mengirim pengajuan atau mereservasi stok.
+   **Batal**, Escape, atau menutup dialog tidak mengubah daftar utama.
+   Anda dapat membuka pemilih lagi untuk menambah barang lain, atau menghapus
+   barang dari daftar utama. Peringatan muncul bila jumlah melebihi stok.
 3. Klik **Ajukan Pengajuan**, periksa konfirmasi, lalu pilih **Ya, Ajukan**.
    Tidak ada langkah draft terpisah. Sistem memeriksa stok Tersedia dan,
    bila cukup, membuat pengajuan sekaligus mereservasi jumlah tersebut.
@@ -231,18 +254,25 @@ pengajuan aktif tidak dapat dihapus.
 1. Buka **Review Pengajuan** (`/distribusi-bhp/{bos|bopd}/review-pengajuan`),
    **menu sidebar terpisah** dari Pengajuan/Nota Permintaan. Pilih pengajuan
    berstatus `submitted`.
-2. Isi jumlah disetujui, maksimal jumlah diminta; isi **0** bila satu barang
-   tidak disetujui. Catatan persetujuan opsional; alasan penolakan wajib.
-   Pilih **Setujui Pengajuan** atau **Tolak Pengajuan**, lalu konfirmasi.
-   Membatalkan konfirmasi mempertahankan jumlah dan catatan. Bila server
-   menolak keputusan, dialog tetap terbuka dengan pesan error.
+2. Klik **Review** untuk membuka pemeriksaan fullscreen. Setiap barang
+   menampilkan permintaan, reservasi, dan keperluan. Isi jumlah disetujui,
+   maksimal jumlah diminta; gunakan **Sesuai Permintaan** atau **Tidak
+   Disetujui** (0) untuk keputusan cepat per barang. Catatan persetujuan
+   opsional; alasan penolakan wajib. Ringkasan menunjukkan jumlah barang
+   diterima dan jumlah yang dikoreksi.
+   Pilih **Setujui Pengajuan** atau **Tolak Pengajuan**, lalu periksa ringkasan
+   jumlah sebelum konfirmasi. Batal mempertahankan isian; kesalahan server
+   mengembalikan Anda ke pemeriksaan dengan jumlah/catatan tetap ada.
 3. Approval ditolak bila pejabat penandatangan (kepala sekolah, wakasek
    sarpras, pembantu pengurus barang) belum lengkap pada tanggal pengajuan;
    halaman review menampilkan peringatannya.
-4. Saat approve, sistem otomatis membuat dokumen wajib (Nota Permintaan, Surat
-   Permintaan, Surat Perintah Penyaluran) lengkap dengan nomor resmi dan
-   snapshot nama pejabat saat itu — dokumen lama tidak berubah meski pejabat
-   berganti kemudian.
+4. Setelah konfirmasi persetujuan, indikator loading tampil selama server
+   memperbarui stok dan membuat **7 dokumen transaksi**: Nota Permintaan,
+   Surat Permintaan, Surat Perintah Penyaluran, BAST, BAP, Buku Pengeluaran,
+   dan Buku Penyaluran. Nomor serta snapshot pejabat/buku disimpan dalam satu
+   transaksi; kegagalan membatalkan seluruh persetujuan. Tunggu hingga selesai,
+   lalu gunakan **Lihat Dokumen**. PDF dirender saat diunduh, bukan saat approval.
+   Stok Opname tetap dibuat terpisah sesuai periode dan aturan hari kerja.
 
 ### 6.6 Mencetak Dokumen
 
@@ -252,20 +282,28 @@ pengajuan aktif tidak dapat dihapus.
    arsip berisi satu PDF per dokumen, bukan PDF gabungan. Tiap dokumen tetap
    menggunakan kertas dan orientasinya sendiri (Surat Permintaan landscape,
    Stok Opname F4). Tombol unduh hanya tampil bila Anda memiliki izin cetak.
+   Saat ZIP disiapkan, tombol nonaktif dan indikator mengikuti respons server.
+   Setelah berkas diterima, browser memulai unduhan. Bila gagal, pesan tampil
+   dan unduhan dapat dicoba kembali tanpa menghapus dokumen.
    Kop surat hanya ada pada dokumen yang memang berkop: Nota Permintaan,
    Surat Penyaluran, BAST, BAP, dan Stok Opname. Surat Permintaan dan tiga buku
    besar (Pengeluaran, Penerimaan, Penyaluran) sengaja tanpa kop, mengikuti
    template baku.
-3. Pemegang izin cetak dapat membuat **+ BAST / BAP / Stok Opname** pada
-   pengajuan disetujui. Jenis yang sudah dibuat ditandai dan tidak aktif.
-   Tanggal titimangsa opsional; kosong memakai tanggal pengajuan, tanggal
-   lampau memakai snapshot periode tersebut. Bila pembuatan gagal, tanggal
-   dan pesan error tetap tersedia. Snapshot stok opname/buku hanya memuat
-   data sekolah pengajuan.
-   Stok Opname dibatasi **satu per bulan per sekolah** dan wajib bertanggal
-   **hari kerja**: Sabtu, Minggu, dan libur nasional ditolak dengan pesan yang
-   menyebutkan hari kerja terakhir bulan itu. Cuti bersama tetap dianggap hari
-   kerja.
+3. Bagian **Stok Opname Periode** terpisah dari daftar dokumen siap unduh.
+   Pemegang izin cetak membuat opname langsung dari arsip **Stok Opname**
+   (menu Laporan) tanpa memilih pengajuan: isi tanggal pemeriksaan lalu tekan
+   **Buat Stok Opname**. Tombol pada pengajuan disetujui tetap tersedia untuk
+   pengajuan lama.
+   Untuk pengajuan lama, **Lengkapi Dokumen Transaksi Lama** hanya menampilkan
+   dokumen yang belum dibuat, tanpa menimpa dokumen yang sudah ada.
+   Tanggal titimangsa opsional; kosong memakai tanggal pengajuan, tanggal lampau
+   memakai snapshot periode tersebut. Kegagalan mempertahankan tanggal dan pesan.
+   Snapshot stok opname/buku hanya memuat data sekolah pengajuan.
+   Stok Opname dibatasi **satu per sekolah, sumber dana, dan bulan** dan wajib
+   bertanggal **hari kerja**: Sabtu, Minggu, dan libur nasional ditolak dengan
+   pesan yang menyebutkan hari kerja terakhir bulan itu. Permintaan ulang pada
+   bulan yang sama mengembalikan dokumen yang sudah ada, bukan membuat duplikat.
+   Cuti bersama tetap dianggap hari kerja.
 4. Operator divisi hanya dapat membuka dokumen pengajuan divisinya sendiri;
    dokumen divisi lain ditolak (403).
 
@@ -291,7 +329,8 @@ pengajuan aktif tidak dapat dihapus.
      nota/invoice, penyedia, barang, jumlah, harga, nilai) + tombol cetak PDF
    - **Buku Penyaluran**: dokumen penyaluran
    - **Kartu Persediaan**: mutasi masuk/keluar dengan saldo berjalan
-   - **Stok Opname**: dokumen stok opname
+   - **Stok Opname**: arsip dokumen stok opname; pembuatan opname mandiri dan
+     filter periode ada di halaman ini
 3. **Rekonsiliasi bulanan** di halaman yang sama otomatis menampilkan rentang
    **bulan laporan yang dipilih**, sehingga kolom **Tutup** sepadan dengan
    angka stok di atasnya. Untuk beberapa bulan, pilih bulan awal dan akhir,
@@ -300,11 +339,13 @@ pengajuan aktif tidak dapat dihapus.
    gunakan **Lihat semua anomali** untuk membaca seluruh keterangannya.
 4. Pada **Kartu Persediaan**, pilih barang lalu tekan **Tampilkan** atau Enter.
    Bila pilihan barang belum diterapkan, petunjuk menyebut barang yang masih
-   menjadi sumber tabel dan unduhan. Filter bulan/tahun juga menerapkan
-   pilihan barang; data tetap mengikuti sumber dana halaman.
+   menjadi sumber tabel dan unduhan. Filter bulan/tahun mempertahankan barang
+   yang sudah diterapkan; pilihan barang baru diterapkan lewat **Tampilkan**.
+   Data tetap mengikuti sumber dana halaman.
 5. **Unduh Excel** tersedia sesuai izin cetak dan data untuk stok, buku
    pengeluaran, buku penerimaan, dan kartu persediaan. Daftar dokumen per jenis
-   mencakup seluruh periode; tombol PDF mengunduh dokumen yang dipilih.
+   dapat difilter bulan/tahun atau **Semua periode**; admin KCD memilih sekolah
+   lebih dulu. Tombol PDF mengunduh dokumen yang dipilih.
 
 > **Batas tanggal.** Semua laporan berhenti di **hari ini** bila tanpa periode.
 > Penerimaan atau pengajuan yang bertanggal di masa depan belum menambah stok
@@ -317,13 +358,22 @@ pengajuan aktif tidak dapat dihapus.
 
 ### 6.8 Format nomor dokumen (Admin)
 
-1. Buka **Settings BHP** (`/distribusi-bhp/settings`), pilih BOS atau BOPD.
+1. Buka **Settings BHP** (`/distribusi-bhp/settings`). Admin KCD memilih
+   **Sekolah** lebih dulu pada pemilih di atas form; operator sekolah otomatis
+   memakai sekolahnya. Lalu pilih BOS atau BOPD.
 2. Isi format default. Format per jenis boleh kosong untuk mengikuti default.
    Setiap format yang diisi wajib memuat `{urut:1}`, `{urut:2}`, `{urut:3}`,
    atau `{urut:4}`; angka menentukan jumlah digit nomor urut.
 3. Gunakan placeholder yang dijelaskan pada form, lalu tekan **Simpan Format
-   BOS/BOPD**. Format kedua dana disimpan terpisah. Data penandatangan tetap
-   dikelola melalui Master Data / Penugasan Pegawai.
+   BOS/BOPD**. Format disimpan terpisah per dana dan per sekolah, sehingga
+   perubahan di satu sekolah tidak memengaruhi sekolah lain. Data penandatangan
+   tetap dikelola melalui Master Data / Penugasan Pegawai.
+
+> **Master per sekolah.** Halaman Master Barang, Kode Rekening, dan Penyedia
+> hanya menampilkan data sekolah Anda. Admin KCD memilih sekolah pada pemilih
+> **Sekolah** sebelum menambah atau mengubah data. Barang, kode rekening, dan
+> penyedia milik sekolah lain tidak terlihat dan tidak dapat diubah lewat tautan
+> langsung.
 
 ---
 

@@ -22,8 +22,8 @@ Status: L = laporan, D = dokumen.
 | Nota permintaan | ✅ Sudah (dokumen auto saat approve) |
 | Surat permintaan | ✅ Sudah (dokumen auto) |
 | Surat perintah penyaluran | ✅ Sudah (dokumen auto) |
-| BAST | ✅ Sudah (dokumen tambahan) |
-| BAP | ✅ Sudah (dokumen tambahan) |
+| BAST | ✅ Otomatis saat approve; manual untuk pengajuan lama yang belum memiliki dokumen |
+| BAP | ✅ Otomatis saat approve; manual untuk pengajuan lama yang belum memiliki dokumen |
 | Stok opname | ✅ Sudah (dokumen tambahan) |
 | Buku pengeluaran | ✅ Sudah (laporan + dokumen) |
 | Buku penyaluran | ✅ Sudah (dokumen ada; halaman read-only mandiri) |

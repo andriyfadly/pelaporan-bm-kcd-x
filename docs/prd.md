@@ -145,8 +145,9 @@ Detail kontrak: `docs/requirements/distribusi-bhp-prd.md` dan
 ### B5 — Dokumen & Cetak
 - Nomor otomatis `{urut:3}/BHP/{kode}/{sumber_dana}/{bulan_romawi}/{tahun}`, counter
   atomic per (jenis, sumber dana, tahun, bulan).
-- Dokumen wajib dibuat saat approve; dokumen tambahan (BAST, BAP, stok opname, buku)
-  dibuat manual dan idempotent per jenis.
+- Approval membuat 7 dokumen transaksi: nota, surat permintaan, surat penyaluran,
+  BAST, BAP, buku pengeluaran, buku penyaluran. Stok Opname tetap manual sesuai
+  periode; pembuatan dokumen yang belum ada pada pengajuan lama idempotent.
 - PDF per dokumen + Batch PDF (ZIP berisi satu PDF per dokumen) dengan histori status (`bhp_{bos,bopd}_batch_dokumen`).
 
 ### B6 — Laporan & Export

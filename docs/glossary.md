@@ -35,7 +35,7 @@
 | Sumber dana | `BOS`/`BOPD`; pada tabel BHP dipisah fisik (`bhp_bos_*`/`bhp_bopd_*`), implisit dari nama tabel |
 | Barang | Master item BHP (`bhp_{bos,bopd}_barang`); punya kode, satuan, kode rekening |
 | Kode Rekening (BHP) | Kode akun BHP (`bhp_{bos,bopd}_kode_rekening`), unik `kode` per tabel dana |
-| Penyedia | Rekanan/supplier barang (`bhp_penyedia`, tabel bersama lintas dana) |
+| Penyedia | Rekanan/supplier barang (`bhp_penyedia`, satu tabel lintas dana, dimiliki per sekolah) |
 | Penerimaan | Pencatatan barang masuk (`bhp_{bos,bopd}_penerimaan` + detail); menambah stok fisik |
 | Saldo awal | Penerimaan yang ditandai `is_saldo_awal` + `periode_tahun`; stok awal tahun |
 | Pengajuan | Permintaan/distribusi BHP (`bhp_{bos,bopd}_pengajuan`); hidup dengan status |
@@ -58,9 +58,9 @@
 | Reject | Aksi admin: lepas reservasi + alasan wajib (`submitted → rejected`) |
 | Dokumen BHP | Surat/berita acara hasil generate (`bhp_{bos,bopd}_dokumen`), satu tabel per dana dengan kolom `jenis` |
 | Jenis dokumen | `nota_permintaan`, `surat_permintaan`, `surat_penyaluran`, `bast`, `bap`, `stok_opname`, `buku_pengeluaran`, `buku_penyaluran` |
-| Dokumen wajib | 3 dokumen yang otomatis dibuat saat approve: nota, surat permintaan, surat penyaluran |
-| Dokumen tambahan | Dokumen yang dibuat manual setelah approve (BAST/BAP/stok opname/buku), idempotent per jenis |
-| Stok Opname bulanan | Snapshot stok fisik satu per bulan per sekolah, bertanggal hari kerja terakhir bulan itu; opname kedua di bulan yang sama ditolak |
+| Dokumen transaksi otomatis | 7 dokumen saat approve: nota, surat permintaan, surat penyaluran, BAST, BAP, buku pengeluaran, buku penyaluran |
+| Dokumen tambahan | Stok Opname per periode dan dokumen yang belum ada pada pengajuan lama; idempotent per jenis |
+| Stok Opname bulanan | Snapshot stok fisik satu per sekolah, sumber dana, dan bulan, bertanggal hari kerja. Dapat dibuat dari arsip laporan tanpa pengajuan; permintaan ulang mengembalikan dokumen bulan itu |
 | Hari kerja | Bukan Sabtu/Minggu dan bukan libur nasional. Cuti bersama tetap hari kerja. Sumber libur: API [tanggalmerah.upset.dev](https://upset.dev/tanggalmerah) (di-cache 1 hari), dengan jaring `config/hari_libur.php` bila API mati |
 | Nomor dokumen | Format `{urut:3}/BHP/{kode}/{sumber_dana}/{bulan_romawi}/{tahun}`, counter atomic |
 | Batch PDF | **ZIP berisi satu PDF per dokumen** (bukan satu PDF gabungan: Dompdf tidak mendukung `@page` bernama sehingga ukuran/orientasi tiap jenis akan hilang); histori di `bhp_{bos,bopd}_batch_dokumen` |

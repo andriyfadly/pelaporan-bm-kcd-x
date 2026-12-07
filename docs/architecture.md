@@ -209,10 +209,12 @@ Activity: morph subject/causer (UUID), log_name `sistem`
 ### Distribusi BHP (domain terpisah)
 
 Tabel transaksi & master dipisah fisik per sumber dana. Suffix di bawah ADA di
-`bhp_bos_*` **dan** `bhp_bopd_*`; `penyedia`/`divisi` satu tabel bersama.
+`bhp_bos_*` **dan** `bhp_bopd_*`; `penyedia`/`divisi` satu tabel bersama lintas
+dana. Seluruh master (`barang`, `kode_rekening`, `penyedia`, `settings`) dimiliki
+per sekolah lewat `sekolah_id` NOT NULL.
 
 ```text
-KodeRekening 1──N Barang          (per dana; unique kode)
+KodeRekening 1──N Barang          (per dana + sekolah; unique (sekolah_id, kode))
 Barang 1──N HargaBarang | PenerimaanDetail | PengajuanDetail
 Penyedia 1──N Penerimaan          (tabel bersama)
 Penerimaan 1──N PenerimaanDetail   [FK cascade]
@@ -233,7 +235,7 @@ dijaga foreign key di level database (lihat `docs/database.md` §6).
 |---|---|
 | `StokService` | Hitung stok 4-tier; `submit` (buat reservasi), `applyApprove` (tanpa transaction sendiri), `approve`, `reject`, `rekapPerBarang` (agregasi 4-tier semua barang dalam 3 query grouped untuk laporan, anti N+1) |
 | `NomorDokumenService` | Generate nomor atomic `{urut:3}/BHP/{kode}/{dana}/{romawi}/{tahun}` dengan `lockForUpdate`; insert row sequence pertama anti-race (catch `UniqueConstraintViolationException` → lock row pemenang) |
-| `DokumenService` | `approveDanGenerate` (validasi pejabat + approve + dokumen wajib dalam satu transaction), `generateTambahan` (idempotent per jenis, hanya untuk pengajuan `approved`); snapshot payload selalu ter-scope `sekolah_id` pengajuan dan menyertakan snapshot `penandatangan` |
+| `DokumenService` | `approveDanGenerate` (validasi pejabat + approve + 7 dokumen transaksi dalam satu transaction), `generateTambahan` (idempotent per jenis, hanya untuk pengajuan `approved`); snapshot payload ter-scope sekolah; setiap baris buku penyaluran merujuk BAST/SPPB pengajuannya sendiri |
 | `LaporanService` | `laporanStok` (via `rekapPerBarang`, termasuk harga & nilai persediaan), `bukuPenerimaan`, `bukuPengeluaran` (harga snapshot + fallback master), `kartuPersediaan` (saldo berjalan), `rekonsiliasiBulanan`; semua memakai tanggal efektif yang sama dan dibatasi akhir periode atau hari ini; filter sumber dana + sekolah di query DB, bukan collection PHP |
 | `SettingsService` | Satu baris `bhp_{dana}_settings` per sumber dana; `get`/`update` selalu di dalam konteks `SumberDana::dengan()` (tidak menetapkan `$aktif` secara permanen); format nomor, preferensi PDF **hardcode a4/portrait** (ukuran & orientasi tetap per jenis dokumen, bukan user-configurable) |
 | `SaldoAwalService` | Lifecycle saldo awal: `create` (satu header per sekolah+dana+periode; barang baru pada periode yang sudah ada **ditambahkan ke header itu** dengan `lockForUpdate`, hanya barang duplikat yang ditolak; partial unique index sebagai jaring race), `deleteDetail` (hapus satu barang, bersihkan header yatim), `delete` (hapus seluruh saldo awal); menolak hapus bila barang dipakai pengajuan `submitted`/`approved` (scope per sekolah + sumber dana) |

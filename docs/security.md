@@ -189,8 +189,18 @@ Rute log error (`/admin/log-error` via opcodesio/log-viewer): `role:super_admin`
 - Race condition penomoran dokumen tertangani: insert row sequence pertama
   menangkap `UniqueConstraintViolationException` lalu lock row pemenang
   (`NomorDokumenService`) — nomor tetap unik dan berurutan.
-- `bhp_{dana}_settings` satu baris per sumber dana, dilindungi partial unique
-  index (`is_singleton`); `get`/`create` bersamaan tidak menghasilkan dua baris.
+- **Master BHP per sekolah**: `bhp_{dana}_barang`, `bhp_{dana}_kode_rekening`,
+  `bhp_penyedia`, dan `bhp_{dana}_settings` menyimpan `sekolah_id` NOT NULL.
+  User sekolah selalu di-scope ke `sekolah_id`-nya; UUID master sekolah lain
+  ditolak 404 pada update/delete dan tidak muncul pada index maupun pilihan
+  form (barang, kode rekening, penyedia). Validasi `exists` batch-assign kode
+  rekening ikut menyaring `sekolah_id`. Dijaga
+  `BhpMasterSekolahIsolationTest`.
+- Nomor NUSP dihitung per sekolah: barang sekolah A dan B dengan kode rekening
+  yang sama sama-sama dapat NUSP `.001`.
+- `bhp_{dana}_settings` satu baris per sekolah, dilindungi partial unique index
+  `(sekolah_id) WHERE is_singleton`; `get`/`create` bersamaan tidak menghasilkan
+  dua baris. Format nomor sekolah lain tidak berubah saat satu sekolah menyimpan.
 - **Pejabat sekolah ter-isolasi tenant**: `sekolah_id` selalu dari user login
   (`resolveSekolahId`), update/akhiri pejabat sekolah lain → 403. Satu pejabat
   aktif per `(sekolah_id, jabatan)` dijaga partial unique index di level DB;

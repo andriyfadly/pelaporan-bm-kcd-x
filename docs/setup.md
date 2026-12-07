@@ -147,7 +147,7 @@ php artisan db:seed --class=DemoDistribusiBhpSmkn4KuninganSeeder
 ```
 
 Hasil: 10 barang, 19 penerimaan, dan 26 pengajuan **per sumber dana** (BOS dan
-BOPD), beberapa divisi + akun operator divisi, tiga pejabat sekolah, dan 82
+BOPD), beberapa divisi + akun operator divisi, tiga pejabat sekolah, dan 174
 dokumen. Baris demo ditandai prefix `DEMO-SMKN4-2026`, jadi seeder aman
 dijalankan ulang (idempotent).
 

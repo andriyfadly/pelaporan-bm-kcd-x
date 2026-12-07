@@ -289,8 +289,11 @@ disimpan di sana. Data historis legacy tidak dimigrasikan.
 Domain terpisah dari Pelaporan BM. Halaman transaksi, master barang/rekening,
 dan laporan memakai prefix `bos` atau `bopd`; stok, dokumen, dan laporan tidak
 tercampur. Dashboard, Settings, Divisi, dan Penyedia memakai rute bersama;
-Settings menyimpan format terpisah per dana. Rute transaksi tanpa prefix
-tetap dilayani untuk backward compatibility dan default ke `BOS`.
+Settings menyimpan format terpisah per dana dan **per sekolah**. Master barang,
+kode rekening, penyedia, dan settings dimiliki satu sekolah; operator sekolah
+terkunci ke sekolahnya, sedangkan admin KCD memilih sekolah lewat `SekolahFilter`
+(`?sekolah_id=…`) sebelum mengelola master. Rute transaksi tanpa prefix tetap
+dilayani untuk backward compatibility dan default ke `BOS`.
 
 Alur: **penerimaan/saldo awal → stok fisik → ajukan + reservasi →
 review → dokumen + buku → laporan**. Tidak ada langkah submit terpisah
@@ -325,11 +328,12 @@ setelah membuat pengajuan.
   Error validasi tampil per baris; kegagalan stok mempertahankan isian.
   Status penyimpanan perangkat dijelaskan, termasuk saat tidak tersedia.
   Tombol Dokumen pada riwayat hanya tampil untuk pengajuan disetujui.
-- **Review Pengajuan** (`/review-pengajuan`): koreksi jumlah disetujui,
-  termasuk 0 untuk menolak satu barang, lalu konfirmasi keputusan.
-  Catatan persetujuan ikut disimpan; penolakan wajib mempunyai alasan.
-  Kegagalan mempertahankan dialog dan isian. Approve + generate dokumen
-  berjalan dalam satu transaksi.
+- **Review Pengajuan** (`/review-pengajuan`): dialog fullscreen untuk koreksi
+  jumlah, termasuk 0, catatan, dan keputusan. Konfirmasi menampilkan rincian
+  jumlah dan dokumen; loading mengikuti request hingga sukses/error.
+  Approval membuat 7 dokumen transaksi (nota, surat permintaan, surat
+  penyaluran, BAST, BAP, buku pengeluaran/penyaluran) dalam satu transaksi.
+  Stok Opname tetap manual; kegagalan mempertahankan dialog dan isian.
 - **Dokumen** (`/pengajuan/{id}/dokumen`): PDF satuan atau
   **Unduh Semua PDF (ZIP)**. Format mengikuti template baku (lihat §8.1).
   Pengguna baca-saja dapat membuka halaman tanpa tombol unduh/pembuatan.
@@ -340,14 +344,20 @@ setelah membuat pengajuan.
   penerimaan, buku penyaluran, kartu persediaan (saldo berjalan), rekonsiliasi
   bulanan (default rentang = bulan laporan), stok opname, dan halaman read-only
   per jenis dokumen. Tanpa periode, semua laporan berhenti di hari ini.
+  Stok Opname dapat dibuat dari arsip laporan (tanpa pengajuan) oleh pemegang
+  izin cetak; satu per sekolah+dana+bulan dan wajib hari kerja.
   Rentang rekonsiliasi divalidasi sebelum dimuat; ringkasan mobile menampilkan
   masuk/keluar/tutup. Kartu persediaan membedakan pilihan barang yang belum
   diterapkan dari barang pada data dan unduhan saat ini. Daftar dokumen
-  mencakup seluruh periode, dengan navigasi pengajuan terpisah dari PDF.
+  dapat difilter bulan/tahun atau seluruh periode; admin KCD memilih sekolah.
+  Navigasi pengajuan terpisah dari PDF.
 - **Master**: kode rekening + batch pilihan kode barang dengan Simpan/Batalkan;
   barang + varian harga + import Excel. Pergantian rekening pada barang
-  menjelaskan bahwa NUSP akan dibuat ulang. Penyedia dipakai bersama BOS/BOPD.
-  Kegagalan impor tidak membuang file atau menutup dialog.
+  menjelaskan bahwa NUSP akan dibuat ulang. Penyedia satu tabel lintas BOS/BOPD
+  tetapi tetap dimiliki per sekolah. Admin KCD wajib memilih sekolah sebelum
+  menulis; tanpa pilihan, halaman hanya menampilkan seluruh sekolah (read-only)
+  dan aksi simpan ditolak 422. Kegagalan impor tidak membuang file atau
+  menutup dialog.
 - **Divisi** (`/divisi`): buat divisi + akun `operator_divisi`
   (username `{npsn}-{suffix}`), reset password, aktif/nonaktif, hapus.
   Penonaktifan melalui konfirmasi yang menjelaskan penghentian sesi;
@@ -358,7 +368,9 @@ setelah membuat pengajuan.
   Koordinator tercetak sebagai **Pemohon** pada Nota Permintaan dari snapshot
   dokumen (`payload.koordinator`), bukan lookup hidup.
 - **Settings** (`/distribusi-bhp/settings`): format nomor default wajib,
-  override per jenis opsional; format terpisah per sumber dana. Format yang
+  override per jenis opsional; format terpisah per sumber dana dan per sekolah.
+  Admin memilih sekolah pada pemilih di atas form; operator sekolah otomatis
+  memakai format sekolahnya. Format yang
   diisi wajib mempunyai `{urut:1}` sampai `{urut:4}`. Ukuran/orientasi kertas
   tetap ditentukan per jenis di `DokumenController::PAPER`.
 

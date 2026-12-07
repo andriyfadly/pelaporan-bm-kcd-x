@@ -56,7 +56,8 @@ Transaction lock
 Reservasi dikurangi
 Pemakaian ditambah
 Status diperbarui
-Dokumen dibuat
+7 dokumen transaksi dibuat (nota, surat permintaan, surat penyaluran,
+BAST, BAP, buku pengeluaran, buku penyaluran)
 ```
 
 Catatan persetujuan opsional dan ikut disimpan; penolakan wajib mempunyai
@@ -64,6 +65,12 @@ alasan. Jumlah disetujui 0 menolak satu baris, tanpa menghapus detail keputusan.
 Membatalkan konfirmasi mempertahankan isian review. Kegagalan validasi atau
 stok mempertahankan dialog beserta jumlah dan catatan, hanya sukses yang
 menutupnya.
+
+Review fullscreen menampilkan permintaan, reservasi, keperluan, dan jumlah
+disetujui per barang. Dialog konfirmasi merangkum jumlah dan jenis dokumen.
+Indikator loading mengikuti request server sampai respons selesai; tidak ada
+persentase atau tahapan selesai buatan. Stok Opname tetap dibuat terpisah
+sesuai periode, satu per sekolah per bulan, pada tanggal hari kerja.
 
 ## 4. State Machine
 

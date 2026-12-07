@@ -37,7 +37,10 @@ model_has_roles, model_has_permissions, role_has_permissions)
 > dana** menjadi `bhp_bos_*` dan `bhp_bopd_*` (migrasi
 > `2026_10_12_000001_split_bhp_tables_per_sumber_dana`). Sumber dana **implisit
 > dari nama tabel** — tidak ada lagi kolom `sumber_dana`. Hanya `bhp_penyedia`
-> dan `bhp_divisi` yang tetap satu tabel bersama lintas sumber dana. Pemetaan
+> dan `bhp_divisi` yang tetap satu tabel bersama lintas sumber dana. Sejak
+> migrasi `2026_12_07_000001_add_sekolah_id_to_bhp_master_tables`, seluruh
+> master tersebut **dimiliki per sekolah** lewat `sekolah_id` NOT NULL; tidak ada
+> lagi katalog yang dipakai bersama antar sekolah. Pemetaan
 > suffix → tabel fisik terpusat di `App\Support\DistribusiBhp\SumberDana`
 > (dipakai model via trait `HasSumberDanaTable` dan query builder mentah).
 
@@ -50,7 +53,13 @@ bhp_divisi [unique(sekolah_id, nama)]
   ├── 1──N bhp_{bos,bopd}_pengajuan             [FK restrict]
   └── 1──N users (divisi_id)                    [FK set null saat divisi dihapus]
 
-bhp_{bos,bopd}_kode_rekening (unique kode per tabel)
+master_data_sekolah
+  ├── 1──N bhp_{bos,bopd}_kode_rekening         [unique(sekolah_id, kode)]
+  ├── 1──N bhp_{bos,bopd}_barang
+  ├── 1──N bhp_penyedia                         [unique(sekolah_id, nama)]
+  └── 1──N bhp_{bos,bopd}_settings              [partial unique sekolah_id WHERE is_singleton]
+
+bhp_{bos,bopd}_kode_rekening (unique sekolah_id + kode)
   └── 1──N bhp_{bos,bopd}_barang
 
 bhp_{bos,bopd}_barang
@@ -65,8 +74,8 @@ bhp_{bos,bopd}_penerimaan ──1──N bhp_{bos,bopd}_penerimaan_detail [FK ca
         ├── 1──N bhp_{bos,bopd}_dokumen         [FK cascade; unique(pengajuan, jenis)]
         └── 1──N bhp_{bos,bopd}_batch_dokumen   [FK set null; histori generasi batch; files json]
 
-bhp_{bos,bopd}_settings: satu baris per tabel (partial unique index pada
-              is_singleton)
+bhp_{bos,bopd}_settings: satu baris per sekolah (partial unique index pada
+              sekolah_id WHERE is_singleton)
 
 master_data_pegawai ──N──1 master_data_sekolah
 master_data_jabatan ──N──1 master_data_sekolah
@@ -175,14 +184,20 @@ tabel.
 
 | Tabel | Kolom penting |
 |---|---|
-| `bhp_{dana}_kode_rekening` | `kode` (100) · `nama` · `kode_barang` (100, nullable) · `uraian_kode_barang` (255, nullable) · unique `kode` per tabel. `kode_barang` diisi dari 5 opsi statis (`1.1.7.01.01`–`1.1.7.01.07`, lihat `App\Support\DistribusiBhp\KodeBarang::OPSI`) — bukan FK. `KodeRekeningBhpSeeder` mengisinya otomatis dari nama rekening, sehingga database baru di-seed langsung bisa dipakai Tambah Barang; pemegang `assign-kode-rekening-bhp` dapat mengoreksi lewat dropdown per baris. |
-| `bhp_{dana}_barang` | `kode_barang` · `nama_barang` · `spesifikasi_barang_nusp` · `satuan` · `kode_rekening_id` (FK nullable) |
+| `bhp_{dana}_kode_rekening` | `sekolah_id` FK **NOT NULL** · `kode` (100) · `nama` · `kode_barang` (100, nullable) · `uraian_kode_barang` (255, nullable) · unique `(sekolah_id, kode)`. `kode_barang` diisi dari 5 opsi statis (`1.1.7.01.01`–`1.1.7.01.07`, lihat `App\Support\DistribusiBhp\KodeBarang::OPSI`) — bukan FK. `KodeRekeningBhpSeeder` mengisinya otomatis dari nama rekening, sehingga database baru di-seed langsung bisa dipakai Tambah Barang; pemegang `assign-kode-rekening-bhp` dapat mengoreksi lewat dropdown per baris. |
+| `bhp_{dana}_barang` | `sekolah_id` FK **NOT NULL** · `kode_barang` · `nama_barang` · `spesifikasi_barang_nusp` · `satuan` · `kode_rekening_id` (FK nullable) |
 | `bhp_{dana}_harga_barang` | `barang_id` FK · `harga_satuan` bigint · `created_by` (uuid nullable) |
-| `bhp_penyedia` *(bersama)* | `nama` (unique) · `alamat` · `telepon` · `email` |
+| `bhp_penyedia` *(bersama lintas sumber dana)* | `sekolah_id` FK **NOT NULL** · `nama` · `alamat` · `telepon` · `email` · unique `(sekolah_id, nama)` |
 | `bhp_divisi` *(bersama)* | `sekolah_id` FK · `nama` · `kode` — `users.divisi_id` FK set null. **Tidak** menyimpan koordinator: koordinator = penugasan `koordinator_divisi` ber-`divisi_id` di `master_data_penugasan_pegawai` |
 
 Catatan: `bhp_{dana}_barang` **tidak** menyimpan `stok_tereservasi`; angka stok
 selalu dihitung (`StokService`).
+
+Migrasi master per sekolah memindahkan seluruh baris lama ke **satu sekolah
+anchor**: NPSN `20246369` bila ada, jika tidak sekolah pertama menurut
+`created_at`. Alasan: sebelum migrasi tidak ada informasi pemilik, dan data
+transaksi yang ada memang milik sekolah tersebut. Sekolah lain mulai dengan
+master kosong dan mengisi sendiri (impor atau Tambah Barang).
 
 ### Transaksi
 
@@ -197,12 +212,19 @@ selalu dihitung (`StokService`).
 
 | Tabel | Kolom penting |
 |---|---|
-| `bhp_{dana}_dokumen` | `bhp_pengajuan_id` FK cascade · `jenis` (nota_permintaan, surat_permintaan, surat_penyaluran, bast, bap, stok_opname, buku_pengeluaran, buku_penyaluran) · `nomor` · `tanggal_titimangsa` date · `payload` json (snapshot, **ter-scope sekolah pengajuan**) — unique `(bhp_pengajuan_id, jenis)` |
+| `bhp_{dana}_dokumen` | `bhp_pengajuan_id` FK cascade **nullable** (Stok Opname mandiri tidak punya pengajuan) · `sekolah_id` FK restrict (nullable; diisi saat approval/opname) · `jenis` (nota_permintaan, surat_permintaan, surat_penyaluran, bast, bap, stok_opname, buku_pengeluaran, buku_penyaluran) · `nomor` · `tanggal_titimangsa` date · `payload` json (snapshot, **ter-scope sekolah**) — index `(sekolah_id, jenis, tanggal_titimangsa)`, unique `(bhp_pengajuan_id, jenis)` |
 | `bhp_{dana}_nomor_sequence` | `jenis` · `tahun` · `bulan` · `counter` — dikunci `lockForUpdate` saat generate; insert row pertama aman terhadap race (catch `UniqueConstraintViolationException` lalu lock row pemenang) |
 | `bhp_{dana}_batch_dokumen` | `jenis` · `bhp_pengajuan_id` FK set null · `status` (`pending`/`selesai`/`sebagian`/`gagal`) · `total`/`berhasil`/`gagal` · `files` json · `created_by` · `error_message` |
-| `bhp_{dana}_settings` | `format_nomor` · `is_singleton` (unique: maks satu baris per tabel dana). **`paper_size` & `orientation` dihapus** (2026-10-13) — ukuran/orientasi PDF hardcode per jenis dokumen di `DokumenController::PAPER`. Penandatangan TIDAK lagi di sini — lihat `master_data_penugasan_pegawai` |
+| `bhp_{dana}_settings` | `sekolah_id` FK **NOT NULL** · `format_nomor` · `is_singleton` (partial unique: satu baris per sekolah). **`paper_size` & `orientation` dihapus** (2026-10-13) — ukuran/orientasi PDF hardcode per jenis dokumen di `DokumenController::PAPER`. Penandatangan TIDAK lagi di sini — lihat `master_data_penugasan_pegawai` |
 | `master_data_jabatan` *(generic, non-BHP)* | `sekolah_id` FK · `kode` · `nama` · `kategori` · `aktif` · soft deletes · unique `(sekolah_id, kode)`. Tiga kode wajib untuk penandatangan: `kepala_sekolah`, `wakasek_sarpras`, `pembantu_pengurus_barang`. Dibuat otomatis (`Jabatan::pastikanWajib`, dibuka saat halaman dibuka + `JabatanWajibSeeder`); kode & namanya dikunci, hanya `kategori` yang dapat diubah, dan tidak dapat dihapus |
 | `master_data_penugasan_pegawai` *(generic, non-BHP)* | `sekolah_id` FK · `pegawai_id` FK · `jabatan_id` FK · `divisi_id` FK `bhp_divisi` (nullable; hanya koordinator divisi) · `jenis_penugasan` (`definitif`/`plt`/`plh`) · `mulai_menjabat`/`selesai_menjabat` date · `created_by`/`updated_by` · unique periode `(sekolah_id, jabatan_id, COALESCE(divisi_id,'…0'), mulai_menjabat)` + partial unique satu-pemegang `(sekolah_id, jabatan_id, COALESCE(divisi_id,'…0')) WHERE selesai_menjabat IS NULL` |
+
+Migrasi `2026_12_07_003323_allow_standalone_bhp_stok_opname` membuat
+`bhp_pengajuan_id` nullable: Stok Opname dapat dibuat langsung dari arsip
+laporan tanpa pengajuan. `sekolah_id` menyimpan pemilik dokumen agar opname
+mandiri tetap ter-scope; idempotensi per sekolah+dana+bulan dijaga
+`DokumenService::generateStokOpname` (bukan unique index, karena
+`bhp_pengajuan_id` NULL membuat unique biasa tidak menahan duplikat).
 
 ## 6. Konvensi & Batasan
 
@@ -237,10 +259,11 @@ selalu dihitung (`StokService`).
   ditutup (`selesai_menjabat`), bukan ditimpa.
 - Hapus SPJ/SPK BM: cascade manual (`realisasi` by `spj_id` dulu) dalam transaksi.
 - Unique: `kode_barang`, `username`, `(sekolah_id, bulan)` di kunci,
-  `bhp_penyedia.nama`, `bhp_{dana}_kode_rekening(kode)`,
+  `bhp_penyedia(sekolah_id, nama)`,
+  `bhp_{dana}_kode_rekening(sekolah_id, kode)`,
   `bhp_{dana}_penerimaan.source_id`, `(bhp_pengajuan_id, jenis)` di dokumen,
   `(jenis, tahun, bulan)` di nomor sequence,
-  `bhp_{dana}_settings.is_singleton` (partial),
+  `bhp_{dana}_settings(sekolah_id) WHERE is_singleton` (partial),
   partial unique saldo awal `(sekolah_id, periode_tahun) WHERE is_saldo_awal`,
   `master_data_penugasan_pegawai` satu pemegang efektif per
   `(sekolah_id, jabatan_id)` (partial).

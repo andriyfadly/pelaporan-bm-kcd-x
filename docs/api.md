@@ -22,7 +22,7 @@ entri method+URI**):
 
 | Grup | Rute | Dokumentasi |
 |---|---|---|
-| `/distribusi-bhp` | 157 (61 flat + 48 `bos` + 48 `bopd`) | §2.H — tabel flat; 48×2 rute per-dana dinyatakan sebagai duplikat berprefix, permission sama |
+| `/distribusi-bhp` | 169 (65 flat + 52 `bos` + 52 `bopd`) | §2.H — tabel flat; 52×2 rute per-dana dinyatakan sebagai duplikat berprefix, permission sama |
 | `/pencatatan-bm` | 52 entri (45 path unik) | §2.3 + `docs/pencatatan-bm-peta.md` §2 (per halaman) |
 | `/pelaporan-bm` | 32 | §2.A–§2.E2 |
 | `/master-data` | 30 | §2.I |
@@ -217,10 +217,16 @@ State sumber dana dipulihkan di `finally` sehingga tidak bocor antar-request.
 Route model binding lintas tabel (BOS/BOPD) ditangani trait
 `HasSumberDanaTable::resolveRouteBinding`.
 
+**Master per sekolah.** `GET` halaman master menerima `?sekolah_id=…` untuk
+admin KCD; operator sekolah selalu memakai `sekolah_id` akun dan parameter
+diabaikan. Respons JSON pratinjau impor barang menyertakan `sekolah_id` agar
+klien dapat memastikan pratinjau masih milik konteks yang sama sebelum simpan.
+`POST` master tanpa konteks sekolah (admin tanpa `sekolah_id`) → **422**.
+
 | Method | Path | Permission | Controller::method |
 |---|---|---|---|
 | GET | `/distribusi-bhp/dashboard` | `lihat-distribusi-bhp` | `DashboardController::index` |
-| GET/PUT | `/distribusi-bhp/settings` | `kelola-master-bhp` | `SettingsController::edit` / `update` — hanya `format_nomor` (paper & orientasi hardcode) |
+| GET/PUT | `/distribusi-bhp/settings` | `kelola-master-bhp` | `SettingsController::edit` / `update` — hanya `format_nomor` (paper & orientasi hardcode); per sekolah. Admin KCD mengirim `?sekolah_id=…`; operator sekolah memakai sekolahnya sendiri |
 | GET/POST | `/distribusi-bhp/divisi` | `kelola-divisi-bhp` | `DivisiController::index` / `store` — body `store` menerima `koordinator_pegawai_id` (opsional, UUID `master_data_pegawai` sekolah sendiri); server membuat penugasan `koordinator_divisi` ber-`divisi_id` |
 | PUT/DELETE | `/distribusi-bhp/divisi/{divisi}` | `kelola-divisi-bhp` | `DivisiController::update` / `destroy` — hapus ikut menghapus akun operator (penugasan koordinator ikut terhapus via FK cascade); ditolak bila masih ada pengajuan. `update` tanpa field `koordinator_pegawai_id` mempertahankan penunjukan lama; nilai kosong mengakhiri masa jabatan tanpa menghapus histori |
 | PUT | `/distribusi-bhp/divisi/operator/{operator}/password` | `kelola-divisi-bhp` | `DivisiController::resetPassword` |
@@ -240,6 +246,7 @@ Route model binding lintas tabel (BOS/BOPD) ditangani trait
 | GET | `/distribusi-bhp/master/barang/{barang}/kelola-harga` | `lihat-distribusi-bhp` | `BarangController::hargaIndex` — halaman kelola harga barang |
 | GET | `/distribusi-bhp/master/barang/template` | `kelola-barang-bhp` | `BarangController::template` — unduh template Excel import barang |
 | POST | `/distribusi-bhp/master/barang/import` | `kelola-barang-bhp` | `BarangController::import` — import Excel (all-or-nothing, max 1000 baris, throttle 10/menit). Kolom: Kode Rekening, Nama Barang, Satuan, Harga Satuan. Kode Barang/NUSP di-generate otomatis |
+| POST | `/distribusi-bhp/{bos,bopd}/master/barang/import/preview` | `kelola-barang-bhp` | `BarangController::previewImport` — pratinjau Excel read-only; `valid`, dana, nilai/aksi/error per baris Excel; batas sama dengan impor, throttle 10/menit |
 | POST | `/distribusi-bhp/master/barang/{barang}/harga` | `kelola-barang-bhp` | `BarangController::storeHarga` — `sumber_dana` wajib |
 | PUT/DELETE | `/distribusi-bhp/master/harga-barang/{harga}` | `kelola-barang-bhp` | `BarangController::updateHarga` / `destroyHarga` |
 | GET/POST/PUT/DELETE | `/distribusi-bhp/penyedia` | `lihat-distribusi-bhp` (read) / `kelola-penyedia-bhp` (write) | `PenyediaController::index`/`store`/`update`/`destroy` |
@@ -251,6 +258,7 @@ Route model binding lintas tabel (BOS/BOPD) ditangani trait
 | GET/POST | `/distribusi-bhp/saldo-awal` | `kelola-penerimaan-bhp` | `SaldoAwalController` — halaman saldo awal (filter `sumber_dana`, `periode`) |
 | DELETE | `/distribusi-bhp/saldo-awal/{detail}` | `kelola-penerimaan-bhp` | `SaldoAwalController` — hapus **satu barang** saldo awal (barang lain tetap; header ikut terhapus bila detail habis). Ditolak bila barang dipakai pengajuan aktif (submitted/approved) |
 | POST | `/distribusi-bhp/saldo-awal/import` | `kelola-penerimaan-bhp` | `SaldoAwalController` — import Excel (all-or-nothing, throttle 10/menit) |
+| POST | `/distribusi-bhp/{bos,bopd}/saldo-awal/import/preview` | `kelola-penerimaan-bhp` | `SaldoAwalController::previewImport` — pratinjau read-only ter-scope sekolah/dana/tahun; berkas asli divalidasi ulang saat commit, throttle 10/menit |
 | GET | `/distribusi-bhp/saldo-awal/template` | `kelola-penerimaan-bhp` | `SaldoAwalController` — unduh template import |
 | GET | `/distribusi-bhp/pengajuan/{pengajuan}/dokumen` | `lihat-distribusi-bhp` | `DokumenController::show` |
 | GET | `/distribusi-bhp/pengajuan/{pengajuan}/dokumen/{dokumen}/pdf` | `cetak-dokumen-bhp` | `DokumenController::pdf` |
@@ -265,14 +273,16 @@ Route model binding lintas tabel (BOS/BOPD) ditangani trait
 | GET | `/distribusi-bhp/laporan/buku-penerimaan` | `lihat-distribusi-bhp` | `LaporanController::bukuPenerimaanPage` — rekap barang masuk per bulan |
 | GET | `/distribusi-bhp/laporan/buku-penerimaan/cetak` | `cetak-dokumen-bhp` | `LaporanController::cetakBukuPenerimaan` — PDF A4 landscape tanpa kop, tanggal `dd-mm-yyyy` |
 | GET | `/distribusi-bhp/laporan/buku-penyaluran` | `lihat-distribusi-bhp` | `LaporanController::bukuPenyaluran` — view dokumen penyaluran |
-| GET | `/distribusi-bhp/laporan/stok-opname` | `lihat-distribusi-bhp` | `LaporanController::stokOpname` — view dokumen stok opname |
+| GET | `/distribusi-bhp/laporan/stok-opname` | `lihat-distribusi-bhp` | `LaporanController::stokOpname` — arsip dokumen stok opname; `tahun`/`bulan` opsional (kosong = semua periode), `sekolah_id` untuk admin KCD |
+| POST | `/distribusi-bhp/laporan/stok-opname` | `cetak-dokumen-bhp` | `DokumenController::stokOpname` — buat Stok Opname mandiri tanpa pengajuan; idempotent per sekolah+dana+bulan (permintaan ulang mengembalikan dokumen yang ada), tanggal wajib hari kerja |
+| GET | `/distribusi-bhp/laporan/stok-opname/{dokumen}/pdf` | `cetak-dokumen-bhp` | `DokumenController::stokOpnamePdf` — PDF opname mandiri/periode; pemilik dari `sekolah_id` dokumen atau pengajuan, sekolah lain 403 |
 | GET | `/distribusi-bhp/laporan/surat-permintaan-barang` | `lihat-distribusi-bhp` | `LaporanController::suratPermintaan` — view surat permintaan |
 | GET | `/distribusi-bhp/laporan/surat-perintah-penyaluran` | `lihat-distribusi-bhp` | `LaporanController::suratPenyaluran` — view surat penyaluran |
 | GET | `/distribusi-bhp/laporan/berita-acara-serah-terima` | `lihat-distribusi-bhp` | `LaporanController::bastSerahTerima` — view BAST serah terima |
 
-Total: **61 rute flat** (prefix `/distribusi-bhp`), ditambah **48 rute × 2**
-untuk prefix `/distribusi-bhp/bos/` dan `/distribusi-bhp/bopd/` — total **157
-rute** terdaftar (`php artisan route:list --path=distribusi-bhp`). Sidebar
+Rute pratinjau import tersedia pada prefix flat maupun BOS/BOPD; UI menggunakan
+prefix dana eksplisit. Daftar lengkap rute dapat dilihat melalui
+`php artisan route:list --path=distribusi-bhp`. Sidebar
 mengarah ke rute per-sumber-dana (`/distribusi-bhp/{bos,bopd}/...`); flat route
 tetap didukung untuk backward compatibility dan default ke `BOS`. Rute
 bos/bopd adalah duplikat dari tabel di atas dengan prefix tambahan, permission
@@ -349,7 +359,9 @@ Payload penting:
   itu. Stok opname hanya boleh **satu per sekolah per bulan** dan wajib
   bertanggal hari kerja; tanggal Sabtu/Minggu/libur nasional ditolak
   `422`/error dengan pesan `Stok Opname tidak boleh bertanggal ... Hari kerja
-  terakhir: ...`. Cuti bersama bukan libur.
+  terakhir: ...`. Cuti bersama bukan libur. Jalur arsip
+  `POST laporan/stok-opname` tidak memerlukan pengajuan dan **mengembalikan
+  dokumen yang sudah ada** untuk sekolah+dana+bulan itu, bukan menolak.
 - `GET laporan/export`: `sumber_dana`, `jenis` ∈ {`stok`, `pengeluaran`,
   `kartu_persediaan`}; `barang_id` **wajib** bila `jenis=kartu_persediaan`
   (divalidasi `uuid` + `exists` ke tabel barang **sesuai sumber dana** laporan,
@@ -363,6 +375,12 @@ Payload penting:
   berjalan). `laporanStok` = posisi pada **akhir bulan** itu (penerimaan,
   reserved, dan approved setelah tanggal tersebut tidak dihitung).
   `bukuPengeluaran` = hanya transaksi yang tanggal pengajuannya di dalam bulan.
+- Halaman arsip dokumen (`laporan/stok-opname`, `buku-penyaluran`, `bast-internal`,
+  `surat-permintaan-barang`, `surat-perintah-penyaluran`, `berita-acara-*`)
+  menerima `tahun` + `bulan` opsional; keduanya kosong berarti **seluruh
+  periode**. Respons menyertakan `periode`, `semuaPeriode`, `sekolahId`, dan
+  `sekolahOptions` (kosong untuk user sekolah). Filter `sekolah_id` hanya
+  berlaku untuk admin KCD; user sekolah selalu terkunci ke sekolahnya.
 - `GET laporan/kartu-persediaan`: `barang_id` (`uuid` + `exists` ke tabel barang
   sesuai sumber dana, opsional), `sumber_dana` (opsional; default `BOS`),
   `tahun`, `bulan` (opsional; default bulan berjalan). Mengembalikan `kartu`
@@ -380,8 +398,9 @@ Payload penting:
   - Membaca DB SQLite sumber (Next/Prisma). Default:
     `../sistem-manajemen-aset/prisma/dev.db.backup.db`; dapat diarahkan via
     `setSourcePath()`.
-  - Cakupan: kode rekening, penyedia (`bhp_penyedia`, bersama),
-    barang, harga barang, penerimaan + detail. Baris sumber dana
+  - Cakupan: kode rekening, penyedia (`bhp_penyedia`, satu tabel lintas dana
+    tetapi per sekolah), barang, harga barang, penerimaan + detail. Semua baris
+    master diikat ke `sekolah_id` sekolah tujuan impor. Baris sumber dana
     `BOS`/`BOPD` dituliskan ke tabel fisik per dana (`bhp_bos_*`/`bhp_bopd_*`)
     via konteks `SumberDana::dengan()`.
   - Melewati baris `deleted_at` (bila kolom ada) dan detail
