@@ -3,21 +3,25 @@
 namespace App\Http\Controllers\DistribusiBhp;
 
 use App\Exports\DistribusiBhp\BhpBarangTemplateExport;
+use App\Http\Controllers\Concerns\ResolvesSekolah;
 use App\Http\Controllers\Controller;
 use App\Models\DistribusiBhp\Barang;
 use App\Models\DistribusiBhp\HargaBarang;
 use App\Models\DistribusiBhp\KodeRekening;
 use App\Models\DistribusiBhp\PenerimaanDetail;
 use App\Models\DistribusiBhp\PengajuanDetail;
+use App\Models\Master\Sekolah;
 use App\Services\DistribusiBhp\NuspService;
 use App\Support\DistribusiBhp\KodeBarang;
 use App\Support\DistribusiBhp\SumberDana;
 use Illuminate\Database\QueryException;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 use Maatwebsite\Excel\Facades\Excel;
@@ -27,39 +31,49 @@ use Throwable;
 
 class BarangController extends Controller
 {
+    use ResolvesSekolah;
+
     public function __construct(private readonly NuspService $nusp) {}
 
     public function index(Request $request): Response
     {
+        $sekolahId = $this->resolveSekolahId($request);
         $sumberDana = SumberDana::pilih(
             $request->validate([
                 'sumber_dana' => ['nullable', Rule::in(SumberDana::SEMUA)],
+                'sekolah_id' => ['nullable', 'uuid'],
             ])['sumber_dana'] ?? null,
         );
+        $sekolahId = $this->sekolahDipilih($request, $sekolahId);
 
-        return SumberDana::dengan($sumberDana, function () use ($sumberDana): Response {
+        return SumberDana::dengan($sumberDana, function () use ($sekolahId, $sumberDana, $request): Response {
             $items = Barang::with(['kodeRekening', 'harga'])
+                ->milik($sekolahId)
                 ->orderBy('nama_barang')
                 ->get();
 
             $stats = [
                 'total' => $items->count(),
                 'stok_terpakai' => $items->filter(fn (Barang $b) => $b->harga->isNotEmpty())->count(),
-                'bulan_ini' => Barang::where('created_at', '>=', now()->startOfMonth())->count(),
+                'bulan_ini' => Barang::milik($sekolahId)->where('created_at', '>=', now()->startOfMonth())->count(),
             ];
 
             return Inertia::render('DistribusiBhp/Master/Barang/Index', [
                 'items' => $items,
                 'sumberDana' => $sumberDana,
+                'sekolahId' => $sekolahId,
+                'sekolahOptions' => $this->isSekolahUser($request->user()) ? [] : $this->sekolahOptions(),
                 'stats' => $stats,
                 'kodeBarangOptions' => KodeBarang::OPSI,
-                'kodeRekening' => KodeRekening::orderBy('kode')->get(['id', 'kode', 'nama', 'kode_barang', 'uraian_kode_barang']),
+                'kodeRekening' => KodeRekening::milik($sekolahId)->orderBy('kode')->get(['id', 'kode', 'nama', 'kode_barang', 'uraian_kode_barang']),
             ]);
         });
     }
 
     public function store(Request $request): RedirectResponse
     {
+        $sekolahId = $this->resolveSekolahIdWajib($request);
+
         $validated = $request->validate([
             'nama_barang' => ['required', 'string', 'max:255'],
             'satuan' => ['nullable', 'string', 'max:50'],
@@ -70,23 +84,24 @@ class BarangController extends Controller
 
         $sumberDana = SumberDana::normalisasi($validated['sumber_dana']);
 
-        return SumberDana::dengan($sumberDana, function () use ($validated, $request, $sumberDana): RedirectResponse {
-            $rekening = KodeRekening::find($validated['kode_rekening_id']);
+        return SumberDana::dengan($sumberDana, function () use ($validated, $request, $sumberDana, $sekolahId): RedirectResponse {
+            $rekening = KodeRekening::milik($sekolahId)->find($validated['kode_rekening_id']);
 
             if (! $rekening) {
                 return back()->withErrors([
-                    'kode_rekening_id' => 'Kode rekening tidak sesuai dengan sumber dana '.$sumberDana.'.',
+                    'kode_rekening_id' => 'Kode rekening tidak sesuai dengan sumber dana '.$sumberDana.' atau bukan milik sekolah ini.',
                 ])->withInput();
             }
 
             try {
-                $nusp = $this->nusp->generate($rekening);
+                $nusp = $this->nusp->generate($rekening, $sekolahId);
             } catch (RuntimeException $e) {
                 return back()->withErrors(['kode_rekening_id' => $e->getMessage()])->withInput();
             }
 
-            DB::transaction(function () use ($validated, $request, $rekening, $nusp) {
+            DB::transaction(function () use ($validated, $request, $rekening, $nusp, $sekolahId) {
                 $barang = Barang::create([
+                    'sekolah_id' => $sekolahId,
                     'kode_barang' => $nusp,
                     'nama_barang' => $validated['nama_barang'],
                     'spesifikasi_barang_nusp' => $nusp,
@@ -106,6 +121,8 @@ class BarangController extends Controller
 
     public function update(Request $request, Barang $barang): RedirectResponse
     {
+        $this->pastikanMilik($request, $barang->sekolah_id);
+
         $validated = $request->validate([
             'nama_barang' => ['required', 'string', 'max:255'],
             'satuan' => ['nullable', 'string', 'max:50'],
@@ -113,11 +130,11 @@ class BarangController extends Controller
             'sumber_dana' => ['required', Rule::in(SumberDana::SEMUA)],
         ]);
 
-        $rekening = KodeRekening::find($validated['kode_rekening_id']);
+        $rekening = KodeRekening::milik($barang->sekolah_id)->find($validated['kode_rekening_id']);
 
         if (! $rekening) {
             return back()->withErrors([
-                'kode_rekening_id' => 'Kode rekening tidak sesuai dengan sumber dana '.$barang->sumber_dana.'.',
+                'kode_rekening_id' => 'Kode rekening tidak sesuai dengan sumber dana '.$barang->sumber_dana.' atau bukan milik sekolah ini.',
             ])->withInput();
         }
 
@@ -128,7 +145,7 @@ class BarangController extends Controller
 
         if ($barang->kode_rekening_id !== $rekening->id) {
             try {
-                $nusp = $this->nusp->generate($rekening);
+                $nusp = $this->nusp->generate($rekening, $barang->sekolah_id);
                 $kodeBarang = $nusp;
             } catch (RuntimeException $e) {
                 return back()->withErrors(['kode_rekening_id' => $e->getMessage()])->withInput();
@@ -146,8 +163,10 @@ class BarangController extends Controller
         return back()->with('success', 'Barang berhasil diperbarui.');
     }
 
-    public function destroy(Barang $barang): RedirectResponse
+    public function destroy(Request $request, Barang $barang): RedirectResponse
     {
+        $this->pastikanMilik($request, $barang->sekolah_id);
+
         $dipakai = PenerimaanDetail::where('barang_id', $barang->id)->exists()
             || PengajuanDetail::where('barang_id', $barang->id)->exists();
 
@@ -163,8 +182,10 @@ class BarangController extends Controller
         return back()->with('success', 'Barang berhasil dihapus.');
     }
 
-    public function hargaIndex(Barang $barang): Response
+    public function hargaIndex(Request $request, Barang $barang): Response
     {
+        $this->pastikanMilik($request, $barang->sekolah_id);
+
         return Inertia::render('DistribusiBhp/Master/Barang/KelolaHarga', [
             'barang' => $barang->only(['id', 'kode_barang', 'nama_barang', 'spesifikasi_barang_nusp', 'satuan']),
             'sumberDana' => $barang->sumber_dana,
@@ -174,6 +195,8 @@ class BarangController extends Controller
 
     public function storeHarga(Request $request, Barang $barang): RedirectResponse
     {
+        $this->pastikanMilik($request, $barang->sekolah_id);
+
         $validated = $request->validate([
             'sumber_dana' => ['required', Rule::in(SumberDana::SEMUA)],
             'harga_satuan' => ['required', 'integer', 'min:1'],
@@ -189,6 +212,8 @@ class BarangController extends Controller
 
     public function updateHarga(Request $request, HargaBarang $harga): RedirectResponse
     {
+        $this->pastikanMilik($request, $harga->barang?->sekolah_id);
+
         $validated = $request->validate([
             'harga_satuan' => ['required', 'integer', 'min:1'],
         ]);
@@ -198,8 +223,10 @@ class BarangController extends Controller
         return back()->with('success', 'Harga barang berhasil diperbarui.');
     }
 
-    public function destroyHarga(HargaBarang $harga): RedirectResponse
+    public function destroyHarga(Request $request, HargaBarang $harga): RedirectResponse
     {
+        $this->pastikanMilik($request, $harga->barang?->sekolah_id);
+
         $harga->delete();
 
         return back()->with('success', 'Harga barang berhasil dihapus.');
@@ -215,8 +242,19 @@ class BarangController extends Controller
      * yang sama dengan harga berbeda, harga baru ditambahkan ke daftar harga barang
      * yang sudah ada; nama & harga yang sama persis ditolak (duplikat).
      */
-    public function import(Request $request): RedirectResponse
+    public function import(Request $request): RedirectResponse|JsonResponse
     {
+        return $this->impor($request, false);
+    }
+
+    public function previewImport(Request $request): JsonResponse|RedirectResponse
+    {
+        return $this->impor($request, true);
+    }
+
+    private function impor(Request $request, bool $preview): RedirectResponse|JsonResponse
+    {
+        $sekolahId = $this->resolveSekolahIdWajib($request);
         $validated = $request->validate([
             'file' => 'required|file|max:10240|mimes:xlsx,xls',
             'sumber_dana' => ['required', Rule::in(SumberDana::SEMUA)],
@@ -224,40 +262,42 @@ class BarangController extends Controller
 
         $sumberDana = SumberDana::normalisasi($validated['sumber_dana']);
 
-        return SumberDana::dengan($sumberDana, function () use ($request): RedirectResponse {
+        return SumberDana::dengan($sumberDana, function () use ($request, $preview, $sumberDana, $sekolahId): RedirectResponse|JsonResponse {
             try {
                 $rows = Excel::toCollection(null, $request->file('file'))->first();
             } catch (Throwable) {
-                return back()->with('error', 'Berkas tidak dapat dibaca. Pastikan format .xlsx atau .xls yang valid.');
+                return $this->gagalImpor('Berkas tidak dapat dibaca. Pastikan format .xlsx atau .xls yang valid.', $preview, $sumberDana);
             }
 
             $dataRows = $rows instanceof Collection ? $rows->slice(1)->values() : collect();
 
             // ponytail: batas 1000 baris per import, naikkan jika kebutuhan riil melebihi
             if ($dataRows->count() > 1000) {
-                return back()->with('error', 'Berkas terlalu besar: maksimal 1000 baris data per impor.');
+                return $this->gagalImpor('Berkas terlalu besar: maksimal 1000 baris data per impor.', $preview, $sumberDana);
             }
 
-            $dataRows = $dataRows
-                ->filter(fn ($row): bool => collect($row)->contains(fn ($v): bool => trim((string) $v) !== ''))
-                ->values();
+            $dataRows = $dataRows->filter(fn ($row): bool => collect($row)->contains(fn ($v): bool => trim((string) $v) !== ''));
 
             if ($dataRows->isEmpty()) {
-                return back()->with('error', 'Berkas tidak berisi data untuk diimpor.');
+                return $this->gagalImpor('Berkas tidak berisi data untuk diimpor.', $preview, $sumberDana);
             }
 
-            $rekeningPerKode = KodeRekening::whereIn('kode', $dataRows->pluck(0)->map(fn ($v) => trim((string) $v))->filter()->unique())
+            $rekeningPerKode = KodeRekening::milik($sekolahId)
+                ->whereIn('kode', $dataRows->pluck(0)->map(fn ($v) => trim((string) $v))->filter()->unique())
                 ->get()
                 ->keyBy(fn (KodeRekening $r): string => (string) $r->kode);
 
             // Barang yang sudah ada, di-index per (nama lowercase) → instance.
             $barangPerNama = Barang::with('harga')
+                ->milik($sekolahId)
                 ->get()
                 ->keyBy(fn (Barang $b): string => mb_strtolower(trim($b->nama_barang)));
 
             $errors = [];
             $hargaPerBaris = [];
             $terlihat = []; // "nama|harga" yang sudah muncul di berkas ini
+            $barisPratinjau = [];
+            $namaTerlihat = [];
             foreach ($dataRows as $i => $row) {
                 $noBaris = $i + 2;
                 $raw = fn (int $idx): mixed => $row[$idx] ?? null;
@@ -277,10 +317,14 @@ class BarangController extends Controller
                 $nama = $get(1);
                 if ($nama === '') {
                     $errors[] = "Baris {$noBaris}: Nama Barang wajib diisi.";
+                } elseif (mb_strlen($nama) > 255) {
+                    $errors[] = "Baris {$noBaris}: Nama Barang maksimal 255 karakter.";
                 }
 
                 if ($get(2) === '') {
                     $errors[] = "Baris {$noBaris}: Satuan wajib diisi.";
+                } elseif (mb_strlen($get(2)) > 50) {
+                    $errors[] = "Baris {$noBaris}: Satuan maksimal 50 karakter.";
                 }
 
                 if (! $this->angkaBulat($raw(3))) {
@@ -309,6 +353,23 @@ class BarangController extends Controller
                 }
             }
 
+            if ($preview) {
+                foreach ($dataRows as $i => $row) {
+                    $nama = trim((string) ($row[1] ?? ''));
+                    $key = mb_strtolower($nama);
+                    $noBaris = $i + 2;
+                    $barisPratinjau[] = [
+                        'baris' => $noBaris,
+                        'kolom' => [trim((string) ($row[0] ?? '')), $nama, trim((string) ($row[2] ?? '')), $this->angkaBulat($row[3] ?? null) ? (string) $hargaPerBaris[$i] : (string) ($row[3] ?? '')],
+                        'aksi' => $barangPerNama->has($key) || isset($namaTerlihat[$key]) ? 'Tambah varian harga ke barang yang sama; satuan dan rekening barang tidak diubah' : 'Buat barang dan harga baru; NUSP dibuat saat simpan',
+                        'errors' => array_values(array_filter($errors, fn (string $pesan): bool => str_starts_with($pesan, "Baris {$noBaris}:"))),
+                    ];
+                    $namaTerlihat[$key] = true;
+                }
+
+                return response()->json(['valid' => $errors === [], 'sumber_dana' => $sumberDana, 'sekolah_id' => $sekolahId, 'rows' => $barisPratinjau, 'errors' => $errors]);
+            }
+
             if ($errors !== []) {
                 $ringkasan = count($errors) > 5
                     ? implode(' ', array_slice($errors, 0, 5)).' (dan '.(count($errors) - 5).' kesalahan lain)'
@@ -321,7 +382,9 @@ class BarangController extends Controller
             $hargaDitambah = 0;
 
             try {
-                DB::transaction(function () use ($dataRows, $hargaPerBaris, $rekeningPerKode, $barangPerNama, $request, &$dibuat, &$hargaDitambah) {
+                DB::transaction(function () use ($dataRows, $hargaPerBaris, $rekeningPerKode, $request, $sekolahId, &$dibuat, &$hargaDitambah) {
+                    KodeRekening::milik($sekolahId)->whereIn('id', $rekeningPerKode->pluck('id'))->orderBy('id')->lockForUpdate()->get();
+                    $barangPerNama = Barang::with('harga')->milik($sekolahId)->orderBy('id')->lockForUpdate()->get()->keyBy(fn (Barang $b): string => mb_strtolower(trim($b->nama_barang)));
                     foreach ($dataRows as $i => $row) {
                         $get = fn (int $idx): string => trim((string) ($row[$idx] ?? ''));
                         /** @var KodeRekening $rekening */
@@ -330,10 +393,14 @@ class BarangController extends Controller
                         $key = mb_strtolower($nama);
 
                         $barang = $barangPerNama->get($key);
+                        if ($barang && $barang->harga->contains(fn (HargaBarang $harga): bool => (int) $harga->harga_satuan === $hargaPerBaris[$i])) {
+                            throw ValidationException::withMessages(['file' => 'Data master berubah: nama dan harga sudah ada. Periksa pratinjau kembali.']);
+                        }
 
                         if (! $barang) {
-                            $nusp = $this->nusp->generate($rekening);
+                            $nusp = $this->nusp->generate($rekening, $sekolahId);
                             $barang = Barang::create([
+                                'sekolah_id' => $sekolahId,
                                 'kode_barang' => $nusp,
                                 'nama_barang' => $nama,
                                 'spesifikasi_barang_nusp' => $nusp,
@@ -344,19 +411,39 @@ class BarangController extends Controller
                             $dibuat++;
                         }
 
-                        $barang->harga()->create([
+                        $hargaBaru = $barang->harga()->create([
                             'harga_satuan' => $hargaPerBaris[$i],
                             'created_by' => $request->user()->id,
                         ]);
+                        $barang->harga->push($hargaBaru);
                         $hargaDitambah++;
                     }
                 });
             } catch (QueryException $e) {
-                return back()->with('error', 'Impor gagal: '.$e->getMessage());
+                report($e);
+
+                return back()->with('error', 'Impor gagal, tidak ada data tersimpan. Data master mungkin berubah; periksa pratinjau kembali.');
             }
 
             return back()->with('success', "{$dibuat} barang baru diimpor, {$hargaDitambah} harga ditambahkan.");
         });
+    }
+
+    /** Mutasi master hanya untuk sekolah pemiliknya; sekolah lain 404. */
+    private function pastikanMilik(Request $request, ?string $sekolahPemilik): void
+    {
+        $sekolahId = $this->resolveSekolahId($request);
+
+        if ($sekolahId !== null && (string) $sekolahId !== (string) $sekolahPemilik) {
+            abort(404);
+        }
+    }
+
+    private function gagalImpor(string $pesan, bool $preview, string $sumberDana): RedirectResponse|JsonResponse
+    {
+        return $preview
+            ? response()->json(['valid' => false, 'sumber_dana' => $sumberDana, 'rows' => [], 'errors' => [$pesan]])
+            : back()->with('error', $pesan);
     }
 
     public function template(Request $request): BinaryFileResponse
@@ -369,7 +456,8 @@ class BarangController extends Controller
         }
         $sumberDana = SumberDana::normalisasi($diminta ?? SumberDana::pilih());
 
-        $contoh = SumberDana::dengan($sumberDana, fn () => KodeRekening::orderBy('kode')
+        $sekolahId = $this->resolveSekolahId($request);
+        $contoh = SumberDana::dengan($sumberDana, fn () => KodeRekening::milik($sekolahId)->orderBy('kode')
             ->limit(3)
             ->get()
             ->map(fn (KodeRekening $r): array => [

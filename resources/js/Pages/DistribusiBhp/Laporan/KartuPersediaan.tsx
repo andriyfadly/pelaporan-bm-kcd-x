@@ -86,7 +86,9 @@ export default function KartuPersediaan({
                         path={`${prefix}/laporan/kartu-persediaan`}
                         periode={periode}
                         sumberDana={sumberDana}
-                        extra={{ barang_id: pilihBarang }}
+                        extra={{ barang_id: barangId }}
+                        disabled={memuat}
+                        onLoadingChange={setMemuat}
                     />
                 </div>
 
@@ -118,7 +120,7 @@ export default function KartuPersediaan({
                     >
                         <Search className="w-4 h-4" /> {memuat ? 'Memuat…' : 'Tampilkan'}
                     </button>
-                    {canCetak && exportUrl && (
+                    {canCetak && exportUrl && !memuat && (
                         <a
                             href={exportUrl}
                             aria-label={`Unduh Excel kartu persediaan ${kartu?.barang.nama_barang}, ${periode.label}`}

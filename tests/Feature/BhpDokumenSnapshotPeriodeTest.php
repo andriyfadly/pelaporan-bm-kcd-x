@@ -130,6 +130,22 @@ class BhpDokumenSnapshotPeriodeTest extends TestCase
         $this->assertSame($nota->nomor, $rows[0]['nomor_dokumen']);
     }
 
+    public function test_stok_opname_pertengahan_bulan_tidak_memuat_transaksi_setelah_tanggal_dokumen(): void
+    {
+        $this->terima(100, '2026-07-01');
+        $awal = $this->pengajuanDisetujui(10, '2026-07-06');
+        $this->terima(50, '2026-07-20');
+        $this->pengajuanDisetujui(20, '2026-07-24');
+
+        $dokumen = app(DokumenService::class)->generateTambahan($awal, 'stok_opname', '2026-07-15');
+        $item = $dokumen->payload['items'][0];
+
+        $this->assertSame(100, $item['fisik']);
+        $this->assertSame(10, $item['terpakai']);
+        $this->assertSame(90, $item['fisik_nyata']);
+        $this->assertSame(450_000, $item['nilai_total']);
+    }
+
     public function test_buku_pengeluaran_memakai_nomor_nota_bila_nomor_pengajuan_kosong(): void
     {
         $this->terima(50, '2026-06-01');

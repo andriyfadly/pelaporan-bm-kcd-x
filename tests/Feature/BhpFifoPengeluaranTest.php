@@ -12,6 +12,7 @@ use App\Models\User;
 use App\Services\DistribusiBhp\LaporanService;
 use App\Services\DistribusiBhp\StokService;
 use App\Support\DistribusiBhp\Periode;
+use App\Support\DistribusiBhp\SumberDana;
 use Database\Seeders\PeranDanHakAksesSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
@@ -60,13 +61,13 @@ class BhpFifoPengeluaranTest extends TestCase
         return $user;
     }
 
-    private function barang(int $hargaMaster = 9_000): Barang
+    private function barang(int $hargaMaster = 9_000, string $sumberDana = 'BOS'): Barang
     {
         $barang = Barang::create([
             'kode_barang' => '1.1.7.91',
             'nama_barang' => 'Kertas HVS',
             'satuan' => 'Rim',
-            'sumber_dana' => 'BOS',
+            'sumber_dana' => $sumberDana,
         ]);
         $barang->harga()->create(['harga_satuan' => $hargaMaster]);
 
@@ -136,6 +137,25 @@ class BhpFifoPengeluaranTest extends TestCase
         $this->assertCount(1, $buku);
         $this->assertSame(20_000, $buku[0]['nilai_total']);
         $this->assertSame(1_333, $buku[0]['harga_satuan']);
+    }
+
+    public function test_pengeluaran_sehari_tidak_memakai_ulang_layer_yang_sudah_habis(): void
+    {
+        foreach (SumberDana::SEMUA as $dana) {
+            SumberDana::dengan($dana, function () use ($dana): void {
+                $barang = $this->barang(sumberDana: $dana);
+                $this->terima($barang, 10, 1_000, '2026-01-05');
+                $this->terima($barang, 10, 2_000, '2026-02-05');
+
+                $pertama = $this->setujui([['barang' => $barang, 'qty' => 10]], '2026-03-10');
+                $kedua = $this->setujui([['barang' => $barang, 'qty' => 5]], '2026-03-10');
+
+                $this->assertSame(10_000, (int) $pertama->details->firstOrFail()->nilai_total);
+                $this->assertSame(10_000, (int) $kedua->details->firstOrFail()->nilai_total);
+                $stok = app(LaporanService::class)->laporanStok($barang->sumber_dana, $this->sekolah->id, Periode::bulan(2026, 3));
+                $this->assertSame(10_000, $stok[0]['nilai_total']);
+            });
+        }
     }
 
     public function test_nilai_persediaan_adalah_sisa_layer_fifo(): void

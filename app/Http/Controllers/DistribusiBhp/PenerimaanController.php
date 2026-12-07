@@ -46,8 +46,8 @@ class PenerimaanController extends Controller
             return Inertia::render('DistribusiBhp/Penerimaan/Index', [
                 'items' => $items,
                 'sumberDana' => $sumberDana,
-                'barang' => Barang::orderBy('nama_barang')->get(['id', 'kode_barang', 'nama_barang', 'satuan']),
-                'penyedia' => Penyedia::orderBy('nama')->get(['id', 'nama']),
+                'barang' => Barang::milik($sekolahId)->orderBy('nama_barang')->get(['id', 'kode_barang', 'nama_barang', 'satuan']),
+                'penyedia' => Penyedia::milik($sekolahId)->orderBy('nama')->get(['id', 'nama']),
             ]);
         });
     }
@@ -94,7 +94,10 @@ class PenerimaanController extends Controller
             'tanggal_bast' => ['nullable', 'date'],
             'no_kwitansi' => ['nullable', 'string', 'max:150', 'required_with:tanggal_pembayaran'],
             'tanggal_pembayaran' => ['nullable', 'date', 'required_with:no_kwitansi'],
-            'penyedia_id' => [$isSaldoAwal ? 'nullable' : 'required', 'uuid', 'exists:bhp_penyedia,id'],
+            'penyedia_id' => [
+                $isSaldoAwal ? 'nullable' : 'required', 'uuid',
+                Rule::exists('bhp_penyedia', 'id')->where('sekolah_id', $sekolahId),
+            ],
             'tanggal_titimangsa' => ['nullable', 'date'],
             'is_saldo_awal' => ['boolean'],
             'periode_tahun' => ['nullable', 'integer', 'between:2000,2100'],
@@ -141,7 +144,7 @@ class PenerimaanController extends Controller
         return SumberDana::dengan($sumberDana, function () use ($validated, $sekolahId, $request, $sumberDana): RedirectResponse {
             // Isolasi sumber dana: barang wajib ada di tabel sumber dana ini.
             $barangIds = collect($validated['details'])->pluck('barang_id')->all();
-            $barangs = Barang::whereIn('id', $barangIds)->get()->keyBy('id');
+            $barangs = Barang::milik($sekolahId)->whereIn('id', $barangIds)->get()->keyBy('id');
 
             foreach ($validated['details'] as $index => $detail) {
                 $barang = $barangs->get($detail['barang_id']);

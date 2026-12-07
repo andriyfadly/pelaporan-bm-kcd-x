@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\DistribusiBhp\KodeRekening;
+use App\Models\Master\Sekolah;
 use App\Services\DistribusiBhp\NuspService;
 use App\Support\DistribusiBhp\KodeBarang;
 use App\Support\DistribusiBhp\SumberDana;
@@ -34,6 +35,9 @@ class KodeRekeningBhpSeederTest extends TestCase
                 $this->markTestSkipped('Berkas sumber kode rekening tidak tersedia: '.$nama);
             }
         }
+
+        // Master BHP dimiliki per sekolah; seeder butuh minimal satu sekolah.
+        Sekolah::create(['nama_sekolah' => 'SMKN Seeder Rekening', 'kota_kab' => 'Kota Bandung']);
 
         // Seeder membaca berkas nyata; sumber dana mengikuti nama tabel.
         foreach (SumberDana::SEMUA as $dana) {

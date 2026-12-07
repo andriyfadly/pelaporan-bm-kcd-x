@@ -12,6 +12,7 @@ use App\Models\Master\Sekolah;
 use App\Models\User;
 use App\Services\DistribusiBhp\DokumenService;
 use App\Services\Master\PenugasanPegawaiService;
+use Barryvdh\DomPDF\Facade\Pdf;
 use Database\Seeders\PeranDanHakAksesSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Schema;
@@ -115,6 +116,36 @@ class BhpPdfDokumenTest extends TestCase
 
         $response->assertOk();
         $this->assertSame('application/pdf', $response->headers->get('content-type'));
+    }
+
+    public function test_cetak_ulang_memakai_jabatan_snapshot_dan_kuasa_pengguna_barang_tetap_strip(): void
+    {
+        $sekolah = $this->sekolah();
+        $operator = $this->user($sekolah, 'op.snapshot-label');
+        $pengajuan = $this->approvedPengajuan($sekolah, $operator, $operator);
+        app(DokumenService::class)->generateTambahan($pengajuan, 'stok_opname', '2026-06-30');
+        $jabatan = Jabatan::where('sekolah_id', $sekolah->id)->where('kode', 'pembantu_pengurus_barang')->firstOrFail();
+        $jabatan->update(['nama' => 'Jabatan Baru']);
+
+        $wrapper = app('dompdf.wrapper');
+        Pdf::shouldReceive('loadView')->times(3)->andReturnUsing(function (string $view, array $data) use ($wrapper) {
+            $html = view($view, $data)->render();
+            $this->assertStringContainsString('Plt. Pengurus Lama', $html);
+            $this->assertStringNotContainsString('Jabatan Baru', $html);
+            if ($data['dokumen']->jenis !== 'stok_opname') {
+                $this->assertMatchesRegularExpression('/Kuasa Pengguna Barang<\/strong><\/td>\s*<td>: -<\/td>/', $html);
+            }
+
+            return $wrapper->loadHTML($html);
+        });
+
+        foreach ($pengajuan->dokumen()->whereIn('jenis', ['buku_pengeluaran', 'buku_penyaluran', 'stok_opname'])->get() as $dokumen) {
+            $payload = $dokumen->payload;
+            $payload['penandatangan']['pembantu_pengurus_barang']['jabatan'] = 'Plt. Pengurus Lama';
+            $payload['penandatangan']['kuasa_pengguna_barang'] = 'Tidak Boleh Tercetak';
+            $dokumen->update(['payload' => $payload]);
+            $this->actingAs($operator)->get(route('distribusi-bhp.bos.dokumen.pdf', [$pengajuan, $dokumen]))->assertOk();
+        }
     }
 
     public function test_operator_dapat_membuat_batch_pdf_untuk_pengajuan(): void

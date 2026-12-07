@@ -14,6 +14,7 @@ import {
     PackageCheck,
     User as UserIcon,
 } from 'lucide-react';
+import { X } from 'lucide-react';
 
 interface Props {
     title?: string;
@@ -85,10 +86,11 @@ interface BhpMenuProps {
     openBhp: boolean;
     setOpenBhp: (open: boolean) => void;
     permissions: string[];
+    periodeQuery: string;
 }
 
 /** Menu navigasi domain Distribusi BHP, dengan dua grup terpisah per sumber dana. */
-function BhpHtmlMenu({ currentPath, collapsed, openBhp, setOpenBhp, permissions }: BhpMenuProps) {
+function BhpHtmlMenu({ currentPath, collapsed, openBhp, setOpenBhp, permissions, periodeQuery }: BhpMenuProps) {
     const [openBhpBos, setOpenBhpBos] = usePersistedSection('bhpBos', currentPath.startsWith('/distribusi-bhp/bos/'));
     const [openBhpBopd, setOpenBhpBopd] = usePersistedSection('bhpBopd', currentPath.startsWith('/distribusi-bhp/bopd/'));
     const canMaster = permissions.includes('kelola-master-bhp');
@@ -126,6 +128,7 @@ function BhpHtmlMenu({ currentPath, collapsed, openBhp, setOpenBhp, permissions 
         const label = `Distribusi BHP ${isBos ? 'BOS' : 'BOPD'}`;
         const isActive = currentPath.startsWith(prefix);
         const prefixSlash = prefix + '/';
+        const laporanHref = (path: string): string => `${prefix}/laporan${path}${periodeQuery}`;
 
         return (
             <div
@@ -191,63 +194,64 @@ function BhpHtmlMenu({ currentPath, collapsed, openBhp, setOpenBhp, permissions 
                     )}
                     {/* Penyaluran group */}
                     <PageGroupTitle title="Penyaluran" />
+                    <details open={['/laporan/surat-permintaan-barang', '/laporan/surat-perintah-penyaluran', '/laporan/berita-acara-serah-terima', '/laporan/bast-internal'].some((path) => currentPath === prefix + path)}>
+                    <summary className="min-h-11 cursor-pointer px-3 py-3 text-sm font-semibold text-slate-700">Dokumen Penyaluran</summary>
                     {canLihat && (
-                        <Link href={`${prefix}/laporan/surat-permintaan-barang`} className={subNavClass(currentPath.startsWith(`${prefix}/laporan/surat-permintaan-barang`))}>
+                        <Link href={laporanHref('/surat-permintaan-barang')} className={subNavClass(currentPath.startsWith(`${prefix}/laporan/surat-permintaan-barang`))}>
                             Surat Permintaan Barang
                         </Link>
                     )}
                     {canLihat && (
-                        <Link href={`${prefix}/laporan/surat-perintah-penyaluran`} className={subNavClass(currentPath.startsWith(`${prefix}/laporan/surat-perintah-penyaluran`))}>
+                        <Link href={laporanHref('/surat-perintah-penyaluran')} className={subNavClass(currentPath.startsWith(`${prefix}/laporan/surat-perintah-penyaluran`))}>
                             Surat Perintah Penyaluran
                         </Link>
                     )}
                     {canLihat && (
-                        <Link href={`${prefix}/laporan/berita-acara-serah-terima`} className={subNavClass(currentPath.startsWith(`${prefix}/laporan/berita-acara-serah-terima`))}>
+                        <Link href={laporanHref('/berita-acara-serah-terima')} className={subNavClass(currentPath.startsWith(`${prefix}/laporan/berita-acara-serah-terima`) || currentPath === `${prefix}/laporan/bast-internal`)}>
                             Berita Acara Serah Terima
                         </Link>
                     )}
+                    </details>
                     {/* Laporan group */}
                     <PageGroupTitle title="Laporan" />
                     {canLihat && (
-                        <Link href={`${prefix}/laporan`} className={subNavClass(currentPath === `${prefix}/laporan` || currentPath.startsWith(`${prefix}/laporan?`))}>
+                        <Link href={laporanHref('')} className={subNavClass(currentPath === `${prefix}/laporan`)}>
                             Laporan Stok
                         </Link>
                     )}
+                    <details open={['/laporan/buku-penerimaan', '/laporan/buku-pengeluaran', '/laporan/kartu-persediaan', '/laporan/buku-penyaluran', '/laporan/stok-opname', '/laporan/berita-acara-pemeriksaan'].some((path) => currentPath === prefix + path)}>
+                    <summary className="min-h-11 cursor-pointer px-3 py-3 text-sm font-semibold text-slate-700">Buku & Dokumen Laporan</summary>
                     {canLihat && (
-                        <Link href={`${prefix}/laporan/bast-internal`} className={subNavClass(currentPath.startsWith(`${prefix}/laporan/bast-internal`))}>
-                            BAST Internal
-                        </Link>
-                    )}
-                    {canLihat && (
-                        <Link href={`${prefix}/laporan/berita-acara-pemeriksaan`} className={subNavClass(currentPath.startsWith(`${prefix}/laporan/berita-acara-pemeriksaan`))}>
+                        <Link href={laporanHref('/berita-acara-pemeriksaan')} className={subNavClass(currentPath.startsWith(`${prefix}/laporan/berita-acara-pemeriksaan`))}>
                             Berita Acara Pemeriksaan
                         </Link>
                     )}
                     {canLihat && (
-                        <Link href={`${prefix}/laporan/buku-pengeluaran`} className={subNavClass(currentPath.startsWith(`${prefix}/laporan/buku-pengeluaran`))}>
+                        <Link href={laporanHref('/buku-pengeluaran')} className={subNavClass(currentPath.startsWith(`${prefix}/laporan/buku-pengeluaran`))}>
                             Buku Pengeluaran
                         </Link>
                     )}
                     {canLihat && (
-                        <Link href={`${prefix}/laporan/buku-penerimaan`} className={subNavClass(currentPath.startsWith(`${prefix}/laporan/buku-penerimaan`))}>
+                        <Link href={laporanHref('/buku-penerimaan')} className={subNavClass(currentPath.startsWith(`${prefix}/laporan/buku-penerimaan`))}>
                             Buku Penerimaan
                         </Link>
                     )}
                     {canLihat && (
-                        <Link href={`${prefix}/laporan/buku-penyaluran`} className={subNavClass(currentPath.startsWith(`${prefix}/laporan/buku-penyaluran`))}>
+                        <Link href={laporanHref('/buku-penyaluran')} className={subNavClass(currentPath.startsWith(`${prefix}/laporan/buku-penyaluran`))}>
                             Buku Penyaluran
                         </Link>
                     )}
                     {canLihat && (
-                        <Link href={`${prefix}/laporan/kartu-persediaan`} className={subNavClass(currentPath.startsWith(`${prefix}/laporan/kartu-persediaan`))}>
+                        <Link href={laporanHref('/kartu-persediaan')} className={subNavClass(currentPath.startsWith(`${prefix}/laporan/kartu-persediaan`))}>
                             Kartu Persediaan
                         </Link>
                     )}
                     {canLihat && (
-                        <Link href={`${prefix}/laporan/stok-opname`} className={subNavClass(currentPath.startsWith(`${prefix}/laporan/stok-opname`))}>
+                        <Link href={laporanHref('/stok-opname')} className={subNavClass(currentPath.startsWith(`${prefix}/laporan/stok-opname`))}>
                             Stok Opname
                         </Link>
                     )}
+                    </details>
                 </div>
                 )}
             </div>
@@ -323,7 +327,7 @@ function BhpHtmlMenu({ currentPath, collapsed, openBhp, setOpenBhp, permissions 
 
 function PageGroupTitle({ title }: { title: string }) {
     return (
-        <div className="text-[10px] font-bold text-slate-300 uppercase tracking-widest px-1 pt-2 pb-0.5">
+        <div className="px-1 pt-2 pb-1 text-xs font-bold uppercase tracking-wide text-slate-600">
             {title}
         </div>
     );
@@ -333,7 +337,7 @@ export default function AppLayout({ title = 'Dashboard', children }: Props) {
     const [collapsed, setCollapsed] = useState(false);
     const [mobileOpen, setMobileOpen] = useState(false);
     const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
-    const page = usePage<any>();
+    const page = usePage<{ auth: { user: { id: string; name: string; sekolah_id: string | null; roles: string[]; permissions: string[]; sekolah?: { nama_sekolah: string } | null } | null }; periode?: { tahun: number; bulan: number } | number; sumberDana?: string }>();
     const { auth } = page.props;
 
     const user = auth?.user;
@@ -342,6 +346,20 @@ export default function AppLayout({ title = 'Dashboard', children }: Props) {
 
     const currentPath = (page.url || window.location.pathname).split('?')[0];
     const isBhpPage = currentPath.startsWith('/distribusi-bhp');
+    const appliedPeriode = typeof page.props.periode === 'object' && page.props.periode !== null ? page.props.periode : null;
+    const urlQuery = new URLSearchParams(page.url.split('?')[1] ?? '');
+    const reportYear = appliedPeriode?.tahun ?? Number(urlQuery.get('tahun'));
+    const reportMonth = appliedPeriode?.bulan ?? Number(urlQuery.get('bulan'));
+    const reportQuery = Number.isInteger(reportYear) && reportYear >= 2000 && reportYear <= 2100 && Number.isInteger(reportMonth) && reportMonth >= 1 && reportMonth <= 12 ? `?tahun=${reportYear}&bulan=${reportMonth}` : '';
+    const activeDana = currentPath.match(/^\/distribusi-bhp\/(bos|bopd)\//)?.[1];
+    const safeFundPaths = ['/saldo-awal', '/master/kode-rekening', '/master/barang', '/pengajuan', '/review-pengajuan', '/penerimaan', '/penerimaan/lunas-bayar', '/laporan', '/laporan/kartu-persediaan', '/laporan/buku-penerimaan', '/laporan/buku-pengeluaran', '/laporan/bast-internal', '/laporan/berita-acara-pemeriksaan', '/laporan/buku-penyaluran', '/laporan/stok-opname', '/laporan/surat-permintaan-barang', '/laporan/surat-perintah-penyaluran', '/laporan/berita-acara-serah-terima'];
+    const activeFundSuffix = activeDana ? currentPath.slice(`/distribusi-bhp/${activeDana}`.length) : '';
+    const fundSwitchSuffix = safeFundPaths.includes(activeFundSuffix) ? activeFundSuffix : '/pengajuan';
+    const fundSwitchQuery = fundSwitchSuffix.startsWith('/laporan') ? reportQuery : fundSwitchSuffix === '/saldo-awal' && typeof page.props.periode === 'number' ? `?periode=${page.props.periode}` : '';
+    const mobileButtonRef = useRef<HTMLButtonElement>(null);
+    const sidebarRef = useRef<HTMLElement>(null);
+    const contentRef = useRef<HTMLDivElement>(null);
+    const [desktop, setDesktop] = useState<boolean>(() => window.matchMedia('(min-width: 1024px)').matches);
     useEffect(() => {
         if (isBhpPage) setMobileOpen(false);
     }, [currentPath, isBhpPage]);
@@ -465,29 +483,54 @@ export default function AppLayout({ title = 'Dashboard', children }: Props) {
     }, [currentPath, mobileOpen]);
 
     useEffect(() => {
-        document.body.style.overflow = mobileOpen ? 'hidden' : '';
-        return () => {
-            document.body.style.overflow = '';
+        const media = window.matchMedia('(min-width: 1024px)');
+        const change = (): void => { setDesktop(media.matches); setMobileOpen(false); };
+        media.addEventListener('change', change);
+        return () => media.removeEventListener('change', change);
+    }, []);
+
+    useEffect(() => {
+        if (!mobileOpen || desktop) return;
+        const previousOverflow = document.body.style.overflow;
+        document.body.style.overflow = 'hidden';
+        if (contentRef.current) contentRef.current.inert = true;
+        sidebarRef.current?.querySelector<HTMLElement>('button')?.focus();
+        const keyboard = (event: KeyboardEvent): void => {
+            if (document.querySelector('[role="dialog"]')) return;
+            if (event.key === 'Escape') { event.preventDefault(); setMobileOpen(false); }
+            if (event.key !== 'Tab') return;
+            const controls = Array.from(sidebarRef.current?.querySelectorAll<HTMLElement>('a[href], button, summary') ?? []).filter((element) => element.getClientRects().length > 0);
+            const first = controls[0];
+            const last = controls.at(-1);
+            if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus(); }
+            else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
         };
-    }, [mobileOpen]);
+        document.addEventListener('keydown', keyboard);
+        return () => {
+            document.removeEventListener('keydown', keyboard);
+            document.body.style.overflow = previousOverflow;
+            if (contentRef.current) contentRef.current.inert = false;
+            mobileButtonRef.current?.focus();
+        };
+    }, [mobileOpen, desktop]);
 
     return (
         <div data-bhp-ui={isBhpPage ? 'true' : undefined} className="min-h-screen bg-[#f8fafc] text-slate-900 font-sans flex">
             {mobileOpen && (
-                <div
-                    onClick={() => setMobileOpen(false)}
-                    className="fixed inset-0 bg-black/40 z-40 lg:hidden"
-                />
+                <button type="button" aria-label="Tutup menu navigasi" onClick={() => setMobileOpen(false)} tabIndex={-1} className="fixed inset-0 z-40 bg-black/40 lg:hidden" />
             )}
 
             {/* Sidebar */}
             <aside
                 id="app-sidebar"
+                ref={sidebarRef}
+                inert={!desktop && !mobileOpen}
                 aria-label="Navigasi utama"
                 className={`fixed top-0 left-0 h-dvh bg-white border-r border-slate-200 z-50 flex flex-col transition-all duration-300 ${collapsed ? 'w-20' : 'w-72'
                     } ${mobileOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'}`}
             >
                 <div className="pt-8 pb-5 px-5 flex flex-col items-center justify-center text-center border-b border-slate-100">
+                    {mobileOpen && <button type="button" aria-label="Tutup menu navigasi" onClick={() => setMobileOpen(false)} className="absolute right-3 top-3 inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg text-slate-700 hover:bg-slate-100 lg:hidden"><X className="size-5" /></button>}
                     {!collapsed ? (
                         <>
                             <div className="leading-tight">
@@ -692,7 +735,7 @@ export default function AppLayout({ title = 'Dashboard', children }: Props) {
                                 )}
                             </div>
 
-                            {canBhp && <BhpHtmlMenu currentPath={currentPath} collapsed={collapsed} openBhp={openBhp} setOpenBhp={setOpenBhp} permissions={permissions} />}
+                            {canBhp && <BhpHtmlMenu currentPath={currentPath} collapsed={collapsed} openBhp={openBhp} setOpenBhp={setOpenBhp} permissions={permissions} periodeQuery={reportQuery} />}
 
                             {canPencatatan && (
                                 <div
@@ -1005,7 +1048,7 @@ export default function AppLayout({ title = 'Dashboard', children }: Props) {
                                 )}
                             </div>
 
-                            {canBhp && <BhpHtmlMenu currentPath={currentPath} collapsed={collapsed} openBhp={openBhp} setOpenBhp={setOpenBhp} permissions={permissions} />}
+                            {canBhp && <BhpHtmlMenu currentPath={currentPath} collapsed={collapsed} openBhp={openBhp} setOpenBhp={setOpenBhp} permissions={permissions} periodeQuery={reportQuery} />}
 
                             {canPencatatan && (
                                 <div
@@ -1244,7 +1287,7 @@ export default function AppLayout({ title = 'Dashboard', children }: Props) {
                 <div className="p-3 border-t border-slate-100">
                     <button
                         type="button"
-                        onClick={() => setShowLogoutConfirm(true)}
+                        onClick={() => { setMobileOpen(false); setShowLogoutConfirm(true); }}
                         className="w-full flex items-center gap-3 px-3.5 py-3 rounded-xl text-sm font-semibold text-red-600 hover:bg-red-50 transition cursor-pointer"
                         title={collapsed ? 'Logout' : undefined}
                     >
@@ -1256,6 +1299,7 @@ export default function AppLayout({ title = 'Dashboard', children }: Props) {
 
             {/* Main Content Area */}
             <div
+                ref={contentRef}
                 className={`flex-1 min-w-0 flex flex-col transition-all duration-300 ${collapsed ? 'lg:ml-20' : 'lg:ml-72'
                     }`}
             >
@@ -1273,7 +1317,8 @@ export default function AppLayout({ title = 'Dashboard', children }: Props) {
                         </button>
                         <button
                             type="button"
-                            onClick={() => setMobileOpen(!mobileOpen)}
+                            ref={mobileButtonRef}
+                            onClick={() => { setCollapsed(false); setMobileOpen(!mobileOpen); }}
                             aria-label="Buka menu navigasi"
                             aria-expanded={mobileOpen}
                             aria-controls="app-sidebar"
@@ -1299,6 +1344,11 @@ export default function AppLayout({ title = 'Dashboard', children }: Props) {
                         </div>
                     </div>
                 </header>
+                {isBhpPage && activeDana && <nav aria-label="Sumber dana aktif" className="flex flex-wrap items-center gap-2 border-b border-slate-200 bg-white px-4 py-2 sm:px-6 lg:px-10">
+                    <span className="mr-2 text-xs font-semibold text-slate-600">Sumber Dana</span>
+                    {['bos', 'bopd'].map((dana) => <Link key={dana} href={dana === activeDana ? page.url : `/distribusi-bhp/${dana}${fundSwitchSuffix}${fundSwitchQuery}`} aria-current={activeDana === dana ? 'page' : undefined} className={`inline-flex min-h-11 items-center rounded-lg border px-4 text-sm font-semibold ${activeDana === dana ? 'border-blue-600 bg-blue-50 text-blue-700' : 'border-slate-300 text-slate-700 hover:bg-slate-50'}`}>{dana.toUpperCase()}</Link>)}
+                    <span className="text-xs text-slate-500">{activeDana.toUpperCase()} aktif{appliedPeriode ? ` · ${appliedPeriode.bulan}/${appliedPeriode.tahun}` : ''}</span>
+                </nav>}
 
                 <main className={`${isBhpPage ? 'p-4 sm:p-6 lg:p-10' : 'p-6 lg:p-10'} flex-1 min-w-0`}>
                     {children}

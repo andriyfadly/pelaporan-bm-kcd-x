@@ -155,6 +155,8 @@ Route::middleware(['auth'])->group(function () {
             Route::post('/master/barang', [BhpBarangController::class, 'store'])->name('barang.store');
             Route::post('/master/barang/import', [BhpBarangController::class, 'import'])
                 ->middleware('throttle:10,1')->name('barang.import');
+            Route::post('/master/barang/import/preview', [BhpBarangController::class, 'previewImport'])
+                ->middleware('throttle:10,1')->name('barang.import.preview');
             Route::put('/master/barang/{barang}', [BhpBarangController::class, 'update'])->name('barang.update');
             Route::delete('/master/barang/{barang}', [BhpBarangController::class, 'destroy'])->name('barang.destroy');
             Route::post('/master/barang/{barang}/harga', [BhpBarangController::class, 'storeHarga'])->name('barang.harga.store');
@@ -173,6 +175,8 @@ Route::middleware(['auth'])->group(function () {
             Route::delete('/saldo-awal/{detail}', [BhpSaldoAwalController::class, 'destroy'])->name('saldo-awal.destroy');
             Route::post('/saldo-awal/import', [BhpSaldoAwalController::class, 'import'])
                 ->middleware('throttle:10,1')->name('saldo-awal.import');
+            Route::post('/saldo-awal/import/preview', [BhpSaldoAwalController::class, 'previewImport'])
+                ->middleware('throttle:10,1')->name('saldo-awal.import.preview');
             Route::get('/saldo-awal/template', [BhpSaldoAwalController::class, 'template'])
                 ->middleware('throttle:30,1')->name('saldo-awal.template');
         });
@@ -192,6 +196,10 @@ Route::middleware(['auth'])->group(function () {
             ->middleware('permission:lihat-distribusi-bhp')->name('laporan.kartu-persediaan');
         Route::get('/laporan/export', [BhpLaporanController::class, 'export'])
             ->middleware('permission:cetak-dokumen-bhp')->name('laporan.export');
+        Route::post('/laporan/stok-opname', [BhpDokumenController::class, 'stokOpname'])
+            ->middleware('permission:cetak-dokumen-bhp')->name('laporan.stok-opname.store');
+        Route::get('/laporan/stok-opname/{dokumen}/pdf', [BhpDokumenController::class, 'stokOpnamePdf'])
+            ->middleware('permission:cetak-dokumen-bhp')->name('laporan.stok-opname.pdf');
 
         Route::middleware('permission:lihat-distribusi-bhp')->group(function () {
             Route::get('/laporan/bast-internal', [BhpLaporanController::class, 'bastInternal'])->name('laporan.bast-internal');

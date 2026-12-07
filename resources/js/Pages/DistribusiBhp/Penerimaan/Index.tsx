@@ -4,7 +4,9 @@ import ConfirmDialog from '@/Components/ConfirmDialog';
 import EmptyState from '@/Components/EmptyState';
 import Pagination from '@/Components/Pagination';
 import FieldLabel, { WajibNote } from '@/Components/FieldLabel';
-import { useState } from 'react';
+import Modal from '@/Components/Modal';
+import SearchInput from '@/Components/SearchInput';
+import { useMemo, useState } from 'react';
 import { Trash2 } from 'lucide-react';
 import { formatRupiah, formatTanggalTabel } from '@/Utils/format';
 
@@ -28,11 +30,10 @@ interface Paginated<T> {
 
 interface Baris {
     barang_id: string;
-    jumlah: number;
-    harga_satuan: number;
+    jumlah: number | string;
+    harga_satuan: number | string;
 }
 
-const barisKosong = (): Baris => ({ barang_id: '', jumlah: 1, harga_satuan: 0 });
 
 export default function Index({
     items,
@@ -45,7 +46,22 @@ export default function Index({
     barang: { id: string; kode_barang: string | null; nama_barang: string; satuan: string | null }[];
     penyedia: { id: string; nama: string }[];
 }) {
-    const [rows, setRows] = useState<Baris[]>([barisKosong()]);
+    const [rows, setRows] = useState<Baris[]>([]);
+    const [pemilihTerbuka, setPemilihTerbuka] = useState<boolean>(false);
+    const [pilihanBarang, setPilihanBarang] = useState<string[]>([]);
+    const [pencarianBarang, setPencarianBarang] = useState<string>('');
+    const [tampilanPemilih, setTampilanPemilih] = useState<'katalog' | 'terpilih'>('katalog');
+    const barangById = useMemo(() => new Map(barang.map((item) => [item.id, item])), [barang]);
+    const sudahDitambahkan = useMemo(() => new Set(rows.map((row) => row.barang_id)), [rows]);
+    const barangTerpilih = useMemo(() => new Set(pilihanBarang), [pilihanBarang]);
+    const katalog = useMemo(() => {
+        const query = pencarianBarang.trim().toLocaleLowerCase('id-ID');
+        return query ? barang.filter((item) => `${item.nama_barang} ${item.kode_barang ?? ''}`.toLocaleLowerCase('id-ID').includes(query)) : barang;
+    }, [barang, pencarianBarang]);
+    const jumlahValid = (row: Baris): boolean => row.jumlah !== '' && Number.isInteger(Number(row.jumlah)) && Number(row.jumlah) > 0;
+    const hargaValid = (row: Baris): boolean => row.harga_satuan !== '' && Number.isInteger(Number(row.harga_satuan)) && Number(row.harga_satuan) >= 0;
+    const nilaiValid = rows.every((row) => jumlahValid(row) && hargaValid(row));
+    const totalNilai = nilaiValid ? rows.reduce((total, row) => total + Number(row.jumlah) * Number(row.harga_satuan), 0) : null;
     const [hapus, setHapus] = useState<PenerimaanItem | null>(null);
 
     const form = useForm({
@@ -68,15 +84,30 @@ export default function Index({
         setRows((prev) => prev.map((row, i) => (i === index ? { ...row, ...patch } : row)));
     };
 
+    const bukaPemilih = (): void => {
+        setPilihanBarang([]);
+        setPencarianBarang('');
+        setTampilanPemilih('katalog');
+        setPemilihTerbuka(true);
+    };
+
+    const tambahkanPilihan = (): void => {
+        const baru = pilihanBarang.filter((id) => barangById.has(id) && !sudahDitambahkan.has(id));
+        setRows((prev) => [...prev, ...baru.map((id): Baris => ({ barang_id: id, jumlah: 1, harga_satuan: '' }))]);
+        form.clearErrors();
+        setPemilihTerbuka(false);
+    };
+
     const submit = (e: React.FormEvent) => {
         e.preventDefault();
+        if (form.processing || rows.length === 0 || !nilaiValid) return;
         form.transform((data) => ({ ...data, details: rows }));
         form.post(`/distribusi-bhp/${sumberDana.toLowerCase()}/penerimaan`, {
             preserveScroll: true,
             onSuccess: (page) => {
                 const flash = page.props.flash;
                 if (flash && typeof flash === 'object' && 'success' in flash && flash.success) {
-                    setRows([barisKosong()]);
+                    setRows([]);
                     form.reset();
                 }
             },
@@ -91,7 +122,7 @@ export default function Index({
     const fieldError = (key: string) => {
         const pesan = (form.errors as Record<string, string | undefined>)[key];
 
-        return pesan ? <p className="text-xs text-rose-600">{pesan}</p> : null;
+        return pesan ? <p role="alert" className="text-xs text-rose-600">{pesan}</p> : null;
     };
 
     return (
@@ -168,62 +199,48 @@ export default function Index({
                     </div>
 
                     <div className="space-y-3">
-                        <div className="flex items-center justify-between gap-2">
-                            <h2 className="text-xs font-bold uppercase tracking-wider text-slate-500">
-                                Barang Masuk ({rows.length} baris)
-                            </h2>
-                            <button
-                                type="button"
-                                onClick={() => setRows((prev) => [...prev, barisKosong()])}
-                                className="inline-flex min-h-9 items-center px-3 text-sm font-semibold text-blue-600 hover:text-blue-700"
-                            >
-                                + Tambah Baris
-                            </button>
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                            <h2 className="text-sm font-bold text-slate-800">Barang Masuk ({rows.length})</h2>
+                            <button type="button" onClick={bukaPemilih} disabled={form.processing || barang.length === 0} className="inline-flex min-h-11 items-center rounded-xl border border-blue-200 px-3 text-sm font-semibold text-blue-700 hover:bg-blue-50 disabled:opacity-50">Pilih Barang</button>
                         </div>
-                        {rows.map((row, index) => (
-                            <div key={index} className="grid grid-cols-1 gap-3 rounded-xl border border-slate-200 p-3 xl:grid-cols-12 xl:items-start">
-                                <div className="xl:col-span-5">
-                                    <FieldLabel htmlFor={`penerimaan-barang-${index}`} label={`Barang ${index + 1}`} required>{null}</FieldLabel>
-                                    <select id={`penerimaan-barang-${index}`} value={row.barang_id} onChange={(e) => updateRow(index, { barang_id: e.target.value })} className="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm">
-                                        <option value="">Pilih barang…</option>
-                                        {barang.map((b) => <option key={b.id} value={b.id}>{b.nama_barang} ({b.satuan})</option>)}
-                                    </select>
-                                    {fieldError(`details.${index}.barang_id`)}
+                        {rows.length === 0 && <EmptyState title="Belum Ada Barang Dipilih" description="Pilih beberapa barang sekaligus, lalu isi jumlah dan harga penerimaannya. Barang tanpa stok tetap dapat dipilih." />}
+                        {rows.map((row, index) => {
+                            const item = barangById.get(row.barang_id);
+                            return (
+                                <div key={row.barang_id} className="grid grid-cols-1 gap-3 rounded-xl border border-slate-200 p-3 xl:grid-cols-12 xl:items-start">
+                                    <div className="min-w-0 xl:col-span-5">
+                                        <h3 className="break-words text-sm font-semibold text-slate-800">{item?.nama_barang}</h3>
+                                        <p className="mt-1 break-all text-xs text-slate-500">NUSP: {item?.kode_barang ?? '-'} · Satuan: {item?.satuan ?? '-'}</p>
+                                        {fieldError(`details.${index}.barang_id`)}
+                                    </div>
+                                    <div className="xl:col-span-2">
+                                        <FieldLabel htmlFor={`penerimaan-jumlah-${index}`} label="Jumlah" required>{null}</FieldLabel>
+                                        <input id={`penerimaan-jumlah-${index}`} aria-label={`Jumlah ${item?.nama_barang}`} type="number" min={1} step={1} placeholder="Minimal 1" value={row.jumlah} disabled={form.processing} onChange={(e) => updateRow(index, { jumlah: e.target.value })} className="min-h-11 w-full rounded-xl border border-slate-300 px-3 text-sm" />
+                                        {fieldError(`details.${index}.jumlah`)}
+                                    </div>
+                                    <div className="xl:col-span-3">
+                                        <FieldLabel htmlFor={`penerimaan-harga-${index}`} label="Harga Satuan (Rp)" required>{null}</FieldLabel>
+                                        <input id={`penerimaan-harga-${index}`} aria-label={`Harga satuan ${item?.nama_barang}`} type="number" min={0} step={1} placeholder="Contoh: 25000" value={row.harga_satuan} disabled={form.processing} onChange={(e) => updateRow(index, { harga_satuan: e.target.value })} className="min-h-11 w-full rounded-xl border border-slate-300 px-3 text-sm" />
+                                        {fieldError(`details.${index}.harga_satuan`)}
+                                        <p className="mt-1 text-xs text-slate-500">Subtotal: {jumlahValid(row) && hargaValid(row) ? formatRupiah(Number(row.jumlah) * Number(row.harga_satuan)) : 'Isi jumlah dan harga yang valid'}</p>
+                                    </div>
+                                    <div className="xl:col-span-2 xl:pt-5">
+                                        <button type="button" disabled={form.processing} onClick={() => { setRows((prev) => prev.filter((_, i) => i !== index)); form.clearErrors(); }} aria-label={`Hapus barang ${item?.nama_barang}`} className="inline-flex min-h-11 w-full items-center justify-center rounded-xl border border-rose-200 px-3 text-sm font-semibold text-rose-700 hover:bg-rose-50 disabled:opacity-50">Hapus</button>
+                                    </div>
                                 </div>
-                                <div className="xl:col-span-2">
-                                    <FieldLabel htmlFor={`penerimaan-jumlah-${index}`} label="Jumlah" required>{null}</FieldLabel>
-                                    <input id={`penerimaan-jumlah-${index}`} type="number" min={1} placeholder="Minimal 1" value={row.jumlah} onChange={(e) => updateRow(index, { jumlah: Number(e.target.value) })} className="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm" />
-                                    {fieldError(`details.${index}.jumlah`)}
-                                </div>
-                                <div className="xl:col-span-3">
-                                    <FieldLabel htmlFor={`penerimaan-harga-${index}`} label="Harga Satuan (Rp)" required>{null}</FieldLabel>
-                                    <input id={`penerimaan-harga-${index}`} type="number" min={0} placeholder="Contoh: 25000" value={row.harga_satuan} onChange={(e) => updateRow(index, { harga_satuan: Number(e.target.value) })} className="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm" />
-                                    {fieldError(`details.${index}.harga_satuan`)}
-                                    <p className="mt-1 text-xs text-slate-500">Subtotal: {formatRupiah(row.jumlah * row.harga_satuan)}</p>
-                                </div>
-                                <div className="xl:col-span-2 xl:pt-5">
-                                    <button
-                                        type="button"
-                                        disabled={rows.length === 1}
-                                        onClick={() => { setRows((prev) => prev.filter((_, i) => i !== index)); form.clearErrors(); }}
-                                        aria-label={`Hapus baris ${index + 1}`}
-                                        className="inline-flex min-h-10 w-full items-center justify-center px-3 text-rose-600 border border-rose-200 rounded-xl text-sm font-semibold disabled:opacity-40 disabled:cursor-not-allowed"
-                                    >
-                                        Hapus
-                                    </button>
-                                </div>
-                            </div>
-                        ))}
+                            );
+                        })}
                     </div>
 
                     {fieldError('details')}
-                    {Array.from(new Set(rows.map((row) => row.barang_id).filter((id) => id !== ''))).length !== rows.filter((r) => r.barang_id !== '').length && (
-                        <p className="text-xs text-rose-600">Satu barang tidak boleh dipilih lebih dari sekali.</p>
-                    )}
+                    <div role="status" className="flex flex-wrap items-baseline justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 p-3">
+                        <span className="text-sm font-semibold text-slate-700">Total Nilai Penerimaan · {rows.length} barang</span>
+                        <strong className="text-lg text-slate-900">{totalNilai !== null ? formatRupiah(totalNilai) : 'Lengkapi jumlah dan harga'}</strong>
+                    </div>
 
                     <button
                         type="submit"
-                        disabled={form.processing || barang.length === 0 || penyedia.length === 0}
+                        disabled={form.processing || rows.length === 0 || !nilaiValid || barang.length === 0 || penyedia.length === 0}
                         className="min-h-11 w-full px-4 bg-blue-600 text-white rounded-xl text-sm font-bold disabled:opacity-50 sm:w-auto"
                     >
                         {form.processing ? 'Menyimpan…' : 'Simpan Penerimaan'}
@@ -322,6 +339,48 @@ export default function Index({
                         <Pagination links={items.links} total={items.total} />
                     </div>
                 </div>
+
+                <Modal isOpen={pemilihTerbuka} onClose={() => setPemilihTerbuka(false)} title={`Pilih Barang Penerimaan (${sumberDana})`} fullScreen>
+                    <div className="flex h-full min-h-0 flex-col gap-3">
+                        <p className="shrink-0 text-xs text-slate-500">Pilih beberapa barang. Jumlah dan harga diisi di form penerimaan; pilihan belum menambah stok.</p>
+                        <div className="grid shrink-0 grid-cols-2 gap-2 md:hidden" aria-label="Tampilan pemilih penerimaan">
+                            <button type="button" aria-pressed={tampilanPemilih === 'katalog'} aria-controls="katalog-penerimaan" onClick={() => setTampilanPemilih('katalog')} className={`min-h-11 rounded-xl border px-3 text-sm font-semibold ${tampilanPemilih === 'katalog' ? 'border-blue-600 bg-blue-50 text-blue-700' : 'border-slate-300 text-slate-700 hover:bg-slate-50'}`}>Katalog</button>
+                            <button type="button" aria-pressed={tampilanPemilih === 'terpilih'} aria-controls="pilihan-penerimaan" onClick={() => setTampilanPemilih('terpilih')} className={`min-h-11 rounded-xl border px-3 text-sm font-semibold ${tampilanPemilih === 'terpilih' ? 'border-blue-600 bg-blue-50 text-blue-700' : 'border-slate-300 text-slate-700 hover:bg-slate-50'}`}>Terpilih ({pilihanBarang.length})</button>
+                        </div>
+                        <div className="grid min-h-0 flex-1 gap-4 md:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+                            <section id="katalog-penerimaan" aria-label="Katalog barang penerimaan" className={`min-h-0 min-w-0 flex-col gap-3 ${tampilanPemilih === 'katalog' ? 'flex' : 'hidden md:flex'}`}>
+                                <div className="shrink-0">
+                                    <label htmlFor="cari-barang-penerimaan" className="mb-1 block text-xs font-semibold text-slate-700">Cari nama barang atau NUSP</label>
+                                    <SearchInput id="cari-barang-penerimaan" value={pencarianBarang} onChange={setPencarianBarang} placeholder="Contoh: kertas atau 1.1.7" />
+                                    <p role="status" className="mt-1 text-xs text-slate-500">{katalog.length} barang ditemukan</p>
+                                </div>
+                                <ul className="min-h-0 flex-1 divide-y divide-slate-200 overflow-y-auto rounded-xl border border-slate-200">
+                                    {katalog.length === 0 && <li><EmptyState title="Barang Tidak Ditemukan" description="Coba nama barang atau NUSP lain." /></li>}
+                                    {katalog.map((item) => {
+                                        const sudahAda = sudahDitambahkan.has(item.id);
+                                        return <li key={item.id}>
+                                            <label htmlFor={`terima-pilih-${item.id}`} className={`flex min-h-11 items-start gap-3 p-3 ${sudahAda ? 'cursor-not-allowed bg-slate-50' : 'cursor-pointer hover:bg-blue-50'}`}>
+                                                <input id={`terima-pilih-${item.id}`} type="checkbox" checked={sudahAda || barangTerpilih.has(item.id)} disabled={sudahAda} onChange={(e) => setPilihanBarang((prev) => e.target.checked ? [...prev, item.id] : prev.filter((id) => id !== item.id))} className="mt-1 size-5 shrink-0 accent-blue-600" />
+                                                <span className="min-w-0 space-y-1"><span className="block break-words text-sm font-semibold text-slate-800">{item.nama_barang}</span><span className="block break-all text-xs text-slate-500">NUSP: {item.kode_barang ?? '-'} · {item.satuan ?? '-'}</span>{sudahAda && <span className="block text-xs font-semibold text-blue-700">Sudah ditambahkan ke penerimaan</span>}</span>
+                                            </label>
+                                        </li>;
+                                    })}
+                                </ul>
+                            </section>
+                            <section id="pilihan-penerimaan" aria-label="Barang penerimaan terpilih" className={`min-h-0 min-w-0 flex-col gap-3 md:border-l md:border-slate-200 md:pl-4 ${tampilanPemilih === 'terpilih' ? 'flex' : 'hidden md:flex'}`}>
+                                <h4 role="status" className="shrink-0 text-sm font-bold text-slate-700">Barang Terpilih ({pilihanBarang.length})</h4>
+                                <ul className="min-h-0 flex-1 divide-y divide-slate-200 overflow-y-auto">
+                                    {pilihanBarang.length === 0 && <li><EmptyState title="Belum Ada Pilihan" description="Centang barang di katalog. Pilihan tetap ada saat mencari barang lain." /></li>}
+                                    {pilihanBarang.map((id) => <li key={id} className="flex items-start justify-between gap-2 py-3"><div className="min-w-0 flex-1"><p className="break-words text-sm font-semibold text-slate-800">{barangById.get(id)?.nama_barang}</p><p className="mt-1 break-all text-xs text-slate-500">NUSP: {barangById.get(id)?.kode_barang ?? '-'}</p></div><button type="button" onClick={() => setPilihanBarang((prev) => prev.filter((value) => value !== id))} aria-label={`Hapus pilihan ${barangById.get(id)?.nama_barang}`} className="min-h-11 rounded-lg px-2 text-sm font-semibold text-rose-700 hover:bg-rose-50">Hapus</button></li>)}
+                                </ul>
+                            </section>
+                        </div>
+                        <div className="flex shrink-0 flex-wrap justify-end gap-2 border-t border-slate-200 pt-3">
+                            <button type="button" onClick={() => setPemilihTerbuka(false)} className="min-h-11 rounded-xl border border-slate-300 px-4 text-sm font-semibold text-slate-700 hover:bg-slate-50">Batal</button>
+                            <button type="button" onClick={tambahkanPilihan} disabled={pilihanBarang.length === 0} className="min-h-11 flex-1 rounded-xl bg-blue-600 px-4 text-sm font-semibold text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50 sm:flex-none">Tambahkan ke Penerimaan ({pilihanBarang.length})</button>
+                        </div>
+                    </div>
+                </Modal>
 
                 <ConfirmDialog
                     isOpen={hapus !== null}

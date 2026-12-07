@@ -35,6 +35,13 @@ final class Periode
         return self::bulan($tahun ?? (int) $sekarang->year, $bulan ?? (int) $sekarang->month);
     }
 
+    public static function sampaiTanggal(string $tanggal): self
+    {
+        $akhir = CarbonImmutable::parse($tanggal)->startOfDay();
+
+        return new self($akhir->year, $akhir->month, $akhir->startOfMonth(), $akhir);
+    }
+
     /** Batas atas sebagai string tanggal — dipakai query `whereDate(<=)`. */
     public function sampai(): string
     {

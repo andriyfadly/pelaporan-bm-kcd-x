@@ -104,7 +104,7 @@ export default function Index({ divisis, pegawaiList, npsn }: { divisis: DivisiI
     const [toggleTarget, setToggleTarget] = useState<OperatorDivisi | null>(null);
     const confirmToggle = () => {
         if (!toggleTarget || toggleActiveForm.processing) return;
-        toggleActiveForm.put(`/distribusi-bhp/divisi/operator/${toggleTarget.id}/toggle`, { preserveScroll: true });
+        toggleActiveForm.put(`/distribusi-bhp/divisi/operator/${toggleTarget.id}/toggle`, { preserveScroll: true, onSuccess: (page) => { const flash = page.props.flash; if (flash && typeof flash === 'object' && 'success' in flash && flash.success) setToggleTarget(null); } });
     };
 
     const [editTarget, setEditTarget] = useState<DivisiItem | null>(null);
@@ -140,7 +140,7 @@ export default function Index({ divisis, pegawaiList, npsn }: { divisis: DivisiI
 
     const confirmDelete = () => {
         if (!deleteTarget || deleteForm.processing) return;
-        deleteForm.delete(`/distribusi-bhp/divisi/${deleteTarget.id}`, { preserveScroll: true });
+        deleteForm.delete(`/distribusi-bhp/divisi/${deleteTarget.id}`, { preserveScroll: true, onSuccess: (page) => { const flash = page.props.flash; if (flash && typeof flash === 'object' && 'success' in flash && flash.success) setDeleteTarget(null); } });
     };
 
     return (
@@ -184,17 +184,19 @@ export default function Index({ divisis, pegawaiList, npsn }: { divisis: DivisiI
                                     <button
                                         type="button"
                                         onClick={() => openEdit(divisi)}
-                                        className="inline-flex min-h-9 items-center gap-1 px-3 border border-slate-300 rounded-lg text-xs font-bold text-slate-600 hover:bg-slate-50"
+                                        aria-label={`Edit divisi ${divisi.nama}`}
+                                        className="inline-flex min-h-11 items-center gap-1 rounded-lg border border-slate-300 px-3 text-xs font-bold text-slate-700 hover:bg-slate-50"
                                     >
-                                        <Pencil className="w-3.5 h-3.5" /> Edit
+                                        <Pencil className="w-3.5 h-3.5" /> Edit Divisi
                                     </button>
                                     <button
                                         type="button"
                                         disabled={deleteForm.processing}
                                         onClick={() => setDeleteTarget(divisi)}
-                                        className="inline-flex min-h-9 items-center gap-1 px-3 border border-rose-200 rounded-lg text-xs font-bold text-rose-600 hover:bg-rose-50"
+                                        aria-label={`Hapus divisi ${divisi.nama} beserta akun operator`}
+                                        className="inline-flex min-h-11 items-center gap-1 rounded-lg border border-rose-200 px-3 text-xs font-bold text-rose-700 hover:bg-rose-50"
                                     >
-                                        <Trash2 className="w-3.5 h-3.5" /> Hapus
+                                        <Trash2 className="w-3.5 h-3.5" /> Hapus Divisi
                                     </button>
                                 </div>
                             </div>
@@ -214,6 +216,8 @@ export default function Index({ divisis, pegawaiList, npsn }: { divisis: DivisiI
                                 )}
                             </div>
                             <div className="mt-4 space-y-2">
+                                <h3 className="text-sm font-bold text-slate-800">Akun Operator</h3>
+                                <p className="text-xs text-slate-500">Aksi berikut hanya mengubah akun, bukan data divisi.</p>
                                 {divisi.users.length === 0 && (
                                     <p className="text-xs text-slate-500">Belum ada akun operator pada divisi ini.</p>
                                 )}
@@ -225,29 +229,29 @@ export default function Index({ divisis, pegawaiList, npsn }: { divisis: DivisiI
                                         <div className="flex items-center justify-between gap-2 sm:block">
                                             <div>
                                                 <div className="text-sm font-semibold text-slate-800">{operator.name}</div>
-                                                <div className="text-xs font-mono text-slate-500">{operator.username}</div>
+                                                <div className="break-all font-mono text-xs text-slate-600">{operator.username}</div>
                                             </div>
                                             <span className={`shrink-0 px-2 py-1 rounded-full text-xs font-bold sm:hidden ${operator.is_active ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-200 text-slate-500'}`}>
                                                 {operator.is_active ? 'Aktif' : 'Nonaktif'}
                                             </span>
                                         </div>
-                                        <div className="mt-2 flex items-center gap-2 sm:mt-0 sm:shrink-0">
+                                        <div className="mt-2 flex flex-wrap items-center gap-2 sm:mt-0 sm:shrink-0">
                                             <span className={`hidden px-2 py-1 rounded-full text-xs font-bold sm:inline ${operator.is_active ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-200 text-slate-500'}`}>
                                                 {operator.is_active ? 'Aktif' : 'Nonaktif'}
                                             </span>
                                             <button
                                                 onClick={() => { resetPasswordForm.reset(); resetPasswordForm.clearErrors(); setResetTarget(operator); }}
                                                 aria-label={`Reset password ${operator.username}`}
-                                                className="inline-flex min-h-9 flex-1 items-center justify-center gap-1 px-2.5 border border-slate-300 rounded-lg text-xs font-bold text-slate-600 hover:bg-white sm:flex-none"
+                                                className="inline-flex min-h-11 flex-1 items-center justify-center gap-1 rounded-lg border border-slate-300 px-2.5 text-xs font-bold text-slate-700 hover:bg-white sm:flex-none"
                                             >
-                                                <KeyRound className="w-3.5 h-3.5" /> Reset
+                                                <KeyRound className="w-3.5 h-3.5" /> Reset Password
                                             </button>
                                             <button
                                                 onClick={() => setToggleTarget(operator)}
                                                 disabled={toggleActiveForm.processing}
                                                 hidden={operator.id === auth.user?.id}
                                                 aria-label={`${operator.is_active ? 'Nonaktifkan' : 'Aktifkan'} ${operator.username}`}
-                                                className="inline-flex min-h-9 flex-1 items-center justify-center gap-1 px-2.5 border border-slate-300 rounded-lg text-xs font-bold text-slate-600 hover:bg-white sm:flex-none"
+                                                className="inline-flex min-h-11 flex-1 items-center justify-center gap-1 rounded-lg border border-slate-300 px-2.5 text-xs font-bold text-slate-700 hover:bg-white sm:flex-none"
                                             >
                                                 <Power className="w-3.5 h-3.5" /> {operator.is_active ? 'Nonaktifkan' : 'Aktifkan'}
                                             </button>
@@ -260,7 +264,7 @@ export default function Index({ divisis, pegawaiList, npsn }: { divisis: DivisiI
                 </div>
             </div>
 
-            <Modal isOpen={resetTarget !== null} onClose={closeReset} title="Reset Password Operator" maxWidth="sm">
+            <Modal isOpen={resetTarget !== null} onClose={closeReset} title="Reset Password Operator" maxWidth="sm" closeDisabled={resetPasswordForm.processing}>
                 <form onSubmit={submitReset} className="space-y-4">
                     <p className="text-sm text-slate-600">
                         Buat password baru untuk akun <span className="font-mono font-bold">{resetTarget?.username ?? ''}</span>. Operator akan
@@ -294,8 +298,9 @@ export default function Index({ divisis, pegawaiList, npsn }: { divisis: DivisiI
                 </form>
             </Modal>
 
-            <Modal isOpen={showCreate} onClose={closeCreate} title="Tambah Divisi + Operator" maxWidth="2xl">
+            <Modal isOpen={showCreate} onClose={closeCreate} title="Tambah Divisi + Operator" maxWidth="2xl" closeDisabled={processing}>
                 <form onSubmit={submit} className="space-y-4">
+                    <p className="text-sm text-slate-600">Operator divisi mengajukan kebutuhan dan melihat pengajuan divisinya sendiri. Tidak dapat mengelola master atau menyetujui pengajuan. Password awal wajib diganti saat login pertama.</p>
                     <fieldset disabled={processing} className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                         <div>
                             <FieldLabel htmlFor="nama-divisi" label="Nama Divisi" required children={null} className="block text-xs font-bold uppercase text-slate-500 mb-1" />
@@ -328,12 +333,14 @@ export default function Index({ divisis, pegawaiList, npsn }: { divisis: DivisiI
                                 <input
                                     id="username-suffix"
                                     value={data.username_suffix}
+                                    aria-describedby="username-preview"
                                     onChange={(e) => setData('username_suffix', e.target.value.toLowerCase())}
                                     placeholder="sarpras"
                                     className="min-w-0 w-full px-3 py-2 border border-slate-300 rounded-r-xl text-sm font-mono"
                                 />
                             </div>
                             <p className="mt-1 text-xs text-slate-500">Huruf kecil, angka, dan tanda hubung; tanpa spasi.</p>
+                            <p id="username-preview" role="status" className="mt-2 break-all text-sm font-semibold text-slate-800">Username login: {npsn}-{data.username_suffix || '(isi username)'}</p>
                             {errors.username_suffix && <p className="text-xs text-rose-600 mt-1">{errors.username_suffix}</p>}
                         </div>
                         <div>
@@ -394,7 +401,7 @@ export default function Index({ divisis, pegawaiList, npsn }: { divisis: DivisiI
                 </form>
             </Modal>
 
-            <Modal isOpen={editTarget !== null} onClose={() => { if (!editForm.processing) setEditTarget(null); }} title="Edit Divisi" maxWidth="sm">
+            <Modal isOpen={editTarget !== null} onClose={() => { if (!editForm.processing) setEditTarget(null); }} title="Edit Divisi" maxWidth="sm" closeDisabled={editForm.processing}>
                 <form onSubmit={submitEdit} className="space-y-4">
                     <div>
                         <FieldLabel htmlFor="edit-nama-divisi" label="Nama Divisi" required children={null} className="block text-xs font-bold uppercase text-slate-500 mb-1" />
@@ -441,7 +448,7 @@ export default function Index({ divisis, pegawaiList, npsn }: { divisis: DivisiI
                 </form>
             </Modal>
 
-            <ConfirmDialog isOpen={toggleTarget !== null} onClose={() => setToggleTarget(null)} onConfirm={confirmToggle} title={toggleTarget?.is_active ? 'Nonaktifkan Operator' : 'Aktifkan Operator'} message={toggleTarget?.is_active ? `Nonaktifkan akun ${toggleTarget.username}? Sesi login operator akan dihentikan.` : `Aktifkan kembali akun ${toggleTarget?.username ?? ''}?`} confirmText={toggleTarget?.is_active ? 'Nonaktifkan' : 'Aktifkan'} isDestructive={toggleTarget?.is_active ?? false} />
+            <ConfirmDialog isOpen={toggleTarget !== null} onClose={() => setToggleTarget(null)} onConfirm={confirmToggle} title={toggleTarget?.is_active ? 'Nonaktifkan Operator' : 'Aktifkan Operator'} message={toggleTarget?.is_active ? `Nonaktifkan akun ${toggleTarget.username}? Sesi login operator akan dihentikan. Data divisi dan pengajuan tetap tersimpan.` : `Aktifkan kembali akun ${toggleTarget?.username ?? ''}? Data divisi tidak berubah.`} confirmText={toggleTarget?.is_active ? 'Nonaktifkan' : 'Aktifkan'} isDestructive={toggleTarget?.is_active ?? false} processing={toggleActiveForm.processing} processingText="Memperbarui status akun…" />
 
             <ConfirmDialog
                 isOpen={deleteTarget !== null}
@@ -450,6 +457,8 @@ export default function Index({ divisis, pegawaiList, npsn }: { divisis: DivisiI
                 title="Hapus Divisi"
                 message={`Hapus divisi "${deleteTarget?.nama ?? ''}" beserta seluruh akun operatornya? Tindakan ini tidak dapat dibatalkan.`}
                 confirmText="Ya, Hapus"
+                processing={deleteForm.processing}
+                processingText="Menghapus divisi dan akun operator…"
                 isDestructive
             />
         </AppLayout>

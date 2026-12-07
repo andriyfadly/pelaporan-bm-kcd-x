@@ -11,7 +11,8 @@ use Illuminate\Support\Carbon;
 
 /**
  * @property string $id
- * @property string $bhp_pengajuan_id
+ * @property string|null $bhp_pengajuan_id
+ * @property string|null $sekolah_id
  * @property string $jenis
  * @property string $nomor
  * @property Carbon|null $tanggal_titimangsa
@@ -26,6 +27,7 @@ class Dokumen extends Model
 
     protected $fillable = [
         'bhp_pengajuan_id',
+        'sekolah_id',
         'jenis',
         'nomor',
         'tanggal_titimangsa',

@@ -52,7 +52,7 @@
     <table class="header-meta">
         <tr>
             <td style="width:180px;"><strong>Kuasa Pengguna Barang</strong></td>
-            <td>: {{ $penandatangan['kuasa_pengguna_barang'] ?? $kasek['nama'] ?? '-' }}</td>
+            <td>: -</td>
         </tr>
         <tr>
             <td><strong>Pengguna Barang</strong></td>

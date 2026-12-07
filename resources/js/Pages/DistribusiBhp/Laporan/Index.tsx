@@ -116,6 +116,8 @@ export default function Index({
                         path={`${prefix}/laporan`}
                         periode={periode}
                         sumberDana={sumberDana}
+                        disabled={memuat}
+                        onLoadingChange={setMemuat}
                     />
                 </div>
 
@@ -126,7 +128,7 @@ export default function Index({
                     >
                         Kartu Persediaan
                     </a>
-                    {canCetak && stok.length > 0 && (
+                    {canCetak && stok.length > 0 && !memuat && (
                     <a
                         href={`${prefix}/laporan/export?${query}&jenis=stok`}
                         className="inline-flex min-h-10 items-center justify-center gap-2 px-4 rounded-xl text-sm font-semibold bg-emerald-600 text-white hover:bg-emerald-700"
@@ -134,7 +136,7 @@ export default function Index({
                         <FileSpreadsheet className="w-4 h-4" /> Unduh Stok Excel
                     </a>
                     )}
-                    {canCetak && pengeluaran.length > 0 && (
+                    {canCetak && pengeluaran.length > 0 && !memuat && (
                     <a
                         href={`${prefix}/laporan/export?${query}&jenis=pengeluaran`}
                         className="inline-flex min-h-10 items-center justify-center gap-2 px-4 rounded-xl text-sm font-semibold bg-emerald-600 text-white hover:bg-emerald-700"
@@ -291,6 +293,7 @@ export default function Index({
                             </button>
                             {pilihBulanAwal > pilihBulanAkhir && <p role="alert" className="w-full text-sm text-rose-600">Bulan awal tidak boleh melebihi bulan akhir.</p>}
                         </form>
+                            {(pilihBulanAwal !== bulanAwal || pilihBulanAkhir !== bulanAkhir) && <p role="status" className="w-full text-xs text-slate-600">Pilihan belum diterapkan. Tabel masih menampilkan {BULAN_LIST[bulanAwal - 1]} sampai {BULAN_LIST[bulanAkhir - 1]} {periode.tahun}.</p>}
                     </div>
 
                     {rekonsiliasi.anomali.length > 0 && (

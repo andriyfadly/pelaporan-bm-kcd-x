@@ -34,7 +34,7 @@ class DataBarangController extends Controller
         $sekolahId = $this->resolveSekolahId($request);
 
         $units = InventarisUnit::query()
-            ->with(['fotoTerbaru:id,inventaris_unit_id,foto_path'])
+            ->with(['fotoTerbaru:id,inventaris_unit_id'])
             ->when($sekolahId, fn (Builder $q) => $q->where('sekolah_id', $sekolahId))
             ->whereIn('status', [InventarisUnit::STATUS_AKTIF, InventarisUnit::STATUS_DIKEMBALIKAN])
             ->orderByDesc('created_at')

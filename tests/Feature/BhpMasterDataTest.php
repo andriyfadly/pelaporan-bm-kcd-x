@@ -22,9 +22,11 @@ class BhpMasterDataTest extends TestCase
         $this->seed(PeranDanHakAksesSeeder::class);
     }
 
+    private ?Sekolah $sekolah = null;
+
     private function sekolah(): Sekolah
     {
-        return Sekolah::create(['nama_sekolah' => 'SMKN Master', 'kota_kab' => 'Kota Bandung']);
+        return $this->sekolah ??= Sekolah::create(['nama_sekolah' => 'SMKN Master', 'kota_kab' => 'Kota Bandung']);
     }
 
     /**
@@ -83,6 +85,16 @@ class BhpMasterDataTest extends TestCase
         // Tabel terpisah per sumber dana: kode yang sama sah ada di BOS dan BOPD.
         $this->assertSame(1, KodeRekening::sumberDana('BOS')->where('kode', '5.1.02.01.01.0001')->count());
         $this->assertSame(1, KodeRekening::sumberDana('BOPD')->where('kode', '5.1.02.01.01.0001')->count());
+    }
+
+    public function test_rekening_dan_penyedia_mengembalikan_sekolah_pemiliknya(): void
+    {
+        $sekolah = $this->sekolah();
+        $rekening = KodeRekening::create(['sekolah_id' => $sekolah->id, 'kode' => '5.1.02.99', 'nama' => 'Rekening Sekolah']);
+        $penyedia = Penyedia::create(['sekolah_id' => $sekolah->id, 'nama' => 'Penyedia Sekolah']);
+
+        $this->assertSame($sekolah->id, $rekening->fresh()->sekolah->id);
+        $this->assertSame($sekolah->id, $penyedia->fresh()->sekolah->id);
     }
 
     public function test_kode_rekening_duplikat_pada_sumber_dana_sama_ditolak(): void

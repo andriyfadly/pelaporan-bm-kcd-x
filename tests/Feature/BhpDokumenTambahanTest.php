@@ -93,7 +93,7 @@ class BhpDokumenTambahanTest extends TestCase
         return $pengajuan->fresh('dokumen');
     }
 
-    public function test_generate_bast_menambah_dokumen_pada_pengajuan(): void
+    public function test_generate_bast_yang_sudah_otomatis_tidak_mengubah_snapshot(): void
     {
         $sekolah = $this->sekolah();
         $operator = $this->user($sekolah, 'op.bast');
@@ -105,11 +105,11 @@ class BhpDokumenTambahanTest extends TestCase
         app(DokumenService::class)->generateTambahan($pengajuan, 'bast', '2026-06-20');
 
         $pengajuan->refresh();
-        $this->assertSame($jumlahAwal + 1, $pengajuan->dokumen()->count());
+        $this->assertSame($jumlahAwal, $pengajuan->dokumen()->count());
 
         $bast = $pengajuan->dokumen()->where('jenis', 'bast')->firstOrFail();
         $this->assertStringContainsString('BAST', $bast->nomor);
-        $this->assertSame('2026-06-20', $bast->tanggal_titimangsa->toDateString());
+        $this->assertSame('2026-06-17', $bast->tanggal_titimangsa->toDateString());
     }
 
     public function test_generate_stok_opname_mencatat_payload_snapshot(): void

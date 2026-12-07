@@ -73,6 +73,7 @@ class BhpDivisiTest extends TestCase
         $this->assertSame($divisi->id, $akun->divisi_id);
         $this->assertNull($akun->password_changed_at);
         $this->assertTrue($akun->hasRole('operator_divisi'));
+        $this->actingAs($akun)->get(route('distribusi-bhp.bos.pengajuan.index'))->assertRedirect(route('password.change'));
     }
 
     public function test_prefix_sekolah_lain_ditolak_karena_suffix_saja_yang_diisi(): void

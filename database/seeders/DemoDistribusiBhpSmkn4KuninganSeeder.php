@@ -177,7 +177,10 @@ class DemoDistribusiBhpSmkn4KuninganSeeder extends Seeder
         }
 
         foreach (self::PENYEDIA as [$nama, $alamat, $telepon]) {
-            Penyedia::firstOrCreate(['nama' => $nama], ['alamat' => $alamat, 'telepon' => $telepon]);
+            Penyedia::firstOrCreate(
+                ['sekolah_id' => $sekolah->id, 'nama' => $nama],
+                ['alamat' => $alamat, 'telepon' => $telepon],
+            );
         }
 
         $jabatanKoordinator = Jabatan::firstOrCreate(
@@ -255,7 +258,7 @@ class DemoDistribusiBhpSmkn4KuninganSeeder extends Seeder
      */
     private function seedDana(Sekolah $sekolah, string $dana, array $divisi, array $users): void
     {
-        $barang = $this->seedBarang($dana);
+        $barang = $this->seedBarang($sekolah, $dana);
         $this->seedSaldoAwal($sekolah, $dana, $barang, $users['operator']);
 
         $nomorDivisi = array_values($divisi);
@@ -279,14 +282,17 @@ class DemoDistribusiBhpSmkn4KuninganSeeder extends Seeder
     /**
      * @return array<int, Barang>
      */
-    private function seedBarang(string $dana): array
+    private function seedBarang(Sekolah $sekolah, string $dana): array
     {
         $kolom = $dana === SumberDana::BOPD ? 4 : 3;
         $hasil = [];
 
         foreach (self::BARANG as $index => [$kode, $nama, $satuan]) {
             $barang = Barang::updateOrCreate(
-                ['kode_barang' => self::PENANDA.'-'.$dana.'-'.str_pad((string) ($index + 1), 2, '0', STR_PAD_LEFT)],
+                [
+                    'sekolah_id' => $sekolah->id,
+                    'kode_barang' => self::PENANDA.'-'.$dana.'-'.str_pad((string) ($index + 1), 2, '0', STR_PAD_LEFT),
+                ],
                 ['nama_barang' => $nama, 'satuan' => $satuan],
             );
 
@@ -366,7 +372,9 @@ class DemoDistribusiBhpSmkn4KuninganSeeder extends Seeder
                 'tanggal_pembayaran' => $tanggalBayar,
                 'tanggal_bast' => $tanggal,
                 'tanggal_titimangsa' => $tanggal,
-                'penyedia_id' => Penyedia::where('nama', self::PENYEDIA[($bulan + $urutan) % count(self::PENYEDIA)][0])->value('id'),
+                'penyedia_id' => Penyedia::where('sekolah_id', $sekolah->id)
+                    ->where('nama', self::PENYEDIA[($bulan + $urutan) % count(self::PENYEDIA)][0])
+                    ->value('id'),
                 'is_saldo_awal' => false,
                 'periode_tahun' => null,
             ])->save();
@@ -528,14 +536,6 @@ class DemoDistribusiBhpSmkn4KuninganSeeder extends Seeder
             ->orderByDesc('tanggal')
             ->orderByDesc('nomor_pengajuan')
             ->first();
-
-        $juni = $pengajuanBulan(6);
-
-        if ($juni) {
-            foreach (['bast', 'bap', 'buku_pengeluaran', 'buku_penyaluran'] as $jenis) {
-                $service->generateTambahan($juni, $jenis, self::TAHUN.'-06-30');
-            }
-        }
 
         for ($bulan = 1; $bulan <= 6; $bulan++) {
             // Tanggal SO = hari kerja terakhir bulan itu: bukan Sabtu/Minggu,

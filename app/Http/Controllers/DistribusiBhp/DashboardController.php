@@ -37,7 +37,7 @@ class DashboardController extends Controller
                 $penerimaan = Penerimaan::query()->when($sekolahId, fn ($q) => $q->where('sekolah_id', $sekolahId));
 
                 return [
-                    'totalBarang' => Barang::count(),
+                    'totalBarang' => Barang::milik($sekolahId)->count(),
                     'pengajuanSubmitted' => (clone $pengajuan)->where('status', 'submitted')->count(),
                     'pengajuanApproved' => (clone $pengajuan)->where('status', 'approved')->count(),
                     'totalPenerimaan' => (clone $penerimaan)->count(),

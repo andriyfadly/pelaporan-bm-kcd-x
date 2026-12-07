@@ -92,7 +92,7 @@
                     <td>{{ $item['keterangan'] ?? '' }}</td>
                 </tr>
             @empty
-                @forelse ($pengajuan->details as $i => $detail)
+                @forelse ($pengajuan?->details ?? [] as $i => $detail)
                     @php
                         $barang = $detail->barang;
                         $totalNilai += 0;

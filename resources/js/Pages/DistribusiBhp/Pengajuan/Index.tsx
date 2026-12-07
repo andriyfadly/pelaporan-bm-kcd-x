@@ -5,7 +5,7 @@ import EmptyState from '@/Components/EmptyState';
 import Modal from '@/Components/Modal';
 import Pagination from '@/Components/Pagination';
 import FieldLabel, { WajibNote } from '@/Components/FieldLabel';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { formatTanggalTabel, tanggalHariIni } from '@/Utils/format';
 
 interface Detail {
@@ -54,11 +54,9 @@ const statusLabel: Record<string, string> = {
 
 type Row = { barang_id: string; jumlah_diminta: number; keperluan: string };
 
-const emptyRow = (): Row => ({ barang_id: '', jumlah_diminta: 1, keperluan: '' });
-
 /** Isian yang belum diajukan: disimpan di perangkat, bukan di database. */
 const pulihkanDraf = (kunci: string, idBarang: string[]): { tanggal: string; rows: Row[] } => {
-    const kosong = { tanggal: tanggalHariIni(), rows: [emptyRow()] };
+    const kosong = { tanggal: tanggalHariIni(), rows: [] as Row[] };
     try {
         const tersimpan: unknown = JSON.parse(localStorage.getItem(kunci) ?? 'null');
         if (!tersimpan || typeof tersimpan !== 'object' || !('rows' in tersimpan) || !Array.isArray(tersimpan.rows)) return kosong;
@@ -69,10 +67,8 @@ const pulihkanDraf = (kunci: string, idBarang: string[]): { tanggal: string; row
                 && 'keperluan' in row && typeof row.keperluan === 'string'
                 && (!row.barang_id || idBarang.includes(row.barang_id));
         });
-        if (rows.length) {
-            const tanggal = 'tanggal' in tersimpan && typeof tersimpan.tanggal === 'string' && tersimpan.tanggal ? tersimpan.tanggal : kosong.tanggal;
-            return { tanggal, rows };
-        }
+        const tanggal = 'tanggal' in tersimpan && typeof tersimpan.tanggal === 'string' && tersimpan.tanggal ? tersimpan.tanggal : kosong.tanggal;
+        return { tanggal, rows };
     } catch {
         // draf rusak, mulai dari isian kosong
     }
@@ -99,6 +95,17 @@ export default function Index({
     const [storageError, setStorageError] = useState(false);
     const [drafAwal] = useState(() => pulihkanDraf(draftKey, barang.map((b) => b.id)));
     const [rows, setRows] = useState<Row[]>(drafAwal.rows);
+    const [pemilihTerbuka, setPemilihTerbuka] = useState(false);
+    const [pilihanBarang, setPilihanBarang] = useState<string[]>([]);
+    const [pencarianBarang, setPencarianBarang] = useState('');
+    const [tampilanPemilih, setTampilanPemilih] = useState<'katalog' | 'terpilih'>('katalog');
+    const barangById = useMemo(() => new Map(barang.map((item) => [item.id, item])), [barang]);
+    const sudahDitambahkan = useMemo(() => new Set(rows.map((row) => row.barang_id)), [rows]);
+    const barangTerpilih = useMemo(() => new Set(pilihanBarang), [pilihanBarang]);
+    const katalog = useMemo(() => {
+        const query = pencarianBarang.trim().toLocaleLowerCase('id-ID');
+        return query ? barang.filter((item) => `${item.nama_barang} ${item.kode_barang ?? ''}`.toLocaleLowerCase('id-ID').includes(query)) : barang;
+    }, [barang, pencarianBarang]);
 
     const form = useForm({
         sumber_dana: sumberDana,
@@ -120,13 +127,33 @@ export default function Index({
         return () => clearTimeout(timer);
     }, [draftKey, form.data.tanggal, rows]);
 
-    const stokBarang = (id: string) => barang.find((b) => b.id === id)?.tersedia ?? 0;
 
     const updateRow = (index: number, patch: Partial<Row>) =>
         setRows((prev) => prev.map((row, i) => (i === index ? { ...row, ...patch } : row)));
 
+    const bukaPemilih = (): void => {
+        setPilihanBarang([]);
+        setPencarianBarang('');
+        setTampilanPemilih('katalog');
+        setPemilihTerbuka(true);
+    };
+
+    const tambahkanPilihan = (): void => {
+        const baru = pilihanBarang.filter((id) => !sudahDitambahkan.has(id) && (barangById.get(id)?.tersedia ?? 0) > 0);
+        if (!baru.length) return;
+        setRows((prev) => {
+            let next = 0;
+            // Draf dari form lama dapat memiliki baris belum dipilih; pertahankan isian jumlah/keperluannya.
+            const terisi = prev.map((row) => !row.barang_id && next < baru.length ? { ...row, barang_id: baru[next++] } : row);
+            return [...terisi, ...baru.slice(next).map((id): Row => ({ barang_id: id, jumlah_diminta: 1, keperluan: '' }))];
+        });
+        form.clearErrors();
+        setPemilihTerbuka(false);
+    };
+
     const ajukan = (e: React.FormEvent) => {
         e.preventDefault();
+        if (!rows.length || form.processing) return;
         setAkanAjukan(true);
     };
 
@@ -148,7 +175,7 @@ export default function Index({
                     return;
                 }
                 try { localStorage.removeItem(draftKey); } catch { setStorageError(true); }
-                setRows([emptyRow()]);
+                setRows([]);
                 form.setData('tanggal', tanggalHariIni());
             },
         });
@@ -178,45 +205,37 @@ export default function Index({
                             type="date"
                             value={form.data.tanggal}
                             onChange={(e) => form.setData('tanggal', e.target.value)}
+                            disabled={form.processing}
                             className="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm"
                         />
                         {form.errors.tanggal && <p className="text-xs text-rose-600 mt-1">{form.errors.tanggal}</p>}
                     </div>
 
                     <div className="space-y-3">
-                        <div className="flex items-center justify-between gap-2">
-                            <h2 className="text-xs font-bold uppercase tracking-wider text-slate-500">
-                                Barang Diminta ({rows.length} baris)
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                            <h2 className="text-sm font-bold text-slate-700">
+                                Barang Diminta ({rows.length})
                             </h2>
                             <button
                                 type="button"
-                                onClick={() => setRows((prev) => [...prev, emptyRow()])}
-                                className="inline-flex min-h-9 items-center px-3 text-sm font-semibold text-blue-600 hover:text-blue-700"
+                                onClick={bukaPemilih}
+                                disabled={form.processing || barang.length === 0}
+                                className="inline-flex min-h-11 items-center rounded-xl border border-blue-200 px-3 text-sm font-semibold text-blue-700 hover:bg-blue-50 disabled:cursor-not-allowed disabled:opacity-50"
                             >
-                                + Tambah Baris
+                                + Tambah Barang
                             </button>
                         </div>
+                        {rows.length === 0 && <EmptyState title="Belum Ada Barang Dipilih" description="Klik Tambah Barang untuk memilih beberapa barang sekaligus. Jumlah dan keperluan diisi di sini." />}
                         {rows.map((row, index) => {
-                            const tersedia = row.barang_id ? stokBarang(row.barang_id) : null;
+                            const tersedia = row.barang_id ? barangById.get(row.barang_id)?.tersedia ?? 0 : null;
                             const melebihi = tersedia !== null && row.jumlah_diminta > tersedia;
 
                             return (
                                 <div key={index} className="grid grid-cols-1 gap-3 rounded-xl border border-slate-200 p-3 xl:grid-cols-12 xl:items-start">
-                                    <div className="xl:col-span-5">
-                                        <FieldLabel htmlFor={`barang-${index}`} label={`Barang ${index + 1}`} required>{null}</FieldLabel>
-                                        <select
-                                            id={`barang-${index}`}
-                                            value={row.barang_id}
-                                            onChange={(e) => updateRow(index, { barang_id: e.target.value })}
-                                            className="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm"
-                                        >
-                                            <option value="">Pilih barang...</option>
-                                            {barang.map((b) => (
-                                                <option key={b.id} value={b.id}>
-                                                    {b.nama_barang} (tersedia {b.tersedia} {b.satuan})
-                                                </option>
-                                            ))}
-                                        </select>
+                                    <div className="min-w-0 xl:col-span-5">
+                                        <h3 className="break-words text-sm font-semibold text-slate-800">{barangById.get(row.barang_id)?.nama_barang ?? 'Belum memilih barang'}</h3>
+                                        <p className="mt-1 break-all text-xs text-slate-500">NUSP: {barangById.get(row.barang_id)?.kode_barang ?? '-'}</p>
+                                        {!row.barang_id && <p className="mt-1 text-xs text-amber-800">Klik Tambah Barang untuk melengkapi baris dari draf sebelumnya.</p>}
                                         {errors[`items.${index}.barang_id`] && <p role="alert" className="mt-1 text-xs text-rose-700">{errors[`items.${index}.barang_id`]}</p>}
                                     </div>
                                     <div className="xl:col-span-2">
@@ -228,10 +247,11 @@ export default function Index({
                                             placeholder="Minimal 1"
                                             value={row.jumlah_diminta}
                                             onChange={(e) => updateRow(index, { jumlah_diminta: Number(e.target.value) })}
+                                            disabled={form.processing}
                                             className={`w-full px-3 py-2 border rounded-xl text-sm ${melebihi ? 'border-rose-300 text-rose-700' : 'border-slate-300'}`}
                                         />
                                         <p className={`text-xs mt-1 ${melebihi ? 'text-rose-600 font-semibold' : 'text-slate-500'}`}>
-                                            Tersedia: {tersedia ?? '-'} {barang.find((b) => b.id === row.barang_id)?.satuan}. {melebihi && 'Jumlah melebihi stok tersedia.'}
+                                            Tersedia: {tersedia ?? '-'} {barangById.get(row.barang_id)?.satuan}. {melebihi && 'Jumlah melebihi stok tersedia.'}
                                         </p>
                                         {errors[`items.${index}.jumlah_diminta`] && <p role="alert" className="mt-1 text-xs text-rose-700">{errors[`items.${index}.jumlah_diminta`]}</p>}
                                     </div>
@@ -245,6 +265,7 @@ export default function Index({
                                             value={row.keperluan}
                                             onChange={(e) => updateRow(index, { keperluan: e.target.value })}
                                             placeholder="cth. Kegiatan praktik"
+                                            disabled={form.processing}
                                             className="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm"
                                         />
                                         {errors[`items.${index}.keperluan`] && <p role="alert" className="mt-1 text-xs text-rose-700">{errors[`items.${index}.keperluan`]}</p>}
@@ -253,8 +274,8 @@ export default function Index({
                                         <button
                                             type="button"
                                             onClick={() => { setRows((prev) => prev.filter((_, i) => i !== index)); form.clearErrors(); }}
-                                            disabled={rows.length === 1}
-                                            aria-label={`Hapus baris ${index + 1}`}
+                                            disabled={form.processing}
+                                            aria-label={`Hapus ${barangById.get(row.barang_id)?.nama_barang ?? `baris ${index + 1}`}`}
                                             className="inline-flex min-h-10 w-full items-center justify-center px-3 text-rose-600 border border-rose-200 rounded-xl text-sm font-semibold disabled:opacity-40 disabled:cursor-not-allowed"
                                         >
                                             Hapus
@@ -268,7 +289,7 @@ export default function Index({
 
                     <button
                         type="submit"
-                        disabled={form.processing || barang.length === 0}
+                        disabled={form.processing || rows.length === 0 || barang.length === 0}
                         className="min-h-11 w-full px-4 bg-blue-600 text-white rounded-xl text-sm font-bold hover:bg-blue-700 disabled:opacity-50 sm:w-auto"
                     >
                         {form.processing ? 'Mengajukan…' : 'Ajukan Pengajuan'}
@@ -372,6 +393,67 @@ export default function Index({
                     </div>
                 </div>
             </div>
+
+            <Modal isOpen={pemilihTerbuka} onClose={() => setPemilihTerbuka(false)} title={`Pilih Barang (${sumberDana})`} fullScreen>
+                <div className="flex h-full min-h-0 flex-col gap-3">
+                    <p className="shrink-0 text-xs text-slate-500">Pilih barang untuk ditambahkan. Jumlah dan keperluan diisi di halaman pengajuan; stok belum direservasi.</p>
+                    <div className="grid shrink-0 grid-cols-2 gap-2 md:hidden" aria-label="Tampilan pemilih barang">
+                        <button type="button" aria-pressed={tampilanPemilih === 'katalog'} aria-controls="katalog-pengajuan" onClick={() => setTampilanPemilih('katalog')} className={`min-h-11 rounded-xl border px-3 text-sm font-semibold ${tampilanPemilih === 'katalog' ? 'border-blue-600 bg-blue-50 text-blue-700' : 'border-slate-300 text-slate-700 hover:bg-slate-50'}`}>Katalog</button>
+                        <button type="button" aria-pressed={tampilanPemilih === 'terpilih'} aria-controls="pilihan-pengajuan" onClick={() => setTampilanPemilih('terpilih')} className={`min-h-11 rounded-xl border px-3 text-sm font-semibold ${tampilanPemilih === 'terpilih' ? 'border-blue-600 bg-blue-50 text-blue-700' : 'border-slate-300 text-slate-700 hover:bg-slate-50'}`}>Terpilih ({pilihanBarang.length})</button>
+                    </div>
+                    <div className="grid min-h-0 flex-1 gap-4 md:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+                        <section id="katalog-pengajuan" aria-label="Katalog barang" className={`min-h-0 min-w-0 flex-col gap-3 ${tampilanPemilih === 'katalog' ? 'flex' : 'hidden md:flex'}`}>
+                            <div className="shrink-0">
+                                <label htmlFor="cari-barang-pengajuan" className="mb-1 block text-xs font-semibold text-slate-700">Cari nama barang atau NUSP</label>
+                                <input id="cari-barang-pengajuan" type="search" value={pencarianBarang} onChange={(e) => setPencarianBarang(e.target.value)} placeholder="Contoh: kertas atau 1.1.7" className="min-h-11 w-full rounded-xl border border-slate-300 px-3 text-sm" />
+                                <p role="status" className="mt-1 text-xs text-slate-500">{katalog.length} barang ditemukan</p>
+                            </div>
+                            <ul className="min-h-0 flex-1 divide-y divide-slate-200 overflow-y-auto rounded-xl border border-slate-200">
+                                {katalog.length === 0 && <li><EmptyState title="Barang Tidak Ditemukan" description="Coba nama barang atau NUSP lain." /></li>}
+                                {katalog.map((item) => {
+                                    const sudahAda = sudahDitambahkan.has(item.id);
+                                    const stokKosong = item.tersedia <= 0;
+                                    return (
+                                        <li key={item.id}>
+                                            <label htmlFor={`pilih-${item.id}`} className={`flex min-h-11 items-start gap-3 p-3 ${sudahAda || stokKosong ? 'cursor-not-allowed bg-slate-50' : 'cursor-pointer hover:bg-blue-50'}`}>
+                                                <input id={`pilih-${item.id}`} type="checkbox" checked={sudahAda || barangTerpilih.has(item.id)} disabled={sudahAda || stokKosong} onChange={(e) => setPilihanBarang((prev) => e.target.checked ? [...prev, item.id] : prev.filter((id) => id !== item.id))} className="mt-1 size-5 shrink-0 accent-blue-600" />
+                                                <span className="min-w-0 space-y-1">
+                                                    <span className="block break-words text-sm font-semibold text-slate-800">{item.nama_barang}</span>
+                                                    <span className="block break-all text-xs text-slate-500">NUSP: {item.kode_barang ?? '-'}</span>
+                                                    <span className={`block text-xs ${stokKosong ? 'text-amber-800' : 'text-slate-600'}`}>Tersedia: {item.tersedia} {item.satuan}{stokKosong && ' · Stok kosong, tidak dapat dipilih'}</span>
+                                                    {sudahAda && <span className="block text-xs font-semibold text-blue-700">Sudah ditambahkan ke pengajuan</span>}
+                                                </span>
+                                            </label>
+                                        </li>
+                                    );
+                                })}
+                            </ul>
+                        </section>
+                        <section id="pilihan-pengajuan" aria-label="Barang terpilih" className={`min-h-0 min-w-0 flex-col gap-3 md:border-l md:border-slate-200 md:pl-4 ${tampilanPemilih === 'terpilih' ? 'flex' : 'hidden md:flex'}`}>
+                            <h4 role="status" className="shrink-0 text-sm font-bold text-slate-700">Barang Terpilih ({pilihanBarang.length})</h4>
+                            <ul className="min-h-0 flex-1 divide-y divide-slate-200 overflow-y-auto">
+                                {pilihanBarang.length === 0 && <li><EmptyState title="Belum Ada Pilihan" description="Centang barang di katalog. Pilihan tetap ada saat mencari barang lain." /></li>}
+                                {pilihanBarang.map((id) => {
+                                    const item = barangById.get(id);
+                                    return (
+                                        <li key={id} className="flex flex-wrap items-start justify-between gap-2 py-3">
+                                            <div className="min-w-0 flex-1">
+                                                <p className="break-words text-sm font-semibold text-slate-800">{item?.nama_barang}</p>
+                                                <p className="mt-1 break-all text-xs text-slate-500">NUSP: {item?.kode_barang ?? '-'}</p>
+                                            </div>
+                                            <button type="button" onClick={() => setPilihanBarang((prev) => prev.filter((barangId) => barangId !== id))} aria-label={`Hapus pilihan ${item?.nama_barang}`} className="min-h-11 rounded-lg px-2 text-sm font-semibold text-rose-700 hover:bg-rose-50">Hapus</button>
+                                        </li>
+                                    );
+                                })}
+                            </ul>
+                        </section>
+                    </div>
+                    <div className="flex shrink-0 flex-wrap justify-end gap-2 border-t border-slate-200 pt-3">
+                        <button type="button" onClick={() => setPemilihTerbuka(false)} className="min-h-11 rounded-xl border border-slate-300 px-4 text-sm font-semibold text-slate-700 hover:bg-slate-50">Batal</button>
+                        <button type="button" onClick={tambahkanPilihan} disabled={pilihanBarang.length === 0} className="min-h-11 flex-1 rounded-xl bg-blue-600 px-4 text-sm font-semibold text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50 sm:flex-none">Tambahkan ke Pengajuan ({pilihanBarang.length})</button>
+                    </div>
+                </div>
+            </Modal>
 
             <Modal
                 isOpen={detail !== null}

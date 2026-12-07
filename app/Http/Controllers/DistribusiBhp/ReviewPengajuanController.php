@@ -62,6 +62,7 @@ class ReviewPengajuanController extends Controller
             'items' => $items,
             'sumberDana' => $sumberDana,
             'pejabatWarning' => $pejabatWarning,
+            'dokumenOtomatis' => DokumenService::JENIS_OTOMATIS,
         ]);
     }
 
@@ -87,7 +88,7 @@ class ReviewPengajuanController extends Controller
             return back()->with('error', $e->getMessage());
         }
 
-        return back()->with('success', 'Pengajuan disetujui, stok diperbarui, dan dokumen dibuat.');
+        return back()->with('success', 'Pengajuan disetujui, stok diperbarui, dan 7 dokumen transaksi dibuat.');
     }
 
     public function reject(Request $request, Pengajuan $pengajuan): RedirectResponse

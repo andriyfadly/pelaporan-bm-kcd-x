@@ -19,7 +19,7 @@ use RuntimeException;
  */
 class NuspService
 {
-    public function generate(?KodeRekening $kodeRekening): string
+    public function generate(?KodeRekening $kodeRekening, ?string $sekolahId = null): string
     {
         if (! $kodeRekening) {
             throw new RuntimeException('Kode rekening tidak ditemukan.');
@@ -36,8 +36,8 @@ class NuspService
         $prefix = $kodeBarang.'.';
         $panjangPrefix = strlen($prefix);
 
-        // NUSP barang yang sudah ada untuk kode rekening ini (dalam sumber dana aktif).
-        $nuspTersimpan = Barang::where('kode_rekening_id', $kodeRekening->id)
+        // NUSP barang yang sudah ada untuk kode rekening ini (sekolah + sumber dana aktif).
+        $nuspTersimpan = Barang::milik($sekolahId)->where('kode_rekening_id', $kodeRekening->id)
             ->whereNotNull('spesifikasi_barang_nusp')
             ->pluck('spesifikasi_barang_nusp');
 
@@ -57,8 +57,8 @@ class NuspService
         return $prefix.str_pad((string) ($urutTerbesar + 1), 3, '0', STR_PAD_LEFT);
     }
 
-    public function generateUntukSumberDana(?KodeRekening $kodeRekening, string $sumberDana): string
+    public function generateUntukSumberDana(?KodeRekening $kodeRekening, string $sumberDana, ?string $sekolahId = null): string
     {
-        return SumberDana::dengan($sumberDana, fn (): string => $this->generate($kodeRekening));
+        return SumberDana::dengan($sumberDana, fn (): string => $this->generate($kodeRekening, $sekolahId));
     }
 }

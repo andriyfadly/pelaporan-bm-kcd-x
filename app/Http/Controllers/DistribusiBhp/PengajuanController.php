@@ -48,7 +48,7 @@ class PengajuanController extends Controller
 
             // Stok tersedia per barang (scoped sekolah) supaya form menampilkan
             // sisa nyata dan operator tidak mengajukan melebihi stok.
-            $barang = Barang::orderBy('nama_barang')->get(['id', 'kode_barang', 'nama_barang', 'satuan']);
+            $barang = Barang::milik($sekolahId)->orderBy('nama_barang')->get(['id', 'kode_barang', 'nama_barang', 'satuan']);
 
             $stok = collect(app(StokService::class)->rekapPerBarang($barang, $sekolahId));
 
@@ -76,7 +76,7 @@ class PengajuanController extends Controller
 
         return SumberDana::dengan($sumberDana, function () use ($validated, $sekolahId, $request, $sumberDana): RedirectResponse {
             $this->pastikanDivisiSekolah($request, $sekolahId);
-            $barangs = $this->barangsSesuaiDana($validated);
+            $barangs = $this->barangsSesuaiDana($validated, $sekolahId);
             $daftar = redirect()->route('distribusi-bhp.'.strtolower($sumberDana).'.pengajuan.index');
 
             // Buat + reservasi dalam satu transaksi: kalau stok tidak cukup,
@@ -126,7 +126,7 @@ class PengajuanController extends Controller
 
         SumberDana::dengan($sumberDana, function () use ($pengajuan, $validated, $request) {
             $this->pastikanDivisiSekolah($request, (string) $pengajuan->sekolah_id);
-            $barangs = $this->barangsSesuaiDana($validated);
+            $barangs = $this->barangsSesuaiDana($validated, (string) $pengajuan->sekolah_id);
 
             DB::transaction(function () use ($pengajuan, $validated, $barangs) {
                 // Kunci dulu agar edit bersamaan tidak saling menimpa.
@@ -230,10 +230,10 @@ class PengajuanController extends Controller
      * @param  array<string,mixed>  $validated
      * @return Collection<string, Barang>
      */
-    private function barangsSesuaiDana(array $validated): Collection
+    private function barangsSesuaiDana(array $validated, ?string $sekolahId = null): Collection
     {
         $barangIds = collect($validated['items'])->pluck('barang_id')->all();
-        $barangs = Barang::whereIn('id', $barangIds)->with('harga')->get()->keyBy('id');
+        $barangs = Barang::milik($sekolahId)->whereIn('id', $barangIds)->with('harga')->get()->keyBy('id');
 
         foreach ($validated['items'] as $index => $item) {
             if (! $barangs->has($item['barang_id'])) {

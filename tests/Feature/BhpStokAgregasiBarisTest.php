@@ -176,7 +176,7 @@ class BhpStokAgregasiBarisTest extends TestCase
             // Ditolak: baik karena dokumen sudah ada maupun status bukan submitted.
         }
 
-        $this->assertSame(3, $pengajuan->fresh()->dokumen()->count(), 'Dokumen wajib tidak boleh dobel.');
+        $this->assertSame(7, $pengajuan->fresh()->dokumen()->count(), 'Dokumen transaksi tidak boleh dobel.');
         $this->assertSame(5, app(StokService::class)->terpakai($this->barang, $this->sekolah->id));
     }
 }

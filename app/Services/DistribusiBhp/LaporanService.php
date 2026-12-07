@@ -38,7 +38,7 @@ class LaporanService
     public function laporanStok(string $sumberDana, ?string $sekolahId = null, ?Periode $periode = null): array
     {
         return SumberDana::dengan($sumberDana, function () use ($sekolahId, $periode): array {
-            $barangs = Barang::orderBy('nama_barang')->get();
+            $barangs = Barang::milik($sekolahId)->orderBy('nama_barang')->get();
             $sampai = $periode?->sampai() ?? now()->toDateString();
             $rekap = $this->stok->rekapPerBarang($barangs, $sekolahId, $sampai);
             $nilaiSisa = $this->fifo->nilaiPersediaanBanyak($barangs, $sekolahId, $sampai);
@@ -260,7 +260,7 @@ class LaporanService
     public function kartuPersediaan(string $barangId, string $sumberDana, ?string $sekolahId = null, ?Periode $periode = null): array
     {
         return SumberDana::dengan($sumberDana, function () use ($barangId, $sekolahId, $periode): array {
-            $barang = Barang::find($barangId);
+            $barang = Barang::milik($sekolahId)->find($barangId);
 
             if (! $barang) {
                 throw new RuntimeException('Barang tidak ditemukan.');

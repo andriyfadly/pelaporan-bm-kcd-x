@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\DistribusiBhp\Barang;
+use App\Models\DistribusiBhp\Divisi;
 use App\Models\DistribusiBhp\Penerimaan;
 use App\Models\DistribusiBhp\PenerimaanDetail;
 use App\Models\DistribusiBhp\Pengajuan;
@@ -135,6 +136,47 @@ class BhpPejabatSekolahTest extends TestCase
                 $this->assertArrayHasKey('nip', $dokumen->payload['penandatangan'][$jabatan]);
             }
         });
+    }
+
+    public function test_approval_divisi_menolak_koordinator_kosong_dan_mempertahankan_reservasi(): void
+    {
+        $sekolah = $this->sekolah();
+        $operator = $this->user($sekolah, 'op.koordinator');
+        $admin = $this->user($sekolah, 'admin.koordinator', 'admin_kcd');
+        $this->lengkapiPejabat($sekolah);
+        $divisi = Divisi::create(['sekolah_id' => $sekolah->id, 'nama' => 'Kurikulum']);
+        $pengajuan = $this->submittedPengajuan($sekolah, $operator);
+        $pengajuan->update(['divisi_id' => $divisi->id]);
+
+        try {
+            app(DokumenService::class)->approveDanGenerate($pengajuan, $admin);
+            $this->fail('Approval tanpa koordinator seharusnya ditolak.');
+        } catch (\RuntimeException $e) {
+            $this->assertStringContainsString('Koordinator divisi', $e->getMessage());
+        }
+
+        $this->assertSame('submitted', $pengajuan->fresh()->status);
+        $this->assertSame(10, $pengajuan->fresh()->details->firstOrFail()->jumlah_direservasi);
+        $this->assertSame(0, $pengajuan->dokumen()->count());
+
+        app(PenugasanPegawaiService::class)->simpan($sekolah->id, $admin->id, [
+            'jabatan' => 'koordinator_divisi', 'divisi_id' => $divisi->id,
+            'nama' => 'Koordinator Kurikulum', 'mulai_menjabat' => '2026-01-01',
+        ]);
+        app(DokumenService::class)->approveDanGenerate($pengajuan->fresh(), $admin);
+        $this->assertSame('Koordinator Kurikulum', $pengajuan->dokumen()->where('jenis', 'nota_permintaan')->firstOrFail()->payload['koordinator']['nama']);
+    }
+
+    public function test_pengajuan_tanpa_divisi_menyimpan_nama_pemohon_untuk_nota(): void
+    {
+        $sekolah = $this->sekolah();
+        $operator = $this->user($sekolah, 'op.pemohon');
+        $admin = $this->user($sekolah, 'admin.pemohon', 'admin_kcd');
+        $this->lengkapiPejabat($sekolah);
+        $pengajuan = $this->submittedPengajuan($sekolah, $operator);
+        app(DokumenService::class)->approveDanGenerate($pengajuan, $admin);
+
+        $this->assertSame($operator->name, $pengajuan->dokumen()->where('jenis', 'nota_permintaan')->firstOrFail()->payload['koordinator']['nama']);
     }
 
     public function test_reprint_tetap_memakai_snapshot_meski_pejabat_ganti(): void

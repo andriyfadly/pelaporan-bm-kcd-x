@@ -7,6 +7,7 @@ use App\Http\Controllers\Controller;
 use App\Models\DistribusiBhp\BatchDokumen;
 use App\Models\DistribusiBhp\Dokumen;
 use App\Models\DistribusiBhp\Pengajuan;
+use App\Models\Master\Sekolah;
 use App\Services\DistribusiBhp\DokumenService;
 use App\Services\DistribusiBhp\SettingsService;
 use App\Services\DistribusiBhp\StokService;
@@ -15,6 +16,7 @@ use App\Support\DistribusiBhp\SumberDana;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use InvalidArgumentException;
@@ -86,6 +88,56 @@ class DokumenController extends Controller
         $pdf = $this->render($pengajuan, $dokumen);
 
         return $pdf->download($this->safeFilename($dokumen->nomor));
+    }
+
+    public function stokOpname(Request $request): RedirectResponse
+    {
+        $sekolahId = $this->resolveSekolahIdWajib($request);
+        $validated = $request->validate(['tanggal' => ['required', 'date', 'before_or_equal:today']]);
+        $sumberDana = SumberDana::pilih();
+
+        try {
+            $dokumen = $this->dokumenService->generateStokOpname($sekolahId, $sumberDana, $validated['tanggal']);
+        } catch (InvalidArgumentException|RuntimeException $e) {
+            return back()->with('error', $e->getMessage());
+        }
+
+        $tanggal = Carbon::parse($validated['tanggal']);
+
+        return redirect()->route('distribusi-bhp.'.strtolower($sumberDana).'.laporan.stok-opname', [
+            'tahun' => $tanggal->year,
+            'bulan' => $tanggal->month,
+            'sekolah_id' => $sekolahId,
+        ])->with('success', "Stok Opname {$dokumen->nomor} tersedia pada arsip periode dokumen.");
+    }
+
+    public function stokOpnamePdf(Request $request, Dokumen $dokumen): Response
+    {
+        $sekolahId = $this->resolveSekolahId($request);
+        abort_unless($dokumen->jenis === 'stok_opname', 404);
+        $pemilik = $dokumen->sekolah_id ?? $dokumen->pengajuan?->sekolah_id;
+        abort_if($pemilik === null || ($sekolahId !== null && $pemilik !== $sekolahId), 403);
+
+        if ($dokumen->pengajuan !== null) {
+            return $this->pdf($request, $dokumen->pengajuan, $dokumen);
+        }
+
+        $sekolah = Sekolah::findOrFail($pemilik);
+        $penandatangan = $dokumen->payload['penandatangan'] ?? [];
+
+        return $this->loadPdf('stok_opname', $dokumen->sumber_dana, self::VIEW['stok_opname'], [
+            'judul' => self::JUDUL['stok_opname'],
+            'dokumen' => $dokumen,
+            'pengajuan' => null,
+            'sekolah' => $sekolah->nama_sekolah,
+            'alamat' => $sekolah->alamat ?? '',
+            'telepon' => $sekolah->telepon ?? '',
+            'website' => $sekolah->website ?? '',
+            'email' => $sekolah->email ?? '',
+            'kodePos' => $sekolah->kode_pos ?? '',
+            'penandatangan' => $penandatangan,
+            'labelJabatan' => $this->labelJabatan($dokumen, $pemilik),
+        ])->download($this->safeFilename($dokumen->nomor));
     }
 
     public function batch(Request $request, Pengajuan $pengajuan): Response
@@ -210,9 +262,22 @@ class DokumenController extends Controller
             'pemohon' => $pengajuan->pemohon->name ?? '-',
             'koordinator' => $dokumen->payload['koordinator'] ?? null,
             'penandatangan' => $dokumen->payload['penandatangan'] ?? [],
-            'labelJabatan' => $this->penugasan->labelPenandatangan((string) $pengajuan->sekolah_id),
-            'settings' => $this->settings->get($pengajuan->sumber_dana),
+            'labelJabatan' => $this->labelJabatan($dokumen, (string) $pengajuan->sekolah_id),
+            'settings' => $this->settings->get($pengajuan->sumber_dana, (string) $pengajuan->sekolah_id),
         ]);
+    }
+
+    /** @return array<string, string> */
+    private function labelJabatan(Dokumen $dokumen, string $sekolahId): array
+    {
+        $labels = $this->penugasan->labelPenandatangan($sekolahId);
+        foreach ($dokumen->payload['penandatangan'] ?? [] as $kode => $pejabat) {
+            if (is_array($pejabat) && is_string($pejabat['jabatan'] ?? null) && trim($pejabat['jabatan']) !== '') {
+                $labels[$kode] = $pejabat['jabatan'];
+            }
+        }
+
+        return $labels;
     }
 
     /** Load PDF dengan paper/orientasi hardcode per jenis. */

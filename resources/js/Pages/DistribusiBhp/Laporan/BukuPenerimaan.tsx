@@ -1,4 +1,5 @@
 import { Head, usePage } from '@inertiajs/react';
+import { useState } from 'react';
 import AppLayout from '@/Layouts/AppLayout';
 import EmptyState from '@/Components/EmptyState';
 import PeriodeFilter, { periodeQuery, type PeriodeValue } from '@/Components/PeriodeFilter';
@@ -35,6 +36,7 @@ export default function BukuPenerimaan({
     const total = items.reduce((jumlah, row) => jumlah + row.nilai_total, 0);
     const { auth } = usePage<{ auth: { user: { permissions: string[] } } }>().props;
     const canCetak = auth.user.permissions.includes('cetak-dokumen-bhp');
+    const [memuat, setMemuat] = useState<boolean>(false);
 
     return (
         <AppLayout title={jenisLabel}>
@@ -47,8 +49,8 @@ export default function BukuPenerimaan({
                         <p className="text-sm text-slate-500">Barang masuk pada {periode.label}. Pilih bulan atau tahun lain untuk melihat periode berbeda.</p>
                     </div>
                     <div className="flex w-full flex-wrap items-end gap-3 sm:w-auto">
-                        <PeriodeFilter path={`${prefix}/laporan/buku-penerimaan`} periode={periode} sumberDana={sumberDana} />
-                        {canCetak && items.length > 0 && <>
+                        <PeriodeFilter path={`${prefix}/laporan/buku-penerimaan`} periode={periode} sumberDana={sumberDana} onLoadingChange={setMemuat} />
+                        {canCetak && items.length > 0 && !memuat && <>
                         <a
                             href={`${prefix}/laporan/export?${query}`}
                             className="inline-flex min-h-10 items-center justify-center gap-2 px-4 rounded-xl text-sm font-semibold bg-emerald-600 text-white hover:bg-emerald-700"

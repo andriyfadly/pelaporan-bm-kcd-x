@@ -11,6 +11,7 @@ use App\Models\DistribusiBhp\PenerimaanDetail;
 use App\Services\DistribusiBhp\SaldoAwalService;
 use App\Support\DistribusiBhp\SumberDana;
 use Illuminate\Database\QueryException;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
@@ -97,7 +98,7 @@ class SaldoAwalController extends Controller
                     ->orderByDesc('periode_tahun')
                     ->pluck('periode_tahun')
                     ->values(),
-                'barang' => Barang::orderBy('nama_barang')->get(['id', 'kode_barang', 'nama_barang', 'satuan']),
+                'barang' => Barang::milik($sekolahId)->orderBy('nama_barang')->get(['id', 'kode_barang', 'nama_barang', 'satuan']),
             ]);
         });
     }
@@ -123,7 +124,7 @@ class SaldoAwalController extends Controller
 
         SumberDana::dengan($sumberDana, function () use ($validated, $sekolahId, $request, $sumberDana) {
             $barangIds = collect($validated['details'])->pluck('barang_id')->all();
-            $barangs = Barang::whereIn('id', $barangIds)->get()->keyBy('id');
+            $barangs = Barang::milik($sekolahId)->whereIn('id', $barangIds)->get()->keyBy('id');
 
             foreach ($validated['details'] as $index => $detail) {
                 if (! $barangs->has($detail['barang_id'])) {
@@ -181,7 +182,17 @@ class SaldoAwalController extends Controller
      * Kolom (index berbasis 0): [0] Kode Barang*, [1] Jumlah*, [2] Harga Satuan*,
      * [3] Merek/Tipe, [4] Keterangan. Baris 1 = header, dilewati.
      */
-    public function import(Request $request): RedirectResponse
+    public function import(Request $request): RedirectResponse|JsonResponse
+    {
+        return $this->impor($request, false);
+    }
+
+    public function previewImport(Request $request): JsonResponse|RedirectResponse
+    {
+        return $this->impor($request, true);
+    }
+
+    private function impor(Request $request, bool $preview): RedirectResponse|JsonResponse
     {
         $validated = $request->validate([
             'file' => 'required|file|max:10240|mimes:xlsx,xls',
@@ -193,142 +204,171 @@ class SaldoAwalController extends Controller
         $sekolahId = $this->resolveSekolahIdWajib($request);
         $sumberDana = SumberDana::normalisasi($validated['sumber_dana']);
         $periode = (int) $validated['periode_tahun'];
-        SumberDana::setAktif($sumberDana);
 
-        try {
-            $rows = Excel::toCollection(null, $request->file('file'))->first();
-        } catch (Throwable) {
-            return back()->with('error', 'Berkas tidak dapat dibaca. Pastikan format .xlsx atau .xls yang valid.');
-        }
+        return SumberDana::dengan($sumberDana, function () use ($request, $preview, $sekolahId, $sumberDana, $periode): RedirectResponse|JsonResponse {
 
-        $dataRows = $rows instanceof Collection ? $rows->slice(1)->values() : collect();
-
-        // ponytail: batas 2000 baris per import, naikkan jika kebutuhan riil melebihi
-        if ($dataRows->count() > 2000) {
-            return back()->with('error', 'Berkas terlalu besar: maksimal 2000 baris data per impor.');
-        }
-
-        // Buang baris yang benar-benar kosong (trailing blank row umum di Excel).
-        $dataRows = $dataRows
-            ->filter(fn ($row): bool => collect($row)->contains(fn ($v): bool => trim((string) $v) !== ''))
-            ->values();
-
-        if ($dataRows->isEmpty()) {
-            return back()->with('error', 'Berkas tidak berisi data untuk diimpor.');
-        }
-
-        // Pre-validasi semua baris sebelum menyentuh DB (all-or-nothing).
-        $errors = [];
-        $kodeList = $dataRows->pluck(0)->map(fn ($v) => trim((string) $v))->filter()->unique()->values();
-        $barangPerKode = Barang::whereIn('kode_barang', $kodeList)
-            ->get()
-            ->keyBy(fn (Barang $b): string => (string) $b->kode_barang);
-
-        // Set barang yang sudah punya saldo awal periode ini, diambil SEKALI
-        // (bukan query per baris berkas).
-        $sudahAdaSet = $this->saldoAwal->barangSudahAda($sekolahId, $sumberDana, $periode);
-
-        $terlihat = [];
-        $hargaPerBaris = [];
-        foreach ($dataRows as $i => $row) {
-            $noBaris = $i + 2;
-            // Nilai mentah (bisa float/int dari sel numerik Excel) — jangan
-            // di-cast ke string sebelum validasi angka, agar 1.5 tetap terlihat
-            // sebagai desimal, bukan "15".
-            $raw = fn (int $idx): mixed => $row[$idx] ?? null;
-            $get = fn (int $idx): string => trim((string) ($raw($idx) ?? ''));
-
-            $kode = $get(0);
-            $barang = $kode !== '' ? $barangPerKode->get($kode) : null;
-
-            if ($kode === '') {
-                $errors[] = "Baris {$noBaris}: Kode Barang wajib diisi.";
-
-                continue;
+            try {
+                $rows = Excel::toCollection(null, $request->file('file'))->first();
+            } catch (Throwable) {
+                return $this->gagalImpor('Berkas tidak dapat dibaca. Pastikan format .xlsx atau .xls yang valid.', $preview, $sumberDana, $periode);
             }
 
-            if (! $barang) {
-                $errors[] = "Baris {$noBaris}: Kode Barang \"{$kode}\" tidak ditemukan di master barang.";
+            $dataRows = $rows instanceof Collection ? $rows->slice(1)->values() : collect();
 
-                continue;
+            // ponytail: batas 2000 baris per import, naikkan jika kebutuhan riil melebihi
+            if ($dataRows->count() > 2000) {
+                return $this->gagalImpor('Berkas terlalu besar: maksimal 2000 baris data per impor.', $preview, $sumberDana, $periode);
             }
 
-            if (isset($terlihat[$barang->id])) {
-                $errors[] = "Baris {$noBaris}: Barang \"{$barang->nama_barang}\" muncul lebih dari satu kali di berkas.";
+            // Buang baris yang benar-benar kosong (trailing blank row umum di Excel).
+            $dataRows = $dataRows->filter(fn ($row): bool => collect($row)->contains(fn ($v): bool => trim((string) $v) !== ''));
 
-                continue;
-            }
-            $terlihat[$barang->id] = true;
-
-            if (isset($sudahAdaSet[$barang->id])) {
-                $errors[] = "Baris {$noBaris}: Saldo awal \"{$barang->nama_barang}\" periode {$periode} sudah ada.";
+            if ($dataRows->isEmpty()) {
+                return $this->gagalImpor('Berkas tidak berisi data untuk diimpor.', $preview, $sumberDana, $periode);
             }
 
-            if (! $this->angkaBulat($raw(1))) {
-                $errors[] = "Baris {$noBaris}: Jumlah harus berupa bilangan bulat.";
-            } elseif ((int) $this->normalisasiAngka($raw(1)) <= 0) {
-                $errors[] = "Baris {$noBaris}: Jumlah harus lebih dari 0.";
+            // Pre-validasi semua baris sebelum menyentuh DB (all-or-nothing).
+            $errors = [];
+            $kodeList = $dataRows->pluck(0)->map(fn ($v) => trim((string) $v))->filter()->unique()->values();
+            $barangPerKode = Barang::milik($sekolahId)->whereIn('kode_barang', $kodeList)
+                ->get()
+                ->keyBy(fn (Barang $b): string => (string) $b->kode_barang);
+
+            // Set barang yang sudah punya saldo awal periode ini, diambil SEKALI
+            // (bukan query per baris berkas).
+            $sudahAdaSet = $this->saldoAwal->barangSudahAda($sekolahId, $sumberDana, $periode);
+
+            $terlihat = [];
+            $hargaPerBaris = [];
+            foreach ($dataRows as $i => $row) {
+                $noBaris = $i + 2;
+                // Nilai mentah (bisa float/int dari sel numerik Excel) — jangan
+                // di-cast ke string sebelum validasi angka, agar 1.5 tetap terlihat
+                // sebagai desimal, bukan "15".
+                $raw = fn (int $idx): mixed => $row[$idx] ?? null;
+                $get = fn (int $idx): string => trim((string) ($raw($idx) ?? ''));
+
+                $kode = $get(0);
+                $barang = $kode !== '' ? $barangPerKode->get($kode) : null;
+
+                if ($kode === '') {
+                    $errors[] = "Baris {$noBaris}: Kode Barang wajib diisi.";
+
+                    continue;
+                }
+
+                if (! $barang) {
+                    $errors[] = "Baris {$noBaris}: Kode Barang \"{$kode}\" tidak ditemukan di master barang.";
+
+                    continue;
+                }
+
+                if (isset($terlihat[$barang->id])) {
+                    $errors[] = "Baris {$noBaris}: Barang \"{$barang->nama_barang}\" muncul lebih dari satu kali di berkas.";
+
+                    continue;
+                }
+                $terlihat[$barang->id] = true;
+
+                if (isset($sudahAdaSet[$barang->id])) {
+                    $errors[] = "Baris {$noBaris}: Saldo awal \"{$barang->nama_barang}\" periode {$periode} sudah ada.";
+                }
+
+                if (! $this->angkaBulat($raw(1))) {
+                    $errors[] = "Baris {$noBaris}: Jumlah harus berupa bilangan bulat.";
+                } elseif ((int) $this->normalisasiAngka($raw(1)) <= 0) {
+                    $errors[] = "Baris {$noBaris}: Jumlah harus lebih dari 0.";
+                }
+
+                if (! $this->angkaBulat($raw(2))) {
+                    $errors[] = "Baris {$noBaris}: Harga Satuan wajib berupa bilangan bulat (tanpa desimal).";
+                } elseif ((int) $this->normalisasiAngka($raw(2)) < 0) {
+                    $errors[] = "Baris {$noBaris}: Harga Satuan tidak boleh negatif.";
+                }
+                foreach ([3 => 'Merek/Tipe', 4 => 'Keterangan'] as $kolom => $label) {
+                    if (mb_strlen($get($kolom)) > 255) {
+                        $errors[] = "Baris {$noBaris}: {$label} maksimal 255 karakter.";
+                    }
+                }
+
+                // Nilai total dihitung dari angka yang sudah dinormalisasi agar tidak
+                // ada selisih antara yang divalidasi dan yang disimpan.
+                $hargaPerBaris[$i] = (int) $this->normalisasiAngka($raw(2));
             }
 
-            if (! $this->angkaBulat($raw(2))) {
-                $errors[] = "Baris {$noBaris}: Harga Satuan wajib berupa bilangan bulat (tanpa desimal).";
-            } elseif ((int) $this->normalisasiAngka($raw(2)) < 0) {
-                $errors[] = "Baris {$noBaris}: Harga Satuan tidak boleh negatif.";
+            if ($preview) {
+                $barisPratinjau = [];
+                foreach ($dataRows as $i => $row) {
+                    $noBaris = $i + 2;
+                    $kode = trim((string) ($row[0] ?? ''));
+                    $barang = $barangPerKode->get($kode);
+                    $barisPratinjau[] = [
+                        'baris' => $noBaris,
+                        'kolom' => [$kode, $barang->nama_barang ?? '', $this->angkaBulat($row[1] ?? null) ? $this->normalisasiAngka($row[1]) : (string) ($row[1] ?? ''), $this->angkaBulat($row[2] ?? null) ? $this->normalisasiAngka($row[2]) : (string) ($row[2] ?? ''), trim((string) ($row[3] ?? '')), trim((string) ($row[4] ?? ''))],
+                        'aksi' => 'Tambah saldo awal tahun '.$periode,
+                        'errors' => array_values(array_filter($errors, fn (string $pesan): bool => str_starts_with($pesan, "Baris {$noBaris}:"))),
+                    ];
+                }
+
+                return response()->json(['valid' => $errors === [], 'sumber_dana' => $sumberDana, 'periode_tahun' => $periode, 'rows' => $barisPratinjau, 'errors' => $errors]);
             }
 
-            // Nilai total dihitung dari angka yang sudah dinormalisasi agar tidak
-            // ada selisih antara yang divalidasi dan yang disimpan.
-            $hargaPerBaris[$i] = (int) $this->normalisasiAngka($raw(2));
-        }
+            if ($errors !== []) {
+                $ringkasan = count($errors) > 5
+                    ? implode(' ', array_slice($errors, 0, 5)).' (dan '.(count($errors) - 5).' kesalahan lain)'
+                    : implode(' ', $errors);
 
-        if ($errors !== []) {
-            $ringkasan = count($errors) > 5
-                ? implode(' ', array_slice($errors, 0, 5)).' (dan '.(count($errors) - 5).' kesalahan lain)'
-                : implode(' ', $errors);
-
-            return back()->with('error', "Impor dibatalkan, tidak ada data tersimpan. {$ringkasan}");
-        }
-
-        $details = [];
-        $barangs = [];
-        foreach ($dataRows as $i => $row) {
-            $get = fn (int $idx): string => trim((string) ($row[$idx] ?? ''));
-            /** @var Barang $barang */
-            $barang = $barangPerKode->get($get(0));
-
-            $barangs[$barang->id] = $barang;
-            $details[] = [
-                'barang_id' => $barang->id,
-                'jumlah' => (int) $this->normalisasiAngka($row[1] ?? null),
-                'harga_satuan' => $hargaPerBaris[$i],
-                'merek_type' => $get(3) ?: null,
-                'keterangan' => $get(4) ?: null,
-            ];
-        }
-
-        try {
-            $this->saldoAwal->create(
-                ['sumber_dana' => $sumberDana, 'periode_tahun' => $periode],
-                $sekolahId,
-                $request->user(),
-                $details,
-                $barangs,
-            );
-        } catch (ValidationException $e) {
-            return back()->with('error', 'Impor dibatalkan, tidak ada data tersimpan. '.collect($e->errors())->flatten()->first());
-        } catch (QueryException $e) {
-            // Partial unique index saldo awal menangkap race concurrent:
-            // pemenang insert sukses, yang kalah dapat violation.
-            if ($e->getCode() === '23505') {
-                return back()->with('error', 'Impor dibatalkan: saldo awal untuk periode '.$periode.' sudah ada (kemungkinan dibuat oleh proses lain).');
+                return back()->with('error', "Impor dibatalkan, tidak ada data tersimpan. {$ringkasan}");
             }
 
-            throw $e;
-        }
+            $details = [];
+            $barangs = [];
+            foreach ($dataRows as $i => $row) {
+                $get = fn (int $idx): string => trim((string) ($row[$idx] ?? ''));
+                /** @var Barang $barang */
+                $barang = $barangPerKode->get($get(0));
 
-        return redirect()
-            ->route('distribusi-bhp.'.strtolower($sumberDana).'.saldo-awal.index', ['periode' => $periode])
-            ->with('success', count($details).' barang saldo awal berhasil diimpor.');
+                $barangs[$barang->id] = $barang;
+                $details[] = [
+                    'barang_id' => $barang->id,
+                    'jumlah' => (int) $this->normalisasiAngka($row[1] ?? null),
+                    'harga_satuan' => $hargaPerBaris[$i],
+                    'merek_type' => $get(3) ?: null,
+                    'keterangan' => $get(4) ?: null,
+                ];
+            }
+
+            try {
+                $this->saldoAwal->create(
+                    ['sumber_dana' => $sumberDana, 'periode_tahun' => $periode],
+                    $sekolahId,
+                    $request->user(),
+                    $details,
+                    $barangs,
+                );
+            } catch (ValidationException $e) {
+                return back()->with('error', 'Impor dibatalkan, tidak ada data tersimpan. '.collect($e->errors())->flatten()->first());
+            } catch (QueryException $e) {
+                // Partial unique index saldo awal menangkap race concurrent:
+                // pemenang insert sukses, yang kalah dapat violation.
+                if ($e->getCode() === '23505') {
+                    return back()->with('error', 'Impor dibatalkan: saldo awal untuk periode '.$periode.' sudah ada (kemungkinan dibuat oleh proses lain).');
+                }
+
+                throw $e;
+            }
+
+            return redirect()
+                ->route('distribusi-bhp.'.strtolower($sumberDana).'.saldo-awal.index', ['periode' => $periode])
+                ->with('success', count($details).' barang saldo awal berhasil diimpor.');
+        });
+    }
+
+    private function gagalImpor(string $pesan, bool $preview, string $sumberDana, int $periode): RedirectResponse|JsonResponse
+    {
+        return $preview
+            ? response()->json(['valid' => false, 'sumber_dana' => $sumberDana, 'periode_tahun' => $periode, 'rows' => [], 'errors' => [$pesan]])
+            : back()->with('error', $pesan);
     }
 
     public function template(Request $request): BinaryFileResponse
@@ -341,7 +381,8 @@ class SaldoAwalController extends Controller
         }
         $sumberDana = SumberDana::normalisasi($diminta ?? SumberDana::pilih());
 
-        $contoh = SumberDana::dengan($sumberDana, fn () => Barang::orderBy('nama_barang')
+        $sekolahId = $this->resolveSekolahIdWajib($request);
+        $contoh = SumberDana::dengan($sumberDana, fn () => Barang::milik($sekolahId)->orderBy('nama_barang')
             ->limit(3)
             ->get()
             ->map(fn (Barang $b): array => [

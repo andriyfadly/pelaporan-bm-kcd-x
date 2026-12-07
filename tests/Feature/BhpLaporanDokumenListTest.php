@@ -143,6 +143,15 @@ class BhpLaporanDokumenListTest extends TestCase
             ->assertInertia(fn ($page) => $page->has('items.data', 0));
     }
 
+    public function test_filter_arsip_transaksi_mengikuti_bulan_dan_tahun_dokumen(): void
+    {
+        $this->actingAs($this->operator)
+            ->get(route('distribusi-bhp.bos.laporan.bap', ['tahun' => 2026, 'bulan' => 7]))
+            ->assertInertia(fn ($page) => $page->has('items.data', 1)->where('semuaPeriode', false));
+        $this->get(route('distribusi-bhp.bos.laporan.bap', ['tahun' => 2026, 'bulan' => 8]))
+            ->assertInertia(fn ($page) => $page->has('items.data', 0));
+    }
+
     public function test_export_pengeluaran_memakai_periode_dan_nomor_nota(): void
     {
         $response = $this->actingAs($this->operator)->get(route('distribusi-bhp.bos.laporan.export', [

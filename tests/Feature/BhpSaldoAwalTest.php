@@ -12,6 +12,7 @@ use App\Services\DistribusiBhp\StokService;
 use Database\Seeders\PeranDanHakAksesSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
 use PhpOffice\PhpSpreadsheet\Cell\Coordinate;
 use PhpOffice\PhpSpreadsheet\Cell\DataType;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
@@ -47,9 +48,10 @@ class BhpSaldoAwalTest extends TestCase
         return $user;
     }
 
-    private function barang(string $sumberDana = 'BOS', string $nama = 'Kertas HVS', ?string $kode = null): Barang
+    private function barang(string $sumberDana = 'BOS', string $nama = 'Kertas HVS', ?string $kode = null, ?Sekolah $sekolah = null): Barang
     {
         return Barang::create([
+            'sekolah_id' => $sekolah?->id,
             'kode_barang' => $kode ?? '1.1.7.09.'.substr(md5($nama), 0, 6),
             'nama_barang' => $nama,
             'satuan' => 'Rim',
@@ -125,9 +127,10 @@ class BhpSaldoAwalTest extends TestCase
 
     public function test_store_saldo_awal_wajib_periode(): void
     {
-        $barang = $this->barang();
+        $sekolah = $this->sekolah();
+        $barang = $this->barang('BOS', 'Kertas HVS', null, $sekolah);
 
-        $this->actingAs($this->operator($this->sekolah()))
+        $this->actingAs($this->operator($sekolah))
             ->post(route('distribusi-bhp.bos.saldo-awal.store'), [
                 'sumber_dana' => 'BOS',
                 'details' => [['barang_id' => $barang->id, 'jumlah' => 5, 'harga_satuan' => 1000]],
@@ -139,9 +142,10 @@ class BhpSaldoAwalTest extends TestCase
 
     public function test_store_saldo_awal_menolak_barang_beda_sumber_dana(): void
     {
-        $barang = $this->barang('BOPD');
+        $sekolah = $this->sekolah();
+        $barang = $this->barang('BOPD', 'Kertas HVS', null, $sekolah);
 
-        $this->actingAs($this->operator($this->sekolah()))
+        $this->actingAs($this->operator($sekolah))
             ->post(route('distribusi-bhp.bos.saldo-awal.store'), [
                 'sumber_dana' => 'BOS',
                 'periode_tahun' => 2026,
@@ -536,9 +540,10 @@ class BhpSaldoAwalTest extends TestCase
 
     public function test_template_dapat_diunduh_berisi_kode_barang_sumber_dana(): void
     {
-        $barang = $this->barang('BOS', 'Pulpen Biru');
+        $sekolah = $this->sekolah();
+        $barang = $this->barang('BOS', 'Pulpen Biru', null, $sekolah);
 
-        $response = $this->actingAs($this->operator($this->sekolah()))
+        $response = $this->actingAs($this->operator($sekolah))
             ->get(route('distribusi-bhp.bos.saldo-awal.template'));
 
         $response->assertOk();
@@ -908,7 +913,8 @@ class BhpSaldoAwalTest extends TestCase
         $sekolahA = $this->sekolah('SMKN Import A');
         $sekolahB = $this->sekolah('SMKN Import B');
         $operatorB = $this->operator($sekolahB, 'op.import.b');
-        $barang = $this->barang('BOS', 'Kertas HVS');
+        $barangA = $this->barang('BOS', 'Kertas HVS', null, $sekolahA);
+        $barangB = $this->barang('BOS', 'Kertas HVS B', null, $sekolahB);
 
         // Sekolah A sudah punya saldo awal periode 2026 untuk barang yang sama.
         $operatorA = $this->operator($sekolahA, 'op.import.a');
@@ -916,14 +922,14 @@ class BhpSaldoAwalTest extends TestCase
             ->post(route('distribusi-bhp.bos.saldo-awal.store'), [
                 'sumber_dana' => 'BOS',
                 'periode_tahun' => 2026,
-                'details' => [['barang_id' => $barang->id, 'jumlah' => 5, 'harga_satuan' => 1000]],
+                'details' => [['barang_id' => $barangA->id, 'jumlah' => 5, 'harga_satuan' => 1000]],
             ])
             ->assertRedirect();
 
         // Sekolah B tetap boleh import periode yang sama.
         $file = $this->xlsx([
             ['Kode Barang*', 'Jumlah*', 'Harga Satuan*', 'Merek/Tipe', 'Keterangan'],
-            [$barang->kode_barang, 7, 1000, '', ''],
+            [$barangB->kode_barang, 7, 1000, '', ''],
         ]);
 
         $this->actingAs($operatorB)
@@ -939,5 +945,59 @@ class BhpSaldoAwalTest extends TestCase
                 ->has('items', 1)
                 ->where('stats.total_unit', 7)
             );
+    }
+
+    public function test_preview_saldo_awal_read_only_terisolasi_dan_commit_memvalidasi_ulang(): void
+    {
+        $sekolah = $this->sekolah('Sekolah Preview');
+        $lain = $this->sekolah('Sekolah Lain');
+        $operator = $this->operator($sekolah);
+        $barang = $this->barang('BOS', 'Barang Preview');
+        $rows = [['Kode Barang', 'Jumlah', 'Harga Satuan', 'Merek/Tipe', 'Keterangan'], [$barang->kode_barang, 7, 1000, 'Merek', 'Catatan']];
+        $audit = DB::table('activity_log')->count();
+
+        $this->actingAs($operator)->postJson(route('distribusi-bhp.bos.saldo-awal.import.preview'), ['file' => $this->xlsx($rows), 'sekolah_id' => $lain->id] + $this->import())
+            ->assertJsonPath('valid', true)->assertJsonPath('periode_tahun', 2026)->assertJsonPath('rows.0.kolom.2', '7');
+        $this->assertSame(0, Penerimaan::count());
+        $this->assertSame(0, PenerimaanDetail::count());
+        $this->assertSame($audit, DB::table('activity_log')->count());
+
+        $this->actingAs($operator)->post(route('distribusi-bhp.bos.saldo-awal.import'), ['file' => $this->xlsx($rows), 'sekolah_id' => $lain->id] + $this->import())->assertSessionHas('success');
+        $this->assertSame($sekolah->id, Penerimaan::firstOrFail()->sekolah_id);
+        $this->actingAs($operator)->post(route('distribusi-bhp.bos.saldo-awal.import'), ['file' => $this->xlsx($rows)] + $this->import())->assertSessionHas('error');
+        $this->assertSame(1, PenerimaanDetail::count());
+        $this->assertSame(7, PenerimaanDetail::firstOrFail()->jumlah);
+    }
+
+    public function test_preview_saldo_awal_bopd_dan_nomor_baris_asli(): void
+    {
+        $operator = $this->operator($this->sekolah());
+        $barang = $this->barang('BOPD', 'Barang BOPD Preview');
+        $header = ['Kode Barang', 'Jumlah', 'Harga Satuan', 'Merek/Tipe', 'Keterangan'];
+        $rows = [$header, [$barang->kode_barang, 5, 1000, '', '']];
+        $this->actingAs($operator)->postJson(route('distribusi-bhp.bopd.saldo-awal.import.preview'), ['file' => $this->xlsx($rows)] + $this->import('BOPD'))->assertJsonPath('valid', true)->assertJsonPath('sumber_dana', 'BOPD');
+        $this->actingAs($operator)->postJson(route('distribusi-bhp.bos.saldo-awal.import.preview'), ['file' => $this->xlsx($rows)] + $this->import())->assertJsonPath('valid', false);
+        $file = $this->xlsx([$header, ['', '', '', '', ''], [$barang->kode_barang, 1.5, 'teks', str_repeat('x', 256), '']]);
+        $this->actingAs($operator)->postJson(route('distribusi-bhp.bopd.saldo-awal.import.preview'), ['file' => $file] + $this->import('BOPD'))->assertJsonPath('valid', false)->assertJsonPath('rows.0.baris', 3)->assertJsonCount(3, 'rows.0.errors');
+        $this->assertSame(0, Penerimaan::sumberDana('BOPD')->count());
+    }
+
+    public function test_preview_saldo_awal_memerlukan_auth_izin_sekolah_dan_batas_input(): void
+    {
+        $url = route('distribusi-bhp.bos.saldo-awal.import.preview');
+        $this->post($url)->assertRedirect(route('login'));
+        $operator = $this->operator($this->sekolah());
+        $operator->syncRoles(['bendahara_sekolah']);
+        $this->actingAs($operator)->postJson($url, $this->import())->assertForbidden();
+        $operator->syncRoles(['operator_sekolah']);
+        $this->actingAs($operator)->postJson($url, ['file' => UploadedFile::fake()->createWithContent('bad.xlsx', 'bad')] + $this->import())->assertJsonPath('valid', false)->assertJsonPath('errors.0', 'Berkas tidak dapat dibaca. Pastikan format .xlsx atau .xls yang valid.');
+        $header = ['Kode Barang', 'Jumlah', 'Harga Satuan'];
+        $this->actingAs($operator)->postJson($url, ['file' => $this->xlsx([$header])] + $this->import('BOS', 2101))->assertUnprocessable()->assertJsonValidationErrors('periode_tahun');
+        $rows = [$header, ...array_fill(0, 2001, ['tidak-ada', 1, 1])];
+        $this->actingAs($operator)->postJson($url, ['file' => $this->xlsx($rows)] + $this->import())->assertJsonPath('valid', false)->assertJsonPath('errors.0', 'Berkas terlalu besar: maksimal 2000 baris data per impor.');
+        $this->actingAs($operator)->postJson($url, ['file' => UploadedFile::fake()->create('big.xlsx', 10241)] + $this->import())->assertUnprocessable()->assertJsonValidationErrors('file');
+        $operator->update(['sekolah_id' => null]);
+        $this->actingAs($operator->fresh())->postJson($url, ['file' => $this->xlsx([$header])] + $this->import())->assertForbidden();
+        $this->assertSame(0, Penerimaan::count());
     }
 }

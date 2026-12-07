@@ -21,10 +21,8 @@ use Illuminate\Support\Collection;
  * tanggal efektif penerimaan (saldo awal = 1 Januari periode, lalu BAST,
  * titimangsa, tanggal input), tie-break tanggal input dan id.
  *
- * Pemakaian diurutkan menurut tanggal bisnis pengajuan yang sudah approved.
- * Dua pengajuan bertanggal sama tidak saling melihat (keduanya menilai dari
- * layer yang sama); kuantitasnya tetap divalidasi stok, jadi yang bisa berbeda
- * hanya nilai pada kasus itu, bukan saldo.
+ * Pemakaian mencakup pengajuan yang sudah approved sampai tanggal bisnisnya,
+ * termasuk tanggal yang sama. Approval diserialkan oleh kunci barang.
  */
 class FifoService
 {
@@ -213,10 +211,10 @@ class FifoService
                 ->when($sekolahId !== null, fn ($w) => $w->where('sekolah_id', $sekolahId))
                 ->when($sampai !== null, fn ($w) => $w->efektifSampai($sampai))
                 ->when($sebelumTanggal !== null, fn ($w) => $w->where(fn ($x) => $x
-                    ->whereDate('tanggal', '<', $sebelumTanggal->toDateString())
+                    ->whereDate('tanggal', '<=', $sebelumTanggal->toDateString())
                     ->orWhere(fn ($y) => $y
                         ->whereNull('tanggal')
-                        ->whereDate('created_at', '<', $sebelumTanggal->toDateString())))))
+                        ->whereDate('created_at', '<=', $sebelumTanggal->toDateString())))))
             ->sum('jumlah_disetujui'));
     }
 

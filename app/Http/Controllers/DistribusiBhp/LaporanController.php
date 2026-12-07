@@ -100,7 +100,7 @@ class LaporanController extends Controller
                 'label' => $periode->label(),
             ],
             'kartu' => $barangId !== '' ? $this->laporan->kartuPersediaan($barangId, $sumberDana, $sekolahId, $periode) : null,
-            'daftarBarang' => Barang::orderBy('nama_barang')->get(['id', 'kode_barang', 'nama_barang']),
+            'daftarBarang' => Barang::milik($sekolahId)->orderBy('nama_barang')->get(['id', 'kode_barang', 'nama_barang']),
         ]));
     }
 
@@ -117,15 +117,24 @@ class LaporanController extends Controller
     {
         $sekolahId = $this->resolveSekolahId($request);
         $label = self::LABEL[$jenis] ?? $jenis;
+        $validated = $request->validate($this->aturanPeriode());
+        $periode = Periode::dari(
+            isset($validated['tahun']) ? (int) $validated['tahun'] : null,
+            isset($validated['bulan']) ? (int) $validated['bulan'] : null,
+        );
+        $semuaPeriode = ! $request->filled('tahun') && ! $request->filled('bulan');
 
-        return SumberDana::dengan($sumberDana, function () use ($sekolahId, $jenis, $label, $sumberDana): Response {
+        return SumberDana::dengan($sumberDana, function () use ($request, $sekolahId, $jenis, $label, $sumberDana, $periode, $semuaPeriode): Response {
             $items = Dokumen::query()
                 ->with([
                     'pengajuan:id,tanggal,nomor_pengajuan,divisi_id,sekolah_id',
                     'pengajuan.dokumen:id,bhp_pengajuan_id,jenis,nomor',
                 ])
                 ->where('jenis', $jenis)
-                ->when($sekolahId !== null, fn ($q) => $q->whereHas('pengajuan', fn ($w) => $w->where('sekolah_id', $sekolahId)))
+                ->when($sekolahId !== null, fn ($q) => $q->where(fn ($w) => $w
+                    ->where('sekolah_id', $sekolahId)
+                    ->orWhereHas('pengajuan', fn ($p) => $p->where('sekolah_id', $sekolahId))))
+                ->when(! $semuaPeriode, fn ($q) => $q->whereBetween('tanggal_titimangsa', [$periode->mulai->toDateString(), $periode->sampai()]))
                 ->orderByDesc('tanggal_titimangsa')
                 ->orderByDesc('created_at')
                 ->paginate(50)
@@ -150,6 +159,10 @@ class LaporanController extends Controller
                 'jenisLabel' => $label,
                 'sumberDana' => $sumberDana,
                 'items' => $items,
+                'periode' => ['tahun' => $periode->tahun, 'bulan' => $periode->bulan, 'label' => $periode->label()],
+                'semuaPeriode' => $semuaPeriode,
+                'sekolahId' => $sekolahId,
+                'sekolahOptions' => $this->isSekolahUser($request->user()) ? [] : $this->sekolahOptions(),
             ]);
         });
     }

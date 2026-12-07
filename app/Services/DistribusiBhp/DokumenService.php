@@ -4,6 +4,7 @@ namespace App\Services\DistribusiBhp;
 
 use App\Models\DistribusiBhp\Dokumen;
 use App\Models\DistribusiBhp\Pengajuan;
+use App\Models\Master\Sekolah;
 use App\Models\User;
 use App\Services\Master\PenugasanPegawaiService;
 use App\Support\DistribusiBhp\Periode;
@@ -25,14 +26,18 @@ use RuntimeException;
  */
 class DokumenService
 {
-    /** Dokumen yang selalu dihasilkan dari satu approval. */
-    private const JENIS_WAJIB = [
-        'nota_permintaan',
-        'surat_permintaan',
-        'surat_penyaluran',
+    /** Dokumen transaksi yang dibuat bersama saat approval. */
+    public const JENIS_OTOMATIS = [
+        'nota_permintaan' => 'Nota Permintaan Barang',
+        'surat_permintaan' => 'Surat Permintaan Barang',
+        'surat_penyaluran' => 'Surat Perintah Penyaluran Barang',
+        'bast' => 'Berita Acara Serah Terima',
+        'bap' => 'Berita Acara Pemeriksaan',
+        'buku_pengeluaran' => 'Buku Pengeluaran Barang',
+        'buku_penyaluran' => 'Buku Penyaluran Barang',
     ];
 
-    /** Dokumen tambahan yang dapat dibuat manual setelah approval. */
+    /** Stok opname dan dokumen yang belum ada pada pengajuan lama. */
     public const JENIS_TAMBAHAN = [
         'bast',
         'bap',
@@ -96,13 +101,24 @@ class DokumenService
                 $tanggal->toDateString(),
             );
 
-            $nomorNota = null;
+            if ($pengajuan->divisi_id && $koordinator === null) {
+                throw new RuntimeException('Koordinator divisi belum terisi pada tanggal pengajuan. Lengkapi di menu Divisi sebelum approval.');
+            }
 
-            foreach (self::JENIS_WAJIB as $jenis) {
-                $nomor = $this->nomor->generate($jenis, $pengajuan->sumber_dana, $tahun, $bulan);
+            if ($pengajuan->divisi_id === null) {
+                $pengajuan->loadMissing('pemohon');
+                $koordinator = ['nama' => $pengajuan->pemohon?->name, 'nip' => null];
+            }
 
-                if ($jenis === 'nota_permintaan') {
-                    $nomorNota = $nomor;
+            foreach (array_keys(self::JENIS_OTOMATIS) as $jenis) {
+                if (in_array($jenis, ['buku_pengeluaran', 'buku_penyaluran'], true)) {
+                    continue;
+                }
+                $nomor = $this->nomor->generate($jenis, $pengajuan->sumber_dana, $tahun, $bulan, (string) $pengajuan->sekolah_id);
+
+                // Buku harus memakai nomor resmi sebelum snapshot pengeluaran dibuat.
+                if ($jenis === 'nota_permintaan' && $pengajuan->nomor_pengajuan === null) {
+                    $pengajuan->update(['nomor_pengajuan' => $nomor]);
                 }
 
                 Dokumen::create([
@@ -119,11 +135,8 @@ class DokumenService
                 ]);
             }
 
-            // Nomor Nota Permintaan adalah identitas resmi pengajuan di seluruh
-            // laporan. Isi hanya bila kosong: data demo/legacy yang sudah punya
-            // nomor sendiri tidak boleh berubah.
-            if ($pengajuan->nomor_pengajuan === null) {
-                $pengajuan->update(['nomor_pengajuan' => $nomorNota]);
+            foreach (['buku_pengeluaran', 'buku_penyaluran'] as $jenis) {
+                $this->generateTambahan($pengajuan, $jenis, $tanggal->toDateString());
             }
 
             return $pengajuan;
@@ -160,6 +173,7 @@ class DokumenService
             // Tanpa batas ini, dua pengajuan di bulan yang sama menghasilkan dua
             // snapshot berbeda untuk posisi stok yang sama.
             if ($jenis === 'stok_opname') {
+                Sekolah::whereKey($pengajuan->sekolah_id)->lockForUpdate()->firstOrFail();
                 if (HariKerja::libur($tanggalObj)) {
                     $saran = HariKerja::kerjaTerakhir($tanggalObj->year, $tanggalObj->month);
                     $alasan = HariKerja::namaLibur($tanggalObj);
@@ -176,9 +190,8 @@ class DokumenService
                     ->where('jenis', 'stok_opname')
                     ->whereYear('tanggal_titimangsa', $tanggalObj->year)
                     ->whereMonth('tanggal_titimangsa', $tanggalObj->month)
-                    ->whereHas('pengajuan', fn ($q) => $q
-                        ->where('sekolah_id', $pengajuan->sekolah_id)
-                        ->whereKeyNot($pengajuan->id))
+                    ->where(fn ($q) => $q->where('sekolah_id', $pengajuan->sekolah_id)
+                        ->orWhereHas('pengajuan', fn ($p) => $p->where('sekolah_id', $pengajuan->sekolah_id)))
                     ->exists();
 
                 if ($bulanIni) {
@@ -192,15 +205,53 @@ class DokumenService
 
             return Dokumen::create([
                 'bhp_pengajuan_id' => $pengajuan->id,
+                'sekolah_id' => $pengajuan->sekolah_id,
                 'jenis' => $jenis,
                 'nomor' => $this->nomor->generate(
                     $jenis,
                     $pengajuan->sumber_dana,
                     (int) $tanggalObj->format('Y'),
                     (int) $tanggalObj->format('n'),
+                    (string) $pengajuan->sekolah_id,
                 ),
                 'tanggal_titimangsa' => $tanggalObj,
                 'payload' => $this->payloadFor($pengajuan, $jenis, $tanggalObj),
+            ]);
+        }, 3));
+    }
+
+    public function generateStokOpname(string $sekolahId, string $sumberDana, string $tanggal): Dokumen
+    {
+        return SumberDana::dengan($sumberDana, fn (): Dokumen => DB::transaction(function () use ($sekolahId, $sumberDana, $tanggal): Dokumen {
+            Sekolah::whereKey($sekolahId)->lockForUpdate()->firstOrFail();
+            $tanggalObj = Carbon::parse($tanggal);
+
+            if (HariKerja::libur($tanggalObj)) {
+                throw new InvalidArgumentException('Stok Opname hanya dapat dibuat pada hari kerja.');
+            }
+
+            $existing = Dokumen::where('jenis', 'stok_opname')
+                ->whereYear('tanggal_titimangsa', $tanggalObj->year)
+                ->whereMonth('tanggal_titimangsa', $tanggalObj->month)
+                ->where(fn ($q) => $q->where('sekolah_id', $sekolahId)
+                    ->orWhereHas('pengajuan', fn ($p) => $p->where('sekolah_id', $sekolahId)))
+                ->first();
+
+            if ($existing !== null) {
+                return $existing;
+            }
+
+            return Dokumen::create([
+                'sekolah_id' => $sekolahId,
+                'jenis' => 'stok_opname',
+                'nomor' => $this->nomor->generate('stok_opname', $sumberDana, $tanggalObj->year, $tanggalObj->month, $sekolahId),
+                'tanggal_titimangsa' => $tanggalObj,
+                'payload' => [
+                    'sumber_dana' => $sumberDana,
+                    'sekolah_id' => $sekolahId,
+                    'penandatangan' => $this->pejabat->snapshotPenandatangan($sekolahId, $tanggal),
+                    'items' => $this->laporan->laporanStok($sumberDana, $sekolahId, Periode::sampaiTanggal($tanggal)),
+                ],
             ]);
         }, 3));
     }
@@ -230,7 +281,7 @@ class DokumenService
             $payload['items'] = $this->laporan->laporanStok(
                 $pengajuan->sumber_dana,
                 $pengajuan->sekolah_id,
-                Periode::bulan((int) $tanggalObj->format('Y'), (int) $tanggalObj->format('n')),
+                Periode::sampaiTanggal($tanggalObj->toDateString()),
             );
         } elseif (in_array($jenis, ['buku_pengeluaran', 'buku_penyaluran'], true)) {
             // Buku bulanan: hanya transaksi pada bulan tanggal dokumen, bukan
@@ -242,17 +293,25 @@ class DokumenService
             );
 
             if ($jenis === 'buku_penyaluran') {
-                // Kolom BAST/SPPB merujuk dokumen penyaluran pengajuan ini.
-                $bast = $pengajuan->dokumen->firstWhere('jenis', 'bast');
-                $sppb = $pengajuan->dokumen->firstWhere('jenis', 'surat_penyaluran');
+                // Setiap baris buku bulanan merujuk BAST/SPPB milik pengajuannya sendiri.
+                $pengajuans = Pengajuan::with('dokumen')
+                    ->where('sekolah_id', $pengajuan->sekolah_id)
+                    ->whereIn('id', array_column($items, 'pengajuan_id'))
+                    ->get()->keyBy('id');
 
-                $items = array_map(fn (array $item): array => [
-                    ...$item,
-                    'bast_tanggal' => $bast?->tanggal_titimangsa?->format('d-m-Y'),
-                    'bast_nomor' => $bast?->nomor,
-                    'sppb_tanggal' => $sppb?->tanggal_titimangsa?->format('d-m-Y'),
-                    'sppb_nomor' => $sppb?->nomor,
-                ], $items);
+                $items = array_map(function (array $item) use ($pengajuans): array {
+                    $dokumen = $pengajuans->get($item['pengajuan_id'])?->dokumen;
+                    $bast = $dokumen?->firstWhere('jenis', 'bast');
+                    $sppb = $dokumen?->firstWhere('jenis', 'surat_penyaluran');
+
+                    return [
+                        ...$item,
+                        'bast_tanggal' => $bast?->tanggal_titimangsa?->format('d-m-Y'),
+                        'bast_nomor' => $bast?->nomor,
+                        'sppb_tanggal' => $sppb?->tanggal_titimangsa?->format('d-m-Y'),
+                        'sppb_nomor' => $sppb?->nomor,
+                    ];
+                }, $items);
             }
 
             $payload['items'] = $items;

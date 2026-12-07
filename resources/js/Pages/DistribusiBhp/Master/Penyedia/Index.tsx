@@ -7,6 +7,7 @@ import Modal from '@/Components/Modal';
 import Pagination from '@/Components/Pagination';
 import FieldLabel, { WajibNote } from '@/Components/FieldLabel';
 import { Pencil, Plus, Trash2, Truck } from 'lucide-react';
+import SekolahFilter from '@/Components/SekolahFilter';
 
 interface PenyediaItem {
     id: string;
@@ -22,14 +23,18 @@ interface Paginated<T> {
     total: number;
 }
 
-export default function Index({ items }: { items: Paginated<PenyediaItem> }) {
+export default function Index({ items, sekolahId, sekolahOptions }: {
+    items: Paginated<PenyediaItem>;
+    sekolahId: string | null;
+    sekolahOptions: { id: string; nama_sekolah: string; npsn: string | null }[];
+}) {
     const { auth } = usePage<{ auth: { user: { permissions: string[] } | null } }>().props;
     const canManage = auth.user?.permissions.includes('kelola-penyedia-bhp') ?? false;
     const [showCreate, setShowCreate] = useState(false);
     const [editTarget, setEditTarget] = useState<PenyediaItem | null>(null);
     const [deleteTarget, setDeleteTarget] = useState<PenyediaItem | null>(null);
 
-    const createForm = useForm({ nama: '', alamat: '', telepon: '', email: '' });
+    const createForm = useForm({ nama: '', alamat: '', telepon: '', email: '', sekolah_id: sekolahId ?? '' });
     const deleteForm = useForm({});
 
     const submitCreate = (e: React.FormEvent) => {
@@ -46,7 +51,7 @@ export default function Index({ items }: { items: Paginated<PenyediaItem> }) {
         });
     };
 
-    const editForm = useForm({ nama: '', alamat: '', telepon: '', email: '' });
+    const editForm = useForm({ nama: '', alamat: '', telepon: '', email: '', sekolah_id: sekolahId ?? '' });
 
     const openEdit = (item: PenyediaItem) => {
         setEditTarget(item);
@@ -81,6 +86,12 @@ export default function Index({ items }: { items: Paginated<PenyediaItem> }) {
     return (
         <AppLayout title="Penyedia BHP">
             <Head title="Penyedia BHP" />
+            {sekolahOptions.length > 0 && (
+                <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3">
+                    <p className="text-sm text-slate-600">Penyedia dipisah per sekolah. Pilih sekolah untuk melihat dan mengubah datanya.</p>
+                    <SekolahFilter options={sekolahOptions} value={sekolahId} />
+                </div>
+            )}
 
             <div className="space-y-6">
                 <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">

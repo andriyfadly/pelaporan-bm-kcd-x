@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Concerns;
 
+use App\Models\Master\Sekolah;
 use App\Models\User;
 use Illuminate\Http\Request;
 
@@ -49,6 +50,32 @@ trait ResolvesSekolah
 
     protected function isSekolahUser(User $user): bool
     {
-        return $user->hasRole(['operator_sekolah', 'bendahara_sekolah']) || (bool) $user->sekolah_id;
+        return $user->hasRole(['operator_sekolah', 'bendahara_sekolah', 'operator_divisi']) || (bool) $user->sekolah_id;
+    }
+
+    /**
+     * Konteks sekolah halaman master:
+     * - user sekolah terkunci ke sekolahnya sendiri (query string diabaikan),
+     * - admin KCD boleh memilih sekolah lewat `sekolah_id`; tanpa pilihan ia
+     *   melihat seluruh sekolah tetapi tidak bisa menulis.
+     */
+    protected function sekolahDipilih(Request $request, ?string $sekolahId): ?string
+    {
+        return $this->isSekolahUser($request->user())
+            ? $sekolahId
+            : ($request->input('sekolah_id') ?: null);
+    }
+
+    /** @return list<array{id:string,nama_sekolah:string,npsn:string|null}> */
+    protected function sekolahOptions(): array
+    {
+        return Sekolah::orderBy('nama_sekolah')
+            ->get(['id', 'nama_sekolah', 'npsn'])
+            ->map(fn (Sekolah $s): array => [
+                'id' => $s->id,
+                'nama_sekolah' => $s->nama_sekolah,
+                'npsn' => $s->npsn,
+            ])
+            ->all();
     }
 }

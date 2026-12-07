@@ -10,6 +10,7 @@ use App\Models\User;
 use Database\Seeders\PeranDanHakAksesSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
 use PhpOffice\PhpSpreadsheet\Cell\Coordinate;
 use PhpOffice\PhpSpreadsheet\Cell\DataType;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
@@ -26,9 +27,11 @@ class BhpBarangImportTest extends TestCase
         $this->seed(PeranDanHakAksesSeeder::class);
     }
 
+    private ?Sekolah $sekolah = null;
+
     private function sekolah(): Sekolah
     {
-        return Sekolah::create(['nama_sekolah' => 'SMKN Barang', 'kota_kab' => 'Kota Bandung']);
+        return $this->sekolah ??= Sekolah::create(['nama_sekolah' => 'SMKN Barang', 'kota_kab' => 'Kota Bandung']);
     }
 
     private function operator(): User
@@ -48,6 +51,7 @@ class BhpBarangImportTest extends TestCase
     private function rekening(string $kode = '5.1.02.01.01.0001', ?string $kodeBarang = '1.1.7.01.01', string $sumberDana = 'BOS'): KodeRekening
     {
         return KodeRekening::create([
+            'sekolah_id' => $this->sekolah()->id,
             'kode' => $kode,
             'nama' => 'Rekening Bahan',
             'kode_barang' => $kodeBarang,
@@ -271,5 +275,79 @@ class BhpBarangImportTest extends TestCase
         $this->actingAs($bendahara)
             ->post(route('distribusi-bhp.bos.barang.import'), ['file' => $file, 'sumber_dana' => 'BOS'])
             ->assertForbidden();
+    }
+
+    public function test_preview_tidak_menyimpan_barang_harga_atau_audit_dan_commit_memvalidasi_ulang(): void
+    {
+        $this->rekening();
+        $operator = $this->operator();
+        $rows = [self::HEADER, ['5.1.02.01.01.0001', 'Kertas Preview', 'Rim', 50000]];
+        $audit = DB::table('activity_log')->count();
+
+        $this->actingAs($operator)->postJson(route('distribusi-bhp.bos.barang.import.preview'), ['file' => $this->xlsx($rows), 'sumber_dana' => 'BOS'])
+            ->assertJsonPath('valid', true)
+            ->assertJsonPath('sumber_dana', 'BOS')
+            ->assertJsonPath('rows.0.baris', 2)
+            ->assertJsonPath('rows.0.kolom.3', '50000');
+
+        $this->assertSame(0, Barang::count());
+        $this->assertSame(0, HargaBarang::count());
+        $this->assertSame($audit, DB::table('activity_log')->count());
+        $this->actingAs($operator)->post(route('distribusi-bhp.bos.barang.import'), ['file' => $this->xlsx($rows), 'sumber_dana' => 'BOS'])->assertSessionHas('success');
+        $this->actingAs($operator)->post(route('distribusi-bhp.bos.barang.import'), ['file' => $this->xlsx($rows), 'sumber_dana' => 'BOS'])->assertSessionHas('error');
+        $this->assertSame(1, Barang::count());
+        $this->assertSame(1, HargaBarang::count());
+    }
+
+    public function test_preview_mempertahankan_nomor_baris_excel_dan_semua_kesalahan(): void
+    {
+        $this->rekening();
+        $file = $this->xlsx([self::HEADER, ['', '', '', null], ['TIDAK-ADA', '', '', 0]]);
+
+        $this->actingAs($this->operator())->postJson(route('distribusi-bhp.bos.barang.import.preview'), ['file' => $file, 'sumber_dana' => 'BOS'])
+            ->assertJsonPath('valid', false)
+            ->assertJsonPath('rows.0.baris', 3)
+            ->assertJsonCount(4, 'rows.0.errors');
+
+        $this->assertSame(0, Barang::count());
+        $this->assertSame(0, HargaBarang::count());
+    }
+
+    public function test_preview_bopd_tidak_membaca_rekening_bos(): void
+    {
+        $this->rekening();
+        $operator = $this->operator();
+        $file = $this->xlsx([self::HEADER, ['5.1.02.01.01.0001', 'Kertas', 'Rim', 50000]]);
+        $this->actingAs($operator)->postJson(route('distribusi-bhp.bopd.barang.import.preview'), ['file' => $file, 'sumber_dana' => 'BOPD'])->assertJsonPath('valid', false);
+
+        $this->rekening('5.1.02.01.01.0002', '1.1.7.02.01', 'BOPD');
+        $file = $this->xlsx([self::HEADER, ['5.1.02.01.01.0002', 'Bahan BOPD', 'Unit', 60000]]);
+        $this->actingAs($operator)->postJson(route('distribusi-bhp.bopd.barang.import.preview'), ['file' => $file, 'sumber_dana' => 'BOPD'])->assertJsonPath('valid', true)->assertJsonPath('sumber_dana', 'BOPD');
+        $this->assertSame(0, Barang::sumberDana('BOPD')->count());
+    }
+
+    public function test_preview_menolak_batas_baris_berkas_besar_dan_field_panjang(): void
+    {
+        $this->rekening();
+        $operator = $this->operator();
+        $rows = [self::HEADER, ...array_fill(0, 1001, ['5.1.02.01.01.0001', 'Kertas', 'Rim', 50000])];
+        $this->actingAs($operator)->postJson(route('distribusi-bhp.bos.barang.import.preview'), ['file' => $this->xlsx($rows), 'sumber_dana' => 'BOS'])->assertJsonPath('valid', false)->assertJsonPath('errors.0', 'Berkas terlalu besar: maksimal 1000 baris data per impor.');
+        $this->actingAs($operator)->postJson(route('distribusi-bhp.bos.barang.import.preview'), ['file' => UploadedFile::fake()->create('besar.xlsx', 10241), 'sumber_dana' => 'BOS'])->assertUnprocessable()->assertJsonValidationErrors('file');
+        $file = $this->xlsx([self::HEADER, ['5.1.02.01.01.0001', str_repeat('a', 256), str_repeat('a', 51), 50000]]);
+        $this->actingAs($operator)->postJson(route('distribusi-bhp.bos.barang.import.preview'), ['file' => $file, 'sumber_dana' => 'BOS'])->assertJsonPath('valid', false)->assertJsonCount(2, 'rows.0.errors');
+        $this->assertSame(0, Barang::count());
+    }
+
+    public function test_preview_memerlukan_auth_izin_dan_berkas_excel_valid(): void
+    {
+        $url = route('distribusi-bhp.bos.barang.import.preview');
+        $this->post($url)->assertRedirect(route('login'));
+        $operator = $this->operator();
+        $operator->syncRoles(['bendahara_sekolah']);
+        $this->actingAs($operator)->postJson($url, ['sumber_dana' => 'BOS'])->assertForbidden();
+        $operator->syncRoles(['operator_sekolah']);
+        $this->actingAs($operator)->postJson($url, ['file' => UploadedFile::fake()->createWithContent('bukan.xlsx', 'not excel'), 'sumber_dana' => 'BOS'])->assertJsonPath('valid', false)->assertJsonPath('errors.0', 'Berkas tidak dapat dibaca. Pastikan format .xlsx atau .xls yang valid.');
+        $this->actingAs($operator)->postJson($url, ['file' => $this->xlsx([self::HEADER]), 'sumber_dana' => 'INVALID'])->assertUnprocessable();
+        $this->assertSame(0, Barang::count());
     }
 }

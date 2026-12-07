@@ -34,7 +34,7 @@ class NomorDokumenService
 
     public function __construct(private readonly SettingsService $settings) {}
 
-    public function generate(string $jenis, string $sumberDana, int $tahun, int $bulan): string
+    public function generate(string $jenis, string $sumberDana, int $tahun, int $bulan, ?string $sekolahId = null): string
     {
         $sumberDana = SumberDana::normalisasi($sumberDana);
         $kode = self::KODE[$jenis] ?? strtoupper($jenis);
@@ -61,6 +61,6 @@ class NomorDokumenService
             return $row->fresh()->counter;
         }, 3));
 
-        return $this->settings->formatNomor($jenis, $kode, $sumberDana, $tahun, $bulan, $sequence);
+        return $this->settings->formatNomor($jenis, $kode, $sumberDana, $tahun, $bulan, $sequence, $sekolahId);
     }
 }

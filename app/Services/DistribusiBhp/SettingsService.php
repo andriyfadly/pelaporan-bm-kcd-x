@@ -21,32 +21,34 @@ class SettingsService
         7 => 'VII', 8 => 'VIII', 9 => 'IX', 10 => 'X', 11 => 'XI', 12 => 'XII',
     ];
 
-    public function get(?string $sumberDana = null): Settings
+    public function get(?string $sumberDana = null, ?string $sekolahId = null): Settings
     {
         $dana = $sumberDana ?? SumberDana::aktif() ?? SumberDana::BOS;
 
-        return SumberDana::dengan($dana, function (): Settings {
-            $settings = Settings::query()->first();
+        return SumberDana::dengan($dana, function () use ($sekolahId): Settings {
+            $query = fn () => Settings::milik($sekolahId);
+
+            $settings = $query()->first();
             if ($settings !== null) {
                 return $settings;
             }
 
             try {
-                Settings::create();
+                Settings::create(['sekolah_id' => $sekolahId]);
 
-                return Settings::query()->firstOrFail();
+                return $query()->firstOrFail();
             } catch (UniqueConstraintViolationException) {
-                return Settings::query()->firstOrFail();
+                return $query()->firstOrFail();
             }
         });
     }
 
-    public function update(array $data, ?string $sumberDana = null): Settings
+    public function update(array $data, ?string $sumberDana = null, ?string $sekolahId = null): Settings
     {
         $dana = $sumberDana ?? SumberDana::aktif() ?? SumberDana::BOS;
 
-        return SumberDana::dengan($dana, function () use ($data, $dana): Settings {
-            $settings = $this->get($dana);
+        return SumberDana::dengan($dana, function () use ($data, $dana, $sekolahId): Settings {
+            $settings = $this->get($dana, $sekolahId);
             $settings->update($data);
 
             return $settings->refresh();
@@ -54,10 +56,10 @@ class SettingsService
     }
 
     /** Format nomor dokumen per jenis (membaca kolom format_nomor_{jenis}). */
-    public function getFormat(string $jenis, ?string $sumberDana = null): string
+    public function getFormat(string $jenis, ?string $sumberDana = null, ?string $sekolahId = null): string
     {
-        return SumberDana::dengan($sumberDana ?? SumberDana::BOS, function () use ($jenis): string {
-            return $this->get()->getFormat($jenis);
+        return SumberDana::dengan($sumberDana ?? SumberDana::BOS, function () use ($jenis, $sekolahId): string {
+            return $this->get(null, $sekolahId)->getFormat($jenis);
         });
     }
 
@@ -66,9 +68,9 @@ class SettingsService
      * {urut:3} / {urut:N} counter padded, {kode} kode jenis, {sumber_dana},
      * {bulan_romawi}, {bulan}, {tahun}.
      */
-    public function formatNomor(string $jenis, string $kodeJenis, string $sumberDana, int $tahun, int $bulan, int $urut): string
+    public function formatNomor(string $jenis, string $kodeJenis, string $sumberDana, int $tahun, int $bulan, int $urut, ?string $sekolahId = null): string
     {
-        $format = $this->getFormat($jenis, $sumberDana);
+        $format = $this->getFormat($jenis, $sumberDana, $sekolahId);
 
         return str_replace(
             ['{urut:1}', '{urut:2}', '{urut:3}', '{urut:4}', '{kode}', '{sumber_dana}', '{bulan_romawi}', '{bulan}', '{tahun}'],

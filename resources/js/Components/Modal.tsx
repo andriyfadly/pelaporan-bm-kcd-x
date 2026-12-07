@@ -7,6 +7,8 @@ interface ModalProps {
     title: string;
     children: ReactNode;
     maxWidth?: 'sm' | 'md' | 'lg' | 'xl' | '2xl' | '3xl';
+    fullScreen?: boolean;
+    closeDisabled?: boolean;
 }
 
 const MAX_WIDTH_CLASSES: Record<string, string> = {
@@ -18,11 +20,13 @@ const MAX_WIDTH_CLASSES: Record<string, string> = {
     '3xl': 'max-w-3xl',
 };
 
-export default function Modal({ isOpen, onClose, title, children, maxWidth = 'lg' }: ModalProps) {
+export default function Modal({ isOpen, onClose, title, children, maxWidth = 'lg', fullScreen = false, closeDisabled = false }: ModalProps) {
     const dialogRef = useRef<HTMLDivElement>(null);
     const bodyRef = useRef<HTMLDivElement>(null);
     const sebelumnyaFokus = useRef<HTMLElement | null>(null);
     const onCloseRef = useRef(onClose);
+    const closeDisabledRef = useRef(closeDisabled);
+    closeDisabledRef.current = closeDisabled;
     onCloseRef.current = onClose;
     // Satu halaman bisa merender beberapa modal sekaligus; id judul harus unik
     // agar `aria-labelledby` tidak menunjuk judul modal yang salah.
@@ -35,7 +39,7 @@ export default function Modal({ isOpen, onClose, title, children, maxWidth = 'lg
 
         const handleKeyDown = (e: KeyboardEvent) => {
             if (e.key === 'Escape') {
-                onCloseRef.current();
+                if (!closeDisabledRef.current) onCloseRef.current();
 
                 return;
             }
@@ -46,11 +50,13 @@ export default function Modal({ isOpen, onClose, title, children, maxWidth = 'lg
                 return;
             }
 
-            const fokusable = dialogRef.current.querySelectorAll<HTMLElement>(
+            const fokusable = Array.from(dialogRef.current.querySelectorAll<HTMLElement>(
                 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
-            );
+            )).filter((element) => element.getClientRects().length > 0);
 
             if (fokusable.length === 0) {
+                e.preventDefault();
+                dialogRef.current.focus();
                 return;
             }
 
@@ -92,34 +98,36 @@ export default function Modal({ isOpen, onClose, title, children, maxWidth = 'lg
 
     return (
         <div
-            className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 animate-in fade-in duration-150"
+            className={`fixed inset-0 z-50 flex items-center justify-center bg-black/50 animate-in fade-in duration-150 ${fullScreen ? '' : 'p-4'}`}
             onClick={(e) => {
-                if (e.target === e.currentTarget) {
+                if (!closeDisabled && e.target === e.currentTarget) {
                     onClose();
                 }
             }}
         >
             <div
                 ref={dialogRef}
+                tabIndex={-1}
                 role="dialog"
                 aria-modal="true"
                 aria-labelledby={judulId}
-                className={`bg-white rounded-2xl shadow-xl w-full ${MAX_WIDTH_CLASSES[maxWidth] || 'max-w-lg'} max-h-[90vh] flex flex-col overflow-hidden`}
+                className={`bg-white shadow-xl w-full flex flex-col overflow-hidden ${fullScreen ? 'h-dvh' : `rounded-2xl ${MAX_WIDTH_CLASSES[maxWidth] || 'max-w-lg'} max-h-[90vh]`}`}
             >
-                <div className="flex items-center justify-between px-6 py-4 border-b border-slate-100">
+                <div className={`flex shrink-0 items-center justify-between border-b border-slate-100 ${fullScreen ? 'px-4 py-3 sm:px-6' : 'px-6 py-4'}`}>
                     <h3 id={judulId} className="font-bold text-slate-800">
                         {title}
                     </h3>
                     <button
                         type="button"
-                        onClick={onClose}
+                        onClick={() => { if (!closeDisabled) onClose(); }}
                         aria-label="Tutup dialog"
-                        className="p-1 rounded-lg hover:bg-slate-100 text-slate-400 hover:text-slate-600 transition"
+                        disabled={closeDisabled}
+                        className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-lg text-slate-600 transition hover:bg-slate-100 hover:text-slate-800 disabled:cursor-not-allowed disabled:opacity-50"
                     >
                         <X className="w-5 h-5" />
                     </button>
                 </div>
-                <div ref={bodyRef} className="p-6 overflow-y-auto">{children}</div>
+                <div ref={bodyRef} className={fullScreen ? 'min-h-0 flex-1 p-4 sm:p-6' : 'p-6 overflow-y-auto'}>{children}</div>
             </div>
         </div>
     );

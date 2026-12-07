@@ -163,7 +163,7 @@ class DistribusiBhpImportSeeder extends Seeder
                 foreach ($rows as $row) {
                     SumberDana::dengan($this->normalisasi($row->sumber_dana ?? null), function () use ($row) {
                         KodeRekening::updateOrCreate(
-                            ['kode' => $row->kode],
+                            ['sekolah_id' => $this->sekolahId, 'kode' => $row->kode],
                             [
                                 'nama' => $row->nama,
                                 'kode_barang' => $row->kode_barang,
@@ -183,7 +183,7 @@ class DistribusiBhpImportSeeder extends Seeder
             ->chunk(100, function ($rows) {
                 foreach ($rows as $row) {
                     Penyedia::updateOrCreate(
-                        ['nama' => $row->nama],
+                        ['sekolah_id' => $this->sekolahId, 'nama' => $row->nama],
                         [],
                     );
                     $this->penyediaCount++;
@@ -197,7 +197,7 @@ class DistribusiBhpImportSeeder extends Seeder
         $rekeningMap = [];
         foreach (SumberDana::SEMUA as $dana) {
             SumberDana::dengan($dana, function () use (&$rekeningMap, $dana) {
-                foreach (KodeRekening::pluck('id', 'kode')->all() as $kode => $id) {
+                foreach (KodeRekening::where('sekolah_id', $this->sekolahId)->pluck('id', 'kode')->all() as $kode => $id) {
                     $rekeningMap[$dana.'|'.$kode] = $id;
                 }
             });
@@ -217,7 +217,7 @@ class DistribusiBhpImportSeeder extends Seeder
 
                     SumberDana::dengan($dana, function () use ($row, $kodeRekeningId) {
                         $barang = Barang::updateOrCreate(
-                            ['nama_barang' => $row->nama_barang],
+                            ['sekolah_id' => $this->sekolahId, 'nama_barang' => $row->nama_barang],
                             [
                                 'kode_barang' => $row->kode_barang,
                                 'spesifikasi_barang_nusp' => $row->spesifikasi_barang_nusp,
@@ -257,7 +257,7 @@ class DistribusiBhpImportSeeder extends Seeder
         $barangByKode = [];
         foreach (SumberDana::SEMUA as $dana) {
             SumberDana::dengan($dana, function () use (&$barangByNama, &$barangByKode, $dana) {
-                foreach (Barang::get() as $b) {
+                foreach (Barang::where('sekolah_id', $this->sekolahId)->get() as $b) {
                     $barangByNama[$dana.'|'.$b->nama_barang] = $b->id;
                     if ($b->kode_barang) {
                         $barangByKode[$dana.'|'.$b->kode_barang] = $b->id;
@@ -266,7 +266,7 @@ class DistribusiBhpImportSeeder extends Seeder
             });
         }
 
-        $penyediaMap = Penyedia::pluck('id', 'nama')->all();
+        $penyediaMap = Penyedia::where('sekolah_id', $this->sekolahId)->pluck('id', 'nama')->all();
 
         $this->sourceTable($db, 'buku_penerimaan_barang')
             ->orderBy('id')

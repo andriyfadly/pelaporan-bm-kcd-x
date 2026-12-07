@@ -3,6 +3,8 @@
 namespace App\Models\DistribusiBhp;
 
 use App\Models\DistribusiBhp\Concerns\HasSumberDanaTable;
+use App\Models\Master\Sekolah;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -18,6 +20,7 @@ use Illuminate\Support\Carbon;
  * @property string|null $kode_barang
  * @property string $nama_barang
  * @property string|null $spesifikasi_barang_nusp
+ * @property string $sekolah_id
  * @property string|null $satuan
  * @property string|null $kode_rekening_id
  * @property Carbon|null $created_at
@@ -35,6 +38,7 @@ class Barang extends Model
         'spesifikasi_barang_nusp',
         'satuan',
         'kode_rekening_id',
+        'sekolah_id',
     ];
 
     public static function suffixTabel(): string
@@ -46,6 +50,23 @@ class Barang extends Model
     public function kodeRekening(): BelongsTo
     {
         return $this->belongsTo(KodeRekening::class, 'kode_rekening_id');
+    }
+
+    /**
+     * Scope master satu sekolah; tanpa id tetap semua (admin KCD).
+     *
+     * @param  Builder<static>  $query
+     * @return Builder<static>
+     */
+    public function scopeMilik(Builder $query, ?string $sekolahId = null): Builder
+    {
+        return $query->when($sekolahId !== null && $sekolahId !== '', fn (Builder $q): Builder => $q->where('sekolah_id', $sekolahId));
+    }
+
+    /** @return BelongsTo<Sekolah, $this> */
+    public function sekolah(): BelongsTo
+    {
+        return $this->belongsTo(Sekolah::class, 'sekolah_id');
     }
 
     /**

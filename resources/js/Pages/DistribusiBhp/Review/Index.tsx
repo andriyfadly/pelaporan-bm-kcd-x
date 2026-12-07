@@ -1,4 +1,4 @@
-import { Head, useForm } from '@inertiajs/react';
+import { Head, Link, useForm } from '@inertiajs/react';
 import AppLayout from '@/Layouts/AppLayout';
 import EmptyState from '@/Components/EmptyState';
 import Modal from '@/Components/Modal';
@@ -11,6 +11,7 @@ interface Detail {
     id: string;
     jumlah_diminta: number;
     jumlah_direservasi: number;
+    keperluan?: string | null;
     barang?: { nama_barang: string; satuan: string | null } | null;
 }
 
@@ -32,14 +33,23 @@ interface Props {
     items: Paginated<PengajuanItem>;
     sumberDana: string;
     pejabatWarning: string | null;
+    dokumenOtomatis: Record<string, string>;
 }
 
-export default function Index({ items, sumberDana, pejabatWarning }: Props) {
+export default function Index({ items, sumberDana, pejabatWarning, dokumenOtomatis }: Props) {
     const [active, setActive] = useState<PengajuanItem | null>(null);
     const [decision, setDecision] = useState<'approve' | 'reject' | null>(null);
     const [submissionError, setSubmissionError] = useState<string | null>(null);
+    const [disetujui, setDisetujui] = useState<string | null>(null);
     const form = useForm({ jumlah_disetujui: {} as Record<string, number>, review_notes: '', rejection_reason: '' });
     const errors = form.errors as Record<string, string | undefined>;
+    const rincian = active?.details ?? [];
+    const jumlahTidakValid = rincian.some((item) => {
+        const qty = form.data.jumlah_disetujui[item.id];
+        return !Number.isInteger(qty) || qty < 0 || qty > item.jumlah_diminta;
+    });
+    const jumlahDiterima = rincian.filter((item) => (form.data.jumlah_disetujui[item.id] ?? 0) > 0).length;
+    const jumlahDikoreksi = rincian.filter((item) => form.data.jumlah_disetujui[item.id] !== item.jumlah_diminta).length;
 
     // Halaman ini hidup di bawah prefix sumber dana: route flat jatuh ke
     // BOS sehingga antrean BOPD akan menyetujui pengajuan dana yang salah.
@@ -67,10 +77,14 @@ export default function Index({ items, sumberDana, pejabatWarning }: Props) {
             preserveScroll: true,
             onSuccess: (page) => {
                 const flash = page.props.flash;
-                if (flash && typeof flash === 'object' && 'success' in flash && flash.success) setActive(null);
-                else setSubmissionError(flash && typeof flash === 'object' && 'error' in flash && typeof flash.error === 'string'
+                if (flash && typeof flash === 'object' && 'success' in flash && flash.success) {
+                    if (decision === 'approve') setDisetujui(active.id);
+                    setActive(null);
+                } else setSubmissionError(flash && typeof flash === 'object' && 'error' in flash && typeof flash.error === 'string'
                     ? flash.error : 'Keputusan belum tersimpan. Periksa data dan coba lagi.');
+                setDecision(null);
             },
+            onError: () => setDecision(null),
         });
     };
 
@@ -89,6 +103,10 @@ export default function Index({ items, sumberDana, pejabatWarning }: Props) {
                         {pejabatWarning}. Approval akan ditolak sampai data pejabat dilengkapi di menu <strong>Master Data / Penugasan Pegawai</strong>.
                     </div>
                 )}
+                {disetujui && <div role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-800">
+                    <p>Pengajuan disetujui. {Object.keys(dokumenOtomatis).length} dokumen transaksi siap dibuka.</p>
+                    <Link href={`${prefix}/pengajuan/${disetujui}/dokumen`} className="inline-flex min-h-11 items-center rounded-xl border border-emerald-300 px-4 font-semibold hover:bg-emerald-100">Lihat Dokumen</Link>
+                </div>}
 
                 <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
                     {items.data.length === 0 ? (
@@ -167,14 +185,18 @@ export default function Index({ items, sumberDana, pejabatWarning }: Props) {
                 isOpen={active !== null && decision === null}
                 onClose={() => { if (!form.processing) setActive(null); }}
                 title="Review Pengajuan Barang"
-                maxWidth="2xl"
+                fullScreen
             >
                 {active && (
-                    <div className="space-y-4">
-                        <p className="text-sm text-slate-600">{active.pemohon?.name ?? 'Pemohon'} · {formatTanggalTabel(active.tanggal)} · {sumberDana}</p>
-                        <p className="text-xs text-slate-500">Isi 0 untuk tidak menyetujui satu barang. Jumlah lainnya tidak boleh melebihi jumlah diminta.</p>
+                    <div className="flex h-full min-h-0 flex-col gap-4">
+                        <div className="shrink-0 space-y-2">
+                            <p className="text-sm font-semibold text-slate-700">{active.pemohon?.name ?? 'Pemohon'} · {formatTanggalTabel(active.tanggal)} · {sumberDana}</p>
+                            <p className="text-xs text-slate-500">Periksa tiap barang. Isi 0 untuk tidak menyetujui satu barang; jumlah tidak boleh melebihi permintaan.</p>
+                            <p role="status" className="text-sm text-slate-700">{jumlahDiterima} dari {rincian.length} barang disetujui · {jumlahDikoreksi} jumlah dikoreksi</p>
+                        </div>
                         {submissionError && <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">{submissionError}</p>}
                         {errors.jumlah_disetujui && <p role="alert" className="text-sm text-rose-700">{errors.jumlah_disetujui}</p>}
+                        <div className="min-h-0 flex-1 space-y-4 overflow-y-auto pr-1">
                         {active.details.map((d) => (
                             <div
                                 key={d.id}
@@ -182,9 +204,10 @@ export default function Index({ items, sumberDana, pejabatWarning }: Props) {
                             >
                                 <div className="min-w-0">
                                     <div className="font-semibold text-slate-800">{d.barang?.nama_barang}</div>
-                                    <div className="text-xs text-slate-500">Diminta: {d.jumlah_diminta} {d.barang?.satuan}</div>
+                                    <div className="text-sm text-slate-600">Diminta: <strong>{d.jumlah_diminta} {d.barang?.satuan}</strong> · Direservasi: {d.jumlah_direservasi} {d.barang?.satuan}</div>
+                                    {d.keperluan && <p className="mt-1 break-words text-sm text-slate-600">Keperluan: {d.keperluan}</p>}
                                 </div>
-                                <div className="sm:shrink-0">
+                                <div className="space-y-2 sm:shrink-0">
                                     <label htmlFor={`qty-${d.id}`} className="block text-xs font-semibold text-slate-500 mb-1 sm:text-right">
                                         Disetujui
                                     </label>
@@ -193,13 +216,19 @@ export default function Index({ items, sumberDana, pejabatWarning }: Props) {
                                         type="number"
                                         min={0}
                                         max={d.jumlah_diminta}
+                                        aria-label={`Jumlah disetujui ${d.barang?.nama_barang ?? 'barang'}`}
                                         placeholder={`0–${d.jumlah_diminta}`}
                                         disabled={form.processing}
                                         value={form.data.jumlah_disetujui[d.id] ?? 0}
                                         onChange={(e) => form.setData('jumlah_disetujui', { ...form.data.jumlah_disetujui, [d.id]: Number(e.target.value) })}
-                                        className="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm sm:w-28"
+                                        className={`w-full px-3 py-2 border rounded-xl text-sm sm:w-36 ${!Number.isInteger(form.data.jumlah_disetujui[d.id]) || form.data.jumlah_disetujui[d.id] < 0 || form.data.jumlah_disetujui[d.id] > d.jumlah_diminta ? 'border-rose-400' : 'border-slate-300'}`}
                                     />
                                     {errors[`jumlah_disetujui.${d.id}`] && <p role="alert" className="mt-1 text-xs text-rose-700">{errors[`jumlah_disetujui.${d.id}`]}</p>}
+                                    <div className="flex flex-wrap gap-2">
+                                        <button type="button" onClick={() => form.setData('jumlah_disetujui', { ...form.data.jumlah_disetujui, [d.id]: d.jumlah_diminta })} className="min-h-11 rounded-lg border border-slate-300 px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50">Sesuai Permintaan</button>
+                                        <button type="button" onClick={() => form.setData('jumlah_disetujui', { ...form.data.jumlah_disetujui, [d.id]: 0 })} className="min-h-11 rounded-lg border border-rose-200 px-3 text-xs font-semibold text-rose-700 hover:bg-rose-50">Tidak Disetujui</button>
+                                    </div>
+                                    <p className="text-xs text-slate-600">{form.data.jumlah_disetujui[d.id] === 0 ? 'Barang ini tidak disetujui.' : form.data.jumlah_disetujui[d.id] === d.jumlah_diminta ? 'Disetujui sesuai permintaan.' : `Disetujui sebagian: ${form.data.jumlah_disetujui[d.id]} ${d.barang?.satuan ?? ''}.`}</p>
                                 </div>
                             </div>
                         ))}
@@ -221,7 +250,9 @@ export default function Index({ items, sumberDana, pejabatWarning }: Props) {
                             {(errors.rejection_reason || errors.review_notes) && <p role="alert" className="mt-1 text-xs text-rose-700">{errors.rejection_reason || errors.review_notes}</p>}
                         </div>
 
-                        <div className="flex flex-col-reverse gap-2 pt-2 sm:flex-row sm:justify-end">
+                        </div>
+                        {jumlahTidakValid && <p role="alert" className="shrink-0 text-sm text-rose-700">Perbaiki jumlah: bilangan bulat antara 0 dan jumlah diminta.</p>}
+                        <div className="flex shrink-0 flex-wrap justify-end gap-2 border-t border-slate-200 pt-3">
                             <button
                                 onClick={() => setActive(null)}
                                 disabled={form.processing}
@@ -238,7 +269,7 @@ export default function Index({ items, sumberDana, pejabatWarning }: Props) {
                             </button>
                             <button
                                 onClick={() => setDecision('approve')}
-                                disabled={form.processing || Boolean(pejabatWarning)}
+                                disabled={form.processing || jumlahTidakValid || Boolean(pejabatWarning)}
                                 className="min-h-11 px-4 bg-blue-600 text-white rounded-xl text-sm font-semibold hover:bg-blue-700 disabled:opacity-50"
                             >
                                 {form.processing ? 'Menyimpan keputusan…' : 'Setujui Pengajuan'}
@@ -249,14 +280,26 @@ export default function Index({ items, sumberDana, pejabatWarning }: Props) {
             </Modal>
             <ConfirmDialog
                 isOpen={active !== null && decision !== null}
-                onClose={() => setDecision(null)}
+                onClose={() => { if (!form.processing) setDecision(null); }}
                 onConfirm={sendDecision}
                 title={decision === 'reject' ? 'Tolak Pengajuan?' : 'Setujui Pengajuan?'}
                 message={decision === 'reject'
                     ? 'Pengajuan akan ditolak dan reservasi stok dilepas. Alasan penolakan dikirim kepada pemohon.'
-                    : `${active?.details.length ?? 0} barang akan diproses sesuai jumlah yang Anda isi. Stok diperbarui dan dokumen dibuat; keputusan tidak dapat diubah.`}
+                    : `${jumlahDiterima} barang disetujui, ${rincian.length - jumlahDiterima} barang tidak disetujui. Stok diperbarui dan ${Object.keys(dokumenOtomatis).length} dokumen transaksi dibuat dalam satu transaksi; keputusan tidak dapat diubah.`}
                 confirmText={decision === 'reject' ? 'Ya, Tolak' : 'Ya, Setujui'}
                 isDestructive={decision === 'reject'}
+                closeOnConfirm={false}
+                processing={form.processing}
+                processingText={decision === 'reject' ? 'Menyimpan penolakan dan melepas reservasi stok…' : `Menyetujui pengajuan dan membuat ${Object.keys(dokumenOtomatis).length} dokumen transaksi…`}
+                details={<div className="mt-4 space-y-3">
+                    {decision === 'approve' && <>
+                        <ul className="max-h-48 space-y-2 overflow-y-auto text-sm">
+                            {rincian.map((item) => <li key={item.id} className="flex flex-wrap justify-between gap-2 border-b border-slate-100 pb-2"><span className="min-w-0 break-words">{item.barang?.nama_barang}</span><strong>{item.jumlah_diminta} → {form.data.jumlah_disetujui[item.id]} {item.barang?.satuan}</strong></li>)}
+                        </ul>
+                        <p className="text-xs text-slate-600">Dokumen otomatis: {Object.values(dokumenOtomatis).join(', ')}. Stok Opname dibuat terpisah sesuai periode.</p>
+                    </>}
+                    {form.data.review_notes && <p className="break-words text-sm text-slate-700">{decision === 'reject' ? 'Alasan' : 'Catatan'}: {form.data.review_notes}</p>}
+                </div>}
             />
         </AppLayout>
     );

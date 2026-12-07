@@ -132,7 +132,7 @@ class BhpUiKontrakTest extends TestCase
             'Form tambah kode rekening tidak mengirim sumber_dana.',
         );
         $this->assertStringContainsString(
-            'sumber_dana: sumberDana, assignments: vals',
+            'sumber_dana: sumberDana, sekolah_id: sekolahId, assignments: vals',
             $isi,
             'Batch assign kode rekening tidak mengirim sumber_dana.',
         );

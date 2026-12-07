@@ -5,6 +5,7 @@ import Pagination from '@/Components/Pagination';
 import FieldLabel, { WajibNote } from '@/Components/FieldLabel';
 import { useState } from 'react';
 import { Save, Loader2 } from 'lucide-react';
+import SekolahFilter from '@/Components/SekolahFilter';
 
 interface KodeRekeningItem {
     id: string;
@@ -26,14 +27,20 @@ interface Paginated<T> {
     total: number;
 }
 
-export default function Index({ items, sumberDana, kodeBarangOptions }: { items: Paginated<KodeRekeningItem>; sumberDana: string; kodeBarangOptions: KodeBarangOption[] }) {
+export default function Index({ items, sumberDana, kodeBarangOptions, sekolahId, sekolahOptions }: {
+    items: Paginated<KodeRekeningItem>;
+    sumberDana: string;
+    kodeBarangOptions: KodeBarangOption[];
+    sekolahId: string | null;
+    sekolahOptions: { id: string; nama_sekolah: string; npsn: string | null }[];
+}) {
     const prefix = `/distribusi-bhp/${sumberDana.toLowerCase()}`;
     const { auth } = usePage<{ auth: { user: { permissions: string[] } | null } }>().props;
     const permissions = auth.user?.permissions ?? [];
     const canCreate = permissions.includes('kelola-master-bhp');
     const canAssign = permissions.includes('assign-kode-rekening-bhp');
 
-    const form = useForm({ kode: '', nama: '', sumber_dana: sumberDana, kode_barang: '', uraian_kode_barang: '' });
+    const form = useForm({ kode: '', nama: '', sumber_dana: sumberDana, sekolah_id: sekolahId ?? '', kode_barang: '', uraian_kode_barang: '' });
 
     const submit = (e: React.FormEvent) => {
         e.preventDefault();
@@ -66,7 +73,7 @@ export default function Index({ items, sumberDana, kodeBarangOptions }: { items:
         if (!vals.length || saving) return;
         setSaving(true);
         setAssignErrors({});
-        router.post(`${prefix}/master/kode-rekening/batch-assign`, { sumber_dana: sumberDana, assignments: vals }, {
+        router.post(`${prefix}/master/kode-rekening/batch-assign`, { sumber_dana: sumberDana, sekolah_id: sekolahId, assignments: vals }, {
             preserveScroll: true,
             onSuccess: (page) => {
                 const responseFlash = page.props.flash;
@@ -92,6 +99,12 @@ export default function Index({ items, sumberDana, kodeBarangOptions }: { items:
     return (
         <AppLayout title="Kode Rekening BHP">
             <Head title="Kode Rekening BHP" />
+            {sekolahOptions.length > 0 && (
+                <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3">
+                    <p className="text-sm text-slate-600">Kode rekening dipisah per sekolah. Pilih sekolah untuk melihat dan mengubah datanya.</p>
+                    <SekolahFilter options={sekolahOptions} value={sekolahId} />
+                </div>
+            )}
 
             <div className="space-y-6">
                 <div className="flex items-center justify-between">

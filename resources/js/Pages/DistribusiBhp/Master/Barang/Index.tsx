@@ -8,7 +8,17 @@ import EmptyState from '@/Components/EmptyState';
 import SearchInput from '@/Components/SearchInput';
 import { formatRupiah } from '@/Utils/format';
 import FieldLabel, { WajibNote } from '@/Components/FieldLabel';
+import SekolahFilter from '@/Components/SekolahFilter';
 import { Package, Plus, Pencil, Trash2, DollarSign, Save, TrendingUp, Upload, Download } from 'lucide-react';
+import axios from 'axios';
+
+interface ImportPreview {
+    valid: boolean;
+    sumber_dana: string;
+    sekolah_id?: string;
+    rows: { baris: number; kolom: string[]; aksi: string; errors: string[] }[];
+    errors: string[];
+}
 
 interface HargaItem {
     id: string;
@@ -62,12 +72,16 @@ export default function Index({
     stats,
     kodeBarangOptions,
     kodeRekening,
+    sekolahId,
+    sekolahOptions,
 }: {
     items: BarangItem[];
     sumberDana: string;
     stats: Stats;
     kodeBarangOptions: KodeBarangOption[];
     kodeRekening: KodeRekeningOption[];
+    sekolahId: string | null;
+    sekolahOptions: { id: string; nama_sekolah: string; npsn: string | null }[];
 }) {
     const prefix = `/distribusi-bhp/${sumberDana.toLowerCase()}`;
     const { auth, flash } = usePage<{ auth: { user: { permissions: string[] } | null }; flash?: { success?: string; error?: string } }>().props;
@@ -76,13 +90,16 @@ export default function Index({
     const [showCreate, setShowCreate] = useState(false);
     const [showImport, setShowImport] = useState(false);
     const [importFile, setImportFile] = useState<File | null>(null);
+    const [importPreview, setImportPreview] = useState<ImportPreview | null>(null);
+    const [previewLoading, setPreviewLoading] = useState<boolean>(false);
+    const [previewError, setPreviewError] = useState<string | null>(null);
     const [editTarget, setEditTarget] = useState<BarangItem | null>(null);
     const [deleteTarget, setDeleteTarget] = useState<BarangItem | null>(null);
 
-    const createForm = useForm({ ...EMPTY_FORM, sumber_dana: sumberDana });
-    const editForm = useForm({ ...EMPTY_FORM, sumber_dana: sumberDana });
-    const importForm = useForm<{ file: File | null; sumber_dana: string }>({ file: null, sumber_dana: sumberDana });
-    const deleteForm = useForm({ sumber_dana: sumberDana });
+    const createForm = useForm({ ...EMPTY_FORM, sumber_dana: sumberDana, sekolah_id: sekolahId ?? '' });
+    const editForm = useForm({ ...EMPTY_FORM, sumber_dana: sumberDana, sekolah_id: sekolahId ?? '' });
+    const importForm = useForm<{ file: File | null; sumber_dana: string; sekolah_id: string }>({ file: null, sumber_dana: sumberDana, sekolah_id: sekolahId ?? '' });
+    const deleteForm = useForm({ sumber_dana: sumberDana, sekolah_id: sekolahId ?? '' });
 
     const filtered = useMemo(() => {
         const q = search.trim().toLowerCase();
@@ -113,9 +130,39 @@ export default function Index({
         });
     };
 
+    const previewImport = async (): Promise<void> => {
+        if (!importFile || previewLoading || importForm.processing) return;
+        setPreviewLoading(true);
+        setPreviewError(null);
+        setImportPreview(null);
+        const payload = new FormData();
+        payload.append('file', importFile);
+        payload.append('sumber_dana', sumberDana);
+        if (sekolahId) payload.append('sekolah_id', sekolahId);
+        try {
+            const response = await axios.post<ImportPreview>(`${prefix}/master/barang/import/preview`, payload, { headers: { Accept: 'application/json' } });
+            if (typeof response.data?.valid !== 'boolean' || !Array.isArray(response.data.rows) || !Array.isArray(response.data.errors)) throw new Error('invalid-preview-response');
+            setImportPreview(response.data);
+        } catch (error: unknown) {
+            const pesan = axios.isAxiosError<{ message?: string }>(error) ? error.response?.data.message : null;
+            setPreviewError(pesan ?? 'Pratinjau gagal dimuat. Periksa koneksi lalu coba kembali.');
+        } finally {
+            setPreviewLoading(false);
+        }
+    };
+
     const submitImport = () => {
-        if (!importFile || importForm.processing) return;
-        importForm.transform(() => ({ file: importFile, sumber_dana: sumberDana }));
+        if (
+            !importFile ||
+            !importPreview?.valid ||
+            importPreview.sumber_dana !== sumberDana ||
+            importPreview.sekolah_id !== (sekolahId ?? '') ||
+            previewLoading ||
+            importForm.processing
+        ) {
+            return;
+        }
+        importForm.transform(() => ({ file: importFile, sumber_dana: sumberDana, sekolah_id: sekolahId ?? '' }));
         importForm.post(`${prefix}/master/barang/import`, {
             forceFormData: true,
             preserveScroll: true,
@@ -123,6 +170,8 @@ export default function Index({
                 const responseFlash = page.props.flash;
                 if (!responseFlash || typeof responseFlash !== 'object' || !('success' in responseFlash) || !responseFlash.success) return;
                 setImportFile(null);
+                setImportPreview(null);
+                setPreviewError(null);
                 importForm.reset();
                 setShowImport(false);
             },
@@ -139,6 +188,7 @@ export default function Index({
             kode_rekening_id: item.kode_rekening_id ?? '',
             harga_satuan: 0,
             sumber_dana: sumberDana,
+            sekolah_id: sekolahId ?? '',
         });
     };
 
@@ -282,6 +332,12 @@ export default function Index({
             <Head title="Data Barang BHP" />
 
             <div className="space-y-6">
+                {sekolahOptions.length > 0 && (
+                    <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3">
+                        <p className="text-sm text-slate-600">Data master dipisah per sekolah. Pilih sekolah untuk melihat dan mengelola datanya.</p>
+                        <SekolahFilter options={sekolahOptions} value={sekolahId} />
+                    </div>
+                )}
                 <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
                     <div>
                         <h1 className="text-lg font-bold text-slate-900 flex items-center gap-2">
@@ -518,7 +574,7 @@ export default function Index({
                 </form>
             </Modal>
 
-            <Modal isOpen={showImport} onClose={() => { if (!importForm.processing) setShowImport(false); }} title="Import Data Barang" maxWidth="2xl">
+            <Modal isOpen={showImport} onClose={() => { if (!previewLoading && !importForm.processing) { setImportPreview(null); setShowImport(false); } }} title={`Import Data Barang (${sumberDana})`} maxWidth="3xl" closeDisabled={previewLoading || importForm.processing}>
                 <div className="space-y-5">
                     <div className="flex flex-col items-start justify-between gap-4 rounded-2xl border border-blue-200 bg-blue-50/60 p-4 sm:flex-row">
                         <div>
@@ -532,7 +588,7 @@ export default function Index({
 
                     <div>
                         <FieldLabel htmlFor="import-file" label="File Excel (.xlsx/.xls)" required className="block text-xs font-bold uppercase text-slate-500">
-                            <input id="import-file" type="file" accept=".xlsx,.xls" disabled={importForm.processing} onChange={(e) => setImportFile(e.target.files?.[0] ?? null)} className="mt-1 block w-full rounded-xl border border-slate-300 bg-white p-2 text-sm text-slate-600 file:mr-3 file:px-3 file:py-2 file:rounded-lg file:border-0 file:bg-slate-100 file:text-sm file:font-semibold" />
+                            <input id="import-file" type="file" accept=".xlsx,.xls" disabled={previewLoading || importForm.processing} onChange={(e) => { setImportFile(e.target.files?.[0] ?? null); setImportPreview(null); setPreviewError(null); importForm.clearErrors(); }} className="mt-1 block w-full rounded-xl border border-slate-300 bg-white p-2 text-sm text-slate-600 file:mr-3 file:px-3 file:py-2 file:rounded-lg file:border-0 file:bg-slate-100 file:text-sm file:font-semibold" />
                         </FieldLabel>
                         {importForm.errors.file && <p className="text-xs text-rose-600 mt-1">{importForm.errors.file}</p>}
                         {importForm.errors.sumber_dana && <p className="text-xs text-rose-600 mt-1">{importForm.errors.sumber_dana}</p>}
@@ -554,10 +610,26 @@ export default function Index({
                         </ul>
                     </div>
 
+                    {(previewLoading || importForm.processing) && <div role="status" className="space-y-2 text-sm text-blue-800"><p>{previewLoading ? 'Membaca berkas dan memeriksa seluruh baris…' : 'Memvalidasi ulang dan menyimpan seluruh impor…'}</p><progress aria-label="Proses impor barang" className="h-2 w-full" /></div>}
+                    {previewError && <p role="alert" className="text-sm text-rose-700">{previewError}</p>}
+                    {importPreview && <section aria-label="Pratinjau impor barang" className="space-y-3">
+                        <h4 className="text-sm font-bold text-slate-800">Pratinjau {importFile?.name} · {importPreview.sumber_dana} · {importPreview.rows.length} baris</h4>
+                        <p className="text-xs text-slate-600">Belum ada data disimpan. Saat dikonfirmasi, berkas asli diperiksa ulang; satu baris gagal membatalkan seluruh impor.</p>
+                        {importPreview.errors.length > 0 && <details open className="rounded-xl border border-rose-200 p-3 text-sm text-rose-700"><summary className="min-h-11 font-semibold">{importPreview.errors.length} kesalahan, perbaiki berkas sebelum simpan</summary><ul className="max-h-48 list-disc space-y-1 overflow-y-auto pl-5">{importPreview.errors.map((pesan, i) => <li key={i}>{pesan}</li>)}</ul></details>}
+                        <ol className="max-h-96 space-y-3 overflow-y-auto rounded-xl border border-slate-200 p-3">
+                            {importPreview.rows.map((row) => <li key={row.baris} className="space-y-2 border-b border-slate-100 pb-3 last:border-b-0">
+                                <p className="text-sm font-semibold text-slate-800">Baris Excel {row.baris} · {row.errors.length ? 'Perlu perbaikan' : row.aksi}</p>
+                                <dl className="grid grid-cols-1 gap-2 text-sm sm:grid-cols-2">{['Kode Rekening', 'Nama Barang', 'Satuan', 'Harga Satuan (Rp)'].map((label, index) => <div key={label} className="min-w-0"><dt className="text-xs text-slate-500">{label}</dt><dd className="break-words text-slate-800">{row.kolom[index] || '(kosong)'}</dd></div>)}</dl>
+                                {row.errors.length > 0 && <ul className="list-disc pl-5 text-xs text-rose-700">{row.errors.map((pesan, i) => <li key={i}>{pesan}</li>)}</ul>}
+                            </li>)}
+                        </ol>
+                    </section>}
+
                     <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-                        <button type="button" disabled={importForm.processing} onClick={() => setShowImport(false)} className="min-h-10 px-4 text-xs font-bold text-slate-600 hover:bg-slate-100 rounded-xl disabled:opacity-50">Batal</button>
-                        <button type="button" onClick={submitImport} disabled={!importFile || importForm.processing} className="inline-flex min-h-11 items-center justify-center gap-1.5 px-4 text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 rounded-xl disabled:opacity-50">
-                            <Upload className="w-4 h-4" /> {importForm.processing ? 'Mengimpor...' : 'Impor Barang'}
+                        <button type="button" disabled={previewLoading || importForm.processing} onClick={() => { setImportPreview(null); setShowImport(false); }} className="min-h-11 rounded-xl px-4 text-sm font-bold text-slate-600 hover:bg-slate-100 disabled:opacity-50">Batal</button>
+                        <button type="button" onClick={() => void previewImport()} disabled={!importFile || previewLoading || importForm.processing} className="min-h-11 rounded-xl border border-blue-200 px-4 text-sm font-semibold text-blue-700 hover:bg-blue-50 disabled:opacity-50">{importPreview ? 'Periksa Ulang' : 'Periksa Berkas'}</button>
+                        <button type="button" onClick={submitImport} disabled={!importPreview?.valid || previewLoading || importForm.processing} className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl bg-blue-600 px-4 text-sm font-bold text-white hover:bg-blue-700 disabled:opacity-50">
+                            <Upload className="w-4 h-4" /> {importForm.processing ? 'Mengimpor…' : `Simpan Impor ${sumberDana}`}
                         </button>
                     </div>
                 </div>

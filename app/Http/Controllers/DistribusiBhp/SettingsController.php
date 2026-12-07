@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\DistribusiBhp;
 
+use App\Http\Controllers\Concerns\ResolvesSekolah;
 use App\Http\Controllers\Controller;
 use App\Services\DistribusiBhp\SettingsService;
 use App\Support\DistribusiBhp\SumberDana;
@@ -14,6 +15,8 @@ use Inertia\Response;
 
 class SettingsController extends Controller
 {
+    use ResolvesSekolah;
+
     private const FORMAT_FIELDS = [
         'format_nomor',
         'format_nomor_nota_permintaan',
@@ -32,22 +35,33 @@ class SettingsController extends Controller
 
     public function edit(Request $request): Response
     {
+        $sekolahId = $this->sekolahDipilih($request, $this->resolveSekolahId($request));
         $sumberDana = SumberDana::pilih(
             $request->validate([
                 'sumber_dana' => ['nullable', Rule::in(SumberDana::SEMUA)],
             ])['sumber_dana'] ?? null,
         );
 
-        return SumberDana::dengan($sumberDana, function () use ($sumberDana): Response {
+        return SumberDana::dengan($sumberDana, function () use ($sumberDana, $sekolahId, $request): Response {
             return Inertia::render('DistribusiBhp/Settings/Edit', [
-                'settings' => $this->settings->get($sumberDana),
+                'settings' => $sekolahId === null ? null : $this->settings->get($sumberDana, $sekolahId),
                 'sumberDana' => $sumberDana,
+                'sekolahId' => $sekolahId,
+                'sekolahOptions' => $this->isSekolahUser($request->user()) ? [] : $this->sekolahOptions(),
             ]);
         });
     }
 
     public function update(Request $request): RedirectResponse
     {
+        $sekolahId = $this->sekolahDipilih($request, $this->resolveSekolahId($request));
+
+        if ($sekolahId === null) {
+            throw ValidationException::withMessages([
+                'sekolah_id' => 'Pilih sekolah terlebih dahulu sebelum menyimpan format nomor.',
+            ]);
+        }
+
         $rules = [];
         foreach (self::FORMAT_FIELDS as $field) {
             $rules[$field] = $field === 'format_nomor' ? ['required', 'string', 'max:200'] : ['nullable', 'string', 'max:200'];
@@ -89,10 +103,13 @@ class SettingsController extends Controller
             }
         }
 
-        $this->settings->update($validated, $sumberDana);
+        $this->settings->update($validated, $sumberDana, $sekolahId);
 
         return redirect()
-            ->route('distribusi-bhp.settings.edit', ['sumber_dana' => $sumberDana])
+            ->route('distribusi-bhp.settings.edit', array_filter([
+                'sumber_dana' => $sumberDana,
+                'sekolah_id' => $this->isSekolahUser($request->user()) ? null : $sekolahId,
+            ]))
             ->with('success', 'Settings '.$sumberDana.' berhasil disimpan.');
     }
 }

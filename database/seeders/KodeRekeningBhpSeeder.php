@@ -3,6 +3,7 @@
 namespace Database\Seeders;
 
 use App\Models\DistribusiBhp\KodeRekening;
+use App\Models\Master\Sekolah;
 use App\Support\DistribusiBhp\KodeBarang;
 use App\Support\DistribusiBhp\SumberDana;
 use Illuminate\Database\Seeder;
@@ -18,6 +19,13 @@ class KodeRekeningBhpSeeder extends Seeder
         ];
 
         $total = 0;
+        $sekolahIds = Sekolah::query()->orderBy('created_at')->pluck('id');
+
+        if ($sekolahIds->isEmpty()) {
+            $this->command?->warn('Belum ada sekolah; kode rekening BHP tidak di-seed.');
+
+            return;
+        }
 
         foreach ($files as $dana => $path) {
             if (! file_exists($path)) {
@@ -30,7 +38,7 @@ class KodeRekeningBhpSeeder extends Seeder
             $sheet = $spreadsheet->getActiveSheet();
             $rows = $sheet->getRowIterator(2);
 
-            SumberDana::dengan($dana, function () use ($rows, &$total) {
+            SumberDana::dengan($dana, function () use ($rows, &$total, $sekolahIds) {
                 foreach ($rows as $row) {
                     $cells = [];
                     foreach ($row->getCellIterator() as $cell) {
@@ -49,15 +57,17 @@ class KodeRekeningBhpSeeder extends Seeder
                     // pada database yang baru di-seed.
                     $klasifikasi = KodeBarang::untukNamaRekening($nama);
 
-                    KodeRekening::updateOrCreate(
-                        ['kode' => $kode],
-                        [
-                            'nama' => $nama,
-                            'kode_barang' => $klasifikasi['kode'],
-                            'uraian_kode_barang' => $klasifikasi['uraian'],
-                        ],
-                    );
-                    $total++;
+                    foreach ($sekolahIds as $sekolahId) {
+                        KodeRekening::updateOrCreate(
+                            ['sekolah_id' => $sekolahId, 'kode' => $kode],
+                            [
+                                'nama' => $nama,
+                                'kode_barang' => $klasifikasi['kode'],
+                                'uraian_kode_barang' => $klasifikasi['uraian'],
+                            ],
+                        );
+                        $total++;
+                    }
                 }
             });
         }
