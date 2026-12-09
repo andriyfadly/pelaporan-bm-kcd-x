@@ -121,17 +121,26 @@ class DokumenService
                     $pengajuan->update(['nomor_pengajuan' => $nomor]);
                 }
 
+                $payload = [
+                    'sumber_dana' => $pengajuan->sumber_dana,
+                    'sekolah_id' => $pengajuan->sekolah_id,
+                    'penandatangan' => $penandatangan,
+                    'koordinator' => $koordinator,
+                ];
+
+                // Surat Permintaan mencetak posisi stok SEBELUM barang keluar.
+                // Simpan di payload: reprint tidak boleh berubah setelah ada
+                // pengeluaran lain pada tanggal yang sama.
+                if ($jenis === 'surat_permintaan') {
+                    $payload['items'] = $this->snapshotSuratPermintaan($pengajuan, $tanggal);
+                }
+
                 Dokumen::create([
                     'bhp_pengajuan_id' => $pengajuan->id,
                     'jenis' => $jenis,
                     'nomor' => $nomor,
                     'tanggal_titimangsa' => $tanggal,
-                    'payload' => [
-                        'sumber_dana' => $pengajuan->sumber_dana,
-                        'sekolah_id' => $pengajuan->sekolah_id,
-                        'penandatangan' => $penandatangan,
-                        'koordinator' => $koordinator,
-                    ],
+                    'payload' => $payload,
                 ]);
             }
 
@@ -158,6 +167,14 @@ class DokumenService
             $pengajuan = Pengajuan::whereKey($pengajuan->id)->lockForUpdate()->firstOrFail();
             $existing = $pengajuan->dokumen()->where('jenis', $jenis)->first();
             if ($existing) {
+                // Dokumen lama bisa tersimpan tanpa snapshot items. Isi sekali
+                // di jalur normal supaya reprint memakai angka yang sama.
+                if (in_array($jenis, ['buku_pengeluaran', 'buku_penyaluran', 'surat_permintaan'], true)
+                    && empty($existing->payload['items'])) {
+                    $this->backfillItems($existing, $jenis);
+                    $existing->refresh();
+                }
+
                 return $existing;
             }
 
@@ -257,6 +274,44 @@ class DokumenService
     }
 
     /**
+     * Snapshot baris Surat Permintaan: jumlah diminta/disetujui + posisi stok
+     * sebelum barang pengajuan ini keluar, dihitung pada tanggal dokumen.
+     *
+     * @return array<int,array<string,mixed>>
+     */
+    private function snapshotSuratPermintaan(Pengajuan $pengajuan, Carbon $tanggal): array
+    {
+        $details = $pengajuan->details()->with('barang')->get();
+
+        $rekap = $this->stok->rekapPerBarang(
+            $details->pluck('barang')->filter()->unique('id'),
+            (string) $pengajuan->sekolah_id,
+            $tanggal->toDateString(),
+        );
+
+        // Stok sebelum keluar dihitung per BARANG, bukan per baris: barang yang
+        // sama di dua baris keluar sekaligus, jadi jumlah disetujui seluruh
+        // baris barang itu dikembalikan satu kali.
+        $disetujuiPerBarang = $details
+            ->groupBy('barang_id')
+            ->map(fn ($rows): int => (int) $rows->sum('jumlah_disetujui'));
+
+        return $details->map(function ($detail) use ($rekap, $disetujuiPerBarang): array {
+            $id = (string) $detail->barang_id;
+
+            return [
+                'detail_id' => $detail->id,
+                'barang_id' => $id,
+                'jumlah_diminta' => (int) $detail->jumlah_diminta,
+                'jumlah_disetujui' => (int) $detail->jumlah_disetujui,
+                // Pengajuan ini sudah approved saat dokumen dibuat, jadi
+                // jumlahnya ditambahkan kembali untuk mendapat posisi sebelum.
+                'sisa_stok' => (int) ($rekap[$id]['tersedia'] ?? 0) + (int) ($disetujuiPerBarang[$id] ?? 0),
+            ];
+        })->all();
+    }
+
+    /**
      * @return array<string,mixed>
      */
     private function payloadFor(Pengajuan $pengajuan, string $jenis, Carbon $tanggalObj): array
@@ -284,39 +339,98 @@ class DokumenService
                 Periode::sampaiTanggal($tanggalObj->toDateString()),
             );
         } elseif (in_array($jenis, ['buku_pengeluaran', 'buku_penyaluran'], true)) {
-            // Buku bulanan: hanya transaksi pada bulan tanggal dokumen, bukan
-            // seluruh histori sampai dokumen dibuat.
-            $items = $this->laporan->bukuPengeluaran(
-                $pengajuan->sumber_dana,
-                $pengajuan->sekolah_id,
-                Periode::bulan((int) $tanggalObj->format('Y'), (int) $tanggalObj->format('n')),
-            );
-
-            if ($jenis === 'buku_penyaluran') {
-                // Setiap baris buku bulanan merujuk BAST/SPPB milik pengajuannya sendiri.
-                $pengajuans = Pengajuan::with('dokumen')
-                    ->where('sekolah_id', $pengajuan->sekolah_id)
-                    ->whereIn('id', array_column($items, 'pengajuan_id'))
-                    ->get()->keyBy('id');
-
-                $items = array_map(function (array $item) use ($pengajuans): array {
-                    $dokumen = $pengajuans->get($item['pengajuan_id'])?->dokumen;
-                    $bast = $dokumen?->firstWhere('jenis', 'bast');
-                    $sppb = $dokumen?->firstWhere('jenis', 'surat_penyaluran');
-
-                    return [
-                        ...$item,
-                        'bast_tanggal' => $bast?->tanggal_titimangsa?->format('d-m-Y'),
-                        'bast_nomor' => $bast?->nomor,
-                        'sppb_tanggal' => $sppb?->tanggal_titimangsa?->format('d-m-Y'),
-                        'sppb_nomor' => $sppb?->nomor,
-                    ];
-                }, $items);
-            }
-
-            $payload['items'] = $items;
+            $payload['items'] = $this->itemsBuku($pengajuan, $jenis, $tanggalObj);
         }
 
         return $payload;
+    }
+
+    /**
+     * Baris snapshot buku bulanan: seluruh transaksi approved pada bulan
+     * tanggal dokumen, bukan hanya pengajuan pemilik dokumen.
+     *
+     * @return array<int,array<string,mixed>>
+     */
+    private function itemsBuku(Pengajuan $pengajuan, string $jenis, Carbon $tanggalObj): array
+    {
+        $items = $this->laporan->bukuPengeluaran(
+            $pengajuan->sumber_dana,
+            $pengajuan->sekolah_id,
+            Periode::bulan((int) $tanggalObj->format('Y'), (int) $tanggalObj->format('n')),
+        );
+
+        if ($jenis !== 'buku_penyaluran') {
+            return $items;
+        }
+
+        // Setiap baris buku bulanan merujuk BAST/SPPB milik pengajuannya sendiri.
+        $pengajuans = Pengajuan::with('dokumen')
+            ->where('sekolah_id', $pengajuan->sekolah_id)
+            ->whereIn('id', array_column($items, 'pengajuan_id'))
+            ->get()->keyBy('id');
+
+        return array_map(function (array $item) use ($pengajuans): array {
+            $dokumen = $pengajuans->get($item['pengajuan_id'])?->dokumen;
+            $bast = $dokumen?->firstWhere('jenis', 'bast');
+            $sppb = $dokumen?->firstWhere('jenis', 'surat_penyaluran');
+
+            return [
+                ...$item,
+                'bast_tanggal' => $bast?->tanggal_titimangsa?->format('d-m-Y'),
+                'bast_nomor' => $bast?->nomor,
+                'sppb_tanggal' => $sppb?->tanggal_titimangsa?->format('d-m-Y'),
+                'sppb_nomor' => $sppb?->nomor,
+            ];
+        }, $items);
+    }
+
+    /**
+     * Isi `payload['items']` yang kosong pada dokumen lama tanpa mengubah
+     * nomor/tanggal dokumen. Idempoten: dokumen yang sudah punya items tidak
+     * disentuh.
+     *
+     * @return bool true bila payload diisi
+     */
+    public function backfillSuratPermintaan(Dokumen $dokumen): bool
+    {
+        return $this->backfillItems($dokumen, 'surat_permintaan');
+    }
+
+    /**
+     * Seragamkan dokumen buku lama: isi `payload['items']` dengan snapshot
+     * bulan penuh (bukan baris parsial pengajuan itu saja). Idempoten.
+     */
+    public function backfillItemsBuku(Dokumen $dokumen): bool
+    {
+        if (! in_array($dokumen->jenis, ['buku_pengeluaran', 'buku_penyaluran'], true)) {
+            return false;
+        }
+
+        return $this->backfillItems($dokumen, $dokumen->jenis);
+    }
+
+    private function backfillItems(Dokumen $dokumen, string $jenis): bool
+    {
+        return SumberDana::dengan($dokumen->sumber_dana, function () use ($dokumen, $jenis): bool {
+            $pengajuan = $dokumen->pengajuan;
+
+            if ($pengajuan === null || ! empty($dokumen->payload['items'])) {
+                return false;
+            }
+
+            $pengajuan->loadMissing('details.barang', 'dokumen', 'divisi');
+            $tanggal = $dokumen->tanggal_titimangsa
+                ? Carbon::parse($dokumen->tanggal_titimangsa)
+                : ($pengajuan->tanggal ?: now());
+
+            $payload = $dokumen->payload ?? [];
+            $payload['items'] = $jenis === 'surat_permintaan'
+                ? $this->snapshotSuratPermintaan($pengajuan, $tanggal)
+                : $this->itemsBuku($pengajuan, $jenis, $tanggal);
+
+            $dokumen->update(['payload' => $payload]);
+
+            return true;
+        });
     }
 }

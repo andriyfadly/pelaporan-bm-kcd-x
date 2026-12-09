@@ -333,17 +333,28 @@ setelah membuat pengajuan.
   jumlah dan dokumen; loading mengikuti request hingga sukses/error.
   Approval membuat 7 dokumen transaksi (nota, surat permintaan, surat
   penyaluran, BAST, BAP, buku pengeluaran/penyaluran) dalam satu transaksi.
+  Approval dengan seluruh jumlah 0 ditolak (pakai Tolak Pengajuan); status
+  tetap `submitted` dan nomor dokumen tidak terpakai.
   Stok Opname tetap manual; kegagalan mempertahankan dialog dan isian.
 - **Dokumen** (`/pengajuan/{id}/dokumen`): PDF satuan atau
   **Unduh Semua PDF (ZIP)**. Format mengikuti template baku (lihat §8.1).
   Pengguna baca-saja dapat membuka halaman tanpa tombol unduh/pembuatan.
   Dokumen tambahan hanya untuk pengajuan disetujui dan izin cetak;
   jenis yang sudah dibuat tidak dapat dibuat ulang dari UI.
+  Surat Permintaan dan Buku Pengeluaran/Penyaluran mencetak dari
+  `payload.items`. Dokumen lama yang payload-nya kosong diisi sekali
+  (migrasi backfill + backfill saat render/generate), lalu tidak dihitung
+  ulang, sehingga reprint setelah transaksi backdated tetap sama.
+  Surat Permintaan lama tanpa payload tidak lagi memakai fallback live.
 - **Laporan** (`/laporan`): laporan stok 4-tier + harga satuan/nilai
   persediaan, buku pengeluaran (harga & nilai dari snapshot pengajuan), buku
   penerimaan, buku penyaluran, kartu persediaan (saldo berjalan), rekonsiliasi
   bulanan (default rentang = bulan laporan), stok opname, dan halaman read-only
-  per jenis dokumen. Tanpa periode, semua laporan berhenti di hari ini.
+  per jenis dokumen. Buku Pengeluaran/Penyaluran menampilkan catatan bahwa
+  harga satuan adalah rata-rata FIFO (dibulatkan) sedangkan nilai total eksak;
+  selisih tipis `harga × jumlah` bukan salah hitung. Buku Penerimaan memberi
+  label **Saldo Awal** pada baris saldo awal. Stok Opname tanpa item mencetak
+  "Tidak ada item." Tanpa periode, semua laporan berhenti di hari ini.
   Stok Opname dapat dibuat dari arsip laporan (tanpa pengajuan) oleh pemegang
   izin cetak; satu per sekolah+dana+bulan dan wajib hari kerja.
   Rentang rekonsiliasi divalidasi sebelum dimuat; ringkasan mobile menampilkan

@@ -40,7 +40,7 @@ paths:
 - Kontrak ini dijaga `tests/Feature/PencatatanBmParityTest::test_tipografi_pdf_sama_dengan_acuan`, yang juga menolak setiap sisa `font-size` dalam `px`.
 
 ## Blok Tanda Tangan PDF
-- `buku-inventaris.blade.php` **tidak** memecah tabel manual: DomPDF sudah memaginasi sendiri (terukur 7 baris halaman 1, 12 baris halaman lanjutan; `chunk(11)` manual hanya memuat 5–7 baris karena setiap tabel baru mengulang header). Jangan menambahkan `page-break-before: always` atau chunk; `table.ttd` wajib `page-break-inside: avoid` **dan** `page-break-before: avoid`. Margin `@page` 26 mm + spacer 29 mm di halaman pertama = 55 mm acuan.
+- `buku-inventaris.blade.php` **tidak** memecah tabel manual: DomPDF sudah memaginasi sendiri. Jangan menambahkan `page-break-before: always` atau chunk; `table.ttd` wajib `page-break-inside: avoid` **dan** `page-break-before: avoid`.
 - Lebar 18 kolom Buku Inventaris dihitung dari lebar mm acuan (`buku_inventaris_pdf.php:151-156`, total 320 mm) menjadi persen, bukan dari lebar kertas. Dijaga `test_lebar_kolom_buku_inventaris_sama_persis_dengan_acuan` dengan toleransi `1e-9`.
 
 ## Peta Rute & Halaman

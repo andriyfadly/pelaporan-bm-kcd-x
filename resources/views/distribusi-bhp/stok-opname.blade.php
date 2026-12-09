@@ -92,22 +92,7 @@
                     <td>{{ $item['keterangan'] ?? '' }}</td>
                 </tr>
             @empty
-                @forelse ($pengajuan?->details ?? [] as $i => $detail)
-                    @php
-                        $barang = $detail->barang;
-                        $totalNilai += 0;
-                    @endphp
-                    <tr>
-                        <td class="center">{{ $i + 1 }}</td>
-                        <td>{{ $barang->kode_barang ?? '-' }}</td>
-                        <td>{{ $barang->nama_barang ?? '-' }}</td>
-                        <td class="center">{{ $detail->jumlah_disetujui ?? $detail->jumlah_diminta }} {{ $barang->satuan ?? '' }}</td>
-                        <td class="right">-</td>
-                        <td>{{ $detail->keterangan ?? '' }}</td>
-                    </tr>
-                @empty
-                    <tr><td colspan="6" style="text-align:center;color:#64748b;">Tidak ada item.</td></tr>
-                @endforelse
+                <tr><td colspan="6" style="text-align:center;color:#64748b;">Tidak ada item.</td></tr>
             @endforelse
         </tbody>
         <tfoot>

@@ -143,6 +143,25 @@ class BhpReviewPengajuanHttpTest extends TestCase
                 ->where('pejabatWarning', null));
     }
 
+    public function test_approve_dengan_semua_jumlah_nol_ditolak_tanpa_dokumen(): void
+    {
+        $this->lengkapiPejabat();
+        $pengajuan = $this->pengajuanSubmitted(8);
+        $detail = $pengajuan->details()->firstOrFail();
+
+        $this->actingAs($this->reviewer)
+            ->post(route('distribusi-bhp.bos.review-pengajuan.approve', $pengajuan), [
+                'jumlah_disetujui' => [$detail->id => 0],
+            ])
+            ->assertRedirect()
+            ->assertSessionHas('error');
+
+        $segar = $pengajuan->fresh();
+        $this->assertSame('submitted', $segar->status, 'Approval kosong tidak boleh mengubah status.');
+        $this->assertSame(0, $segar->dokumen()->count(), 'Approval kosong tidak boleh membuat dokumen.');
+        $this->assertSame(0, SumberDana::dengan('BOS', fn (): int => NomorSequence::query()->count()), 'Approval kosong tidak boleh mengonsumsi nomor.');
+    }
+
     public function test_approve_dengan_koreksi_jumlah_membuat_dokumen(): void
     {
         $this->lengkapiPejabat();

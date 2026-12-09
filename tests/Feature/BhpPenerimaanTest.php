@@ -256,6 +256,53 @@ class BhpPenerimaanTest extends TestCase
         $this->assertSame(1, Penerimaan::count());
     }
 
+    public function test_penerimaan_biasa_tidak_bisa_dihapus_bila_sudah_ada_pengeluaran_setelahnya(): void
+    {
+        $sekolah = $this->sekolah();
+        $operator = $this->operator($sekolah);
+        $barang = $this->barang($sekolah);
+
+        $maret = $this->payloadBiasa([
+            ['barang_id' => $barang->id, 'jumlah' => 10, 'harga_satuan' => 1_000],
+        ]);
+        $maret['tanggal_bast'] = '2026-03-01';
+
+        $this->actingAs($operator)
+            ->post(route('distribusi-bhp.bos.penerimaan.store'), $maret)
+            ->assertRedirect();
+
+        $pengajuan = Pengajuan::create([
+            'sekolah_id' => $sekolah->id,
+            'user_id' => $operator->id,
+            'sumber_dana' => 'BOS',
+            'status' => 'approved',
+            'tanggal' => '2026-03-20',
+        ]);
+        PengajuanDetail::create([
+            'bhp_pengajuan_id' => $pengajuan->id,
+            'barang_id' => $barang->id,
+            'jumlah_diminta' => 10,
+            'jumlah_disetujui' => 10,
+        ]);
+
+        // Stok pengganti April cukup untuk cek agregat, tetapi tidak boleh
+        // membuka jalan menghapus layer Maret yang sudah membentuk HPP.
+        $april = $maret;
+        $april['tanggal_bast'] = '2026-04-05';
+
+        $this->actingAs($operator)
+            ->post(route('distribusi-bhp.bos.penerimaan.store'), $april)
+            ->assertRedirect();
+
+        $penerimaanMaret = Penerimaan::whereDate('tanggal_bast', '2026-03-01')->firstOrFail();
+
+        $this->actingAs($operator)
+            ->delete(route('distribusi-bhp.bos.penerimaan.destroy', $penerimaanMaret))
+            ->assertSessionHas('error');
+
+        $this->assertSame(2, Penerimaan::count());
+    }
+
     public function test_penerimaan_dicatat_pada_bulan_tanggal_bast(): void
     {
         $sekolah = $this->sekolah();

@@ -4,7 +4,7 @@ import AppLayout from '@/Layouts/AppLayout';
 import EmptyState from '@/Components/EmptyState';
 import PeriodeFilter, { periodeQuery, type PeriodeValue } from '@/Components/PeriodeFilter';
 import { FileSpreadsheet } from 'lucide-react';
-import { formatTanggalTabel } from '@/Utils/format';
+import { formatRupiah, formatTanggalTabel } from '@/Utils/format';
 
 interface PengeluaranRow {
     tanggal: string | null;
@@ -12,6 +12,8 @@ interface PengeluaranRow {
     nama_barang: string;
     satuan: string | null;
     jumlah: number;
+    harga_satuan: number;
+    nilai_total: number;
     keperluan: string | null;
 }
 
@@ -74,19 +76,25 @@ export default function BukuPengeluaran({
                                         <div className="break-words text-xs text-slate-500">
                                             {formatTanggalTabel(row.tanggal)} · {row.nomor_pengajuan ?? '-'}
                                         </div>
+                                        <div className="flex flex-wrap justify-between gap-2 text-xs text-slate-500">
+                                            <span>Harga: {formatRupiah(row.harga_satuan)}</span>
+                                            <span>Nilai: <strong className="text-slate-700">{formatRupiah(row.nilai_total)}</strong></span>
+                                        </div>
                                         {row.keperluan && <div className="break-words text-xs text-slate-500">{row.keperluan}</div>}
                                     </li>
                                 ))}
                             </ul>
 
                             <div className="hidden md:block overflow-x-auto">
-                                <table className="w-full min-w-[720px] text-sm">
+                                <table className="w-full min-w-[880px] text-sm">
                                     <thead className="bg-slate-50 text-slate-500 uppercase text-xs">
                                         <tr>
                                             <th className="text-left py-3 px-4">Tanggal</th>
                                             <th className="text-left py-3 px-4">No Pengajuan</th>
                                             <th className="text-left py-3 px-4">Barang</th>
                                             <th className="text-right py-3 px-4">Jumlah</th>
+                                            <th className="text-right py-3 px-4">Harga (Rp)</th>
+                                            <th className="text-right py-3 px-4">Nilai (Rp)</th>
                                             <th className="text-left py-3 px-4">Keperluan</th>
                                         </tr>
                                     </thead>
@@ -99,11 +107,23 @@ export default function BukuPengeluaran({
                                                     {row.nama_barang} <span className="text-xs text-slate-500">({row.satuan ?? '-'})</span>
                                                 </td>
                                                 <td className="py-3 px-4 text-right">{row.jumlah}</td>
+                                                <td className="py-3 px-4 text-right">{formatRupiah(row.harga_satuan)}</td>
+                                                <td className="py-3 px-4 text-right font-semibold">{formatRupiah(row.nilai_total)}</td>
                                                 <td className="py-3 px-4">{row.keperluan ?? '-'}</td>
                                             </tr>
                                         ))}
                                     </tbody>
+                                    <tfoot className="bg-slate-50">
+                                        <tr>
+                                            <td colSpan={5} className="py-3 px-4 text-right font-semibold text-slate-700">Total nilai</td>
+                                            <td className="py-3 px-4 text-right font-bold text-slate-900">{formatRupiah(items.reduce((total, row) => total + row.nilai_total, 0))}</td>
+                                            <td />
+                                        </tr>
+                                    </tfoot>
                                 </table>
+                                <p className="px-4 pb-3 text-xs text-slate-500">
+                                    Harga satuan = rata-rata FIFO (dibulatkan); Nilai Total = nilai eksak hasil FIFO.
+                                </p>
                             </div>
                         </>
                     )}

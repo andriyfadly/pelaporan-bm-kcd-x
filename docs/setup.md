@@ -102,6 +102,26 @@ composer test
 composer test-coverage
 ```
 
+### Suite PostgreSQL (sanity run, bukan gate CI)
+
+SQLite tidak menegakkan `NOT NULL`, `FOR UPDATE` pada agregat, atau `ILIKE`.
+Untuk perubahan skema/query BHP, jalankan suite yang sama di PostgreSQL lokal:
+
+```bash
+createdb kcd_x_superapps_test        # sekali saja
+php artisan test --configuration=phpunit.pgsql.xml --compact --filter=Bhp
+```
+
+`phpunit.pgsql.xml` memakai `DB_CONNECTION=pgsql` dan database
+`kcd_x_superapps_test` (bukan database dev `kcd_x_superapps`), sehingga data
+dev tidak tersentuh. Test memakai `RefreshDatabase`; jangan arahkan konfigurasi
+ini ke database berisi data nyata.
+
+> Fixture test mengikat master BHP ke `sekolah_id`. Bila sebuah test membuat
+> barang/kode rekening/settings tanpa terlebih dahulu membuat `Sekolah`,
+> `tests/TestCase.php` membuat satu sekolah default — PostgreSQL menolak
+> `sekolah_id` NULL.
+
 > **Jangan jalankan `composer update` untuk sekadar memperbaiki test yang merah.**
 > `vendor/` harus cocok dengan `composer.lock`. Bila `vendor/` menyimpang (mis.
 > paket ada di lock tetapi tidak terpasang), test seperti

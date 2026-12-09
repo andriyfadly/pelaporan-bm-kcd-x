@@ -41,16 +41,24 @@ class LaporanService
             $barangs = Barang::milik($sekolahId)->orderBy('nama_barang')->get();
             $sampai = $periode?->sampai() ?? now()->toDateString();
             $rekap = $this->stok->rekapPerBarang($barangs, $sekolahId, $sampai);
+
+            // Nilai persediaan = nilai penerimaan − HPP pengeluaran tersimpan
+            // (identitas akuntansi; identik dengan sisa layer FIFO pada alur
+            // normal). Harga satuan yang ditampilkan = rata-rata per unit.
             $nilaiSisa = $this->fifo->nilaiPersediaanBanyak($barangs, $sekolahId, $sampai);
 
-            // Penerimaan lama tanpa harga (harga 0) membuat nilai layer 0.
-            // Untuk baris seperti itu pakai harga master terakhir, aturan yang
-            // sama dengan buku pengeluaran, agar stok tidak tampil senilai 0.
-            $master = $this->hargaMasterTerakhir(
-                $barangs->filter(fn (Barang $b): bool => (int) ($nilaiSisa[(string) $b->id] ?? 0) === 0)
-                    ->pluck('id')
-                    ->all(),
-            );
+            // Penerimaan lama tanpa harga (nilai_total NULL) memakai harga master
+            // terakhir. Nilai 0 yang tersimpan eksplisit adalah harga sah dan
+            // tidak boleh diganti harga master.
+            $kandidat = $barangs
+                ->filter(fn (Barang $b): bool => (int) ($nilaiSisa[(string) $b->id] ?? 0) === 0)
+                ->pluck('id')
+                ->all();
+
+            $master = $this->hargaMasterTerakhir(array_values(array_intersect(
+                $kandidat,
+                $this->barangTanpaHarga($kandidat, $sampai),
+            )));
 
             return $barangs
                 ->map(function (Barang $barang) use ($rekap, $nilaiSisa, $master): array {
@@ -58,9 +66,12 @@ class LaporanService
                     // keluar. Reservasi belum keluar gudang, jadi tidak dikurangi.
                     $fisikNyata = max(0, $rekap[$barang->id]['fisik'] - $rekap[$barang->id]['terpakai']);
 
-                    // Nilai persediaan = nilai layer FIFO yang belum terpakai.
-                    // Harga satuan yang ditampilkan adalah rata-rata per unit.
                     $nilai = (int) ($nilaiSisa[(string) $barang->id] ?? 0);
+
+                    // Data lama yang terlanjur over-issue bisa menghasilkan
+                    // identitas negatif. Kuantitas sudah dijepit ke 0, jadi
+                    // nominal juga dijepit: tidak ada stok, tidak ada nilai.
+                    $nilai = max(0, $nilai);
 
                     if ($nilai === 0 && $fisikNyata > 0) {
                         $nilai = $fisikNyata * (int) ($master[(string) $barang->id] ?? 0);
@@ -99,6 +110,30 @@ class LaporanService
             ->get(['barang_id', 'harga_satuan'])
             ->groupBy('barang_id')
             ->map(fn ($rows): int => (int) $rows->last()->harga_satuan)
+            ->all();
+    }
+
+    /**
+     * Barang yang masih punya baris penerimaan lama tanpa harga (nilai_total
+     * NULL dan harga_satuan NULL/0). Hanya barang ini yang boleh memakai
+     * fallback harga master; nilai 0 eksplisit tidak termasuk.
+     *
+     * @param  list<string>  $barangIds
+     * @return list<string>
+     */
+    private function barangTanpaHarga(array $barangIds, string $sampai): array
+    {
+        if ($barangIds === []) {
+            return [];
+        }
+
+        return PenerimaanDetail::query()
+            ->whereIn('barang_id', $barangIds)
+            ->whereNull('nilai_total')
+            ->where(fn ($q) => $q->whereNull('harga_satuan')->orWhere('harga_satuan', 0))
+            ->whereHas('penerimaan', fn ($q) => $q->efektifSampai($sampai))
+            ->distinct()
+            ->pluck('barang_id')
             ->all();
     }
 

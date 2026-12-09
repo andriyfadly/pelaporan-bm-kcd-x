@@ -42,10 +42,18 @@ abstract class TestCase extends BaseTestCase
                 return;
             }
 
-            $model->setAttribute(
-                'sekolah_id',
-                Sekolah::query()->orderBy('created_at')->orderBy('id')->value('id'),
-            );
+            $sekolahId = Sekolah::query()->orderBy('created_at')->orderBy('id')->value('id');
+
+            // PostgreSQL menegakkan sekolah_id NOT NULL; test yang belum
+            // membuat sekolah (mis. unit settings) tetap butuh pemilik valid.
+            if ($sekolahId === null) {
+                $sekolahId = Sekolah::create([
+                    'nama_sekolah' => 'Sekolah Default Test',
+                    'kota_kab' => 'Test',
+                ])->id;
+            }
+
+            $model->setAttribute('sekolah_id', $sekolahId);
         };
 
         Barang::creating($isi);

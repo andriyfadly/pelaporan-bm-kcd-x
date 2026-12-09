@@ -40,20 +40,7 @@
     @php
         $ws = $penandatangan['wakasek_sarpras'] ?? [];
         $ppb = $penandatangan['pembantu_pengurus_barang'] ?? [];
-        $items = $dokumen->payload['items'] ?? $pengajuan->details->map(fn($d) => [
-            'tanggal' => optional($pengajuan->tanggal)->format('d-m-Y'),
-            'nomor_dokumen' => $dokumen->nomor,
-            'penerima' => $pengajuan->divisi->nama ?? '-',
-            'kode_barang' => $d->barang->kode_barang ?? '-',
-            'nama_barang' => $d->barang->nama_barang ?? '-',
-            'nusp' => $d->barang->spesifikasi_barang_nusp ?? '-',
-            'spesifikasi' => $d->barang->spesifikasi_nama_barang ?? '-',
-            'jumlah' => $d->jumlah_disetujui ?? $d->jumlah_diminta,
-            'satuan' => $d->barang->satuan ?? '-',
-            'harga_satuan' => 0,
-            'nilai_total' => 0,
-            'keterangan' => $d->keperluan ?? '',
-        ]);
+        $items = $dokumen->payload['items'] ?? [];
     @endphp
 
     <table class="data">
@@ -96,6 +83,8 @@
             @endforelse
         </tbody>
     </table>
+
+    <p style="margin:4px 0 0;font-size:7px;color:#64748b;">Harga satuan = rata-rata FIFO (dibulatkan); Nilai Total = nilai eksak hasil FIFO.</p>
 
     <table class="ttd">
         <tr>

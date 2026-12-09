@@ -185,7 +185,8 @@ class BhpDokumenSnapshotPeriodeTest extends TestCase
     public function test_harga_master_dipakai_bila_penerimaan_tidak_bernilai(): void
     {
         $this->terima(5, '2026-07-01');
-        PenerimaanDetail::query()->update(['harga_satuan' => 0, 'nilai_total' => 0]);
+        // Data lama: nilai tidak pernah tersimpan (NULL), bukan nilai 0 sah.
+        PenerimaanDetail::query()->update(['harga_satuan' => 0, 'nilai_total' => null]);
         HargaBarang::create([
             'barang_id' => $this->barang->id,
             'harga_satuan' => 9_000,
@@ -198,6 +199,23 @@ class BhpDokumenSnapshotPeriodeTest extends TestCase
 
         $this->assertSame(9_000, $item['harga_satuan'], 'Fallback ke harga master terakhir.');
         $this->assertSame(36_000, $item['nilai_total']);
+    }
+
+    public function test_nilai_nol_yang_tersimpan_tidak_diganti_harga_master(): void
+    {
+        $this->terima(5, '2026-07-01');
+        PenerimaanDetail::query()->update(['harga_satuan' => 0, 'nilai_total' => 0]);
+        HargaBarang::create([
+            'barang_id' => $this->barang->id,
+            'harga_satuan' => 9_000,
+        ]);
+
+        $item = app(LaporanService::class)
+            ->laporanStok('BOS', $this->sekolah->id, Periode::bulan(2026, 7))[0];
+
+        $this->assertSame(5, $item['fisik_nyata']);
+        $this->assertSame(0, $item['harga_satuan']);
+        $this->assertSame(0, $item['nilai_total'], 'Nilai 0 eksplisit bukan data tanpa harga.');
     }
 
     public function test_stok_opname_bertanggal_lampau_memakai_stok_tanggal_itu(): void

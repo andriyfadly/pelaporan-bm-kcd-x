@@ -4,6 +4,7 @@ namespace App\Services\DistribusiBhp;
 
 use App\Models\DistribusiBhp\Barang;
 use App\Models\DistribusiBhp\Penerimaan;
+use App\Models\DistribusiBhp\PengajuanDetail;
 use App\Models\User;
 use App\Support\DistribusiBhp\SumberDana;
 use Illuminate\Support\Facades\DB;
@@ -40,6 +41,21 @@ class PenerimaanService
                 // Urutan ID deterministik supaya dua penghapusan bersamaan tidak deadlock.
                 Barang::whereIn('id', $barangIds)->orderBy('id')->lockForUpdate()->get();
 
+                // Penerimaan yang lebih tua dari pengeluaran approved tidak
+                // boleh dihapus: HPP pengeluaran itu sudah tersimpan dan
+                // penghapusan akan membuat nilai persediaan periode tersebut
+                // tidak lagi sama dengan mutasi.
+                $tanggal = $penerimaan->tanggalEfektif()?->toDateString();
+                if ($tanggal !== null && $this->adaPemakaianSetelah(
+                    $barangIds,
+                    $penerimaan->sekolah_id,
+                    $tanggal,
+                )) {
+                    throw ValidationException::withMessages([
+                        'penerimaan' => 'Penerimaan tidak dapat dihapus: sudah ada pengeluaran approved pada atau setelah tanggal penerimaan ini.',
+                    ]);
+                }
+
                 foreach ($details->groupBy('barang_id') as $barangId => $rows) {
                     $barang = Barang::whereKey($barangId)->lockForUpdate()->first();
 
@@ -74,5 +90,24 @@ class PenerimaanService
                     ->log('hapus-penerimaan');
             });
         });
+    }
+
+    /**
+     * @param  list<string>  $barangIds
+     */
+    private function adaPemakaianSetelah(array $barangIds, ?string $sekolahId, string $tanggal): bool
+    {
+        return PengajuanDetail::query()
+            ->whereIn('barang_id', $barangIds)
+            ->where('jumlah_disetujui', '>', 0)
+            ->whereHas('pengajuan', fn ($q) => $q
+                ->where('status', 'approved')
+                ->when($sekolahId !== null, fn ($w) => $w->where('sekolah_id', $sekolahId))
+                ->where(fn ($w) => $w
+                    ->whereDate('tanggal', '>=', $tanggal)
+                    ->orWhere(fn ($tanpaTanggal) => $tanpaTanggal
+                        ->whereNull('tanggal')
+                        ->whereDate('created_at', '>=', $tanggal))))
+            ->exists();
     }
 }

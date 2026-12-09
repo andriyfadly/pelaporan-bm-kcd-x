@@ -4,18 +4,15 @@
     <meta charset="utf-8">
     <title>{{ $judul }} — {{ $sekolah->nama_sekolah }}</title>
     <style>
-        /* Acuan: margin atas 55 mm di halaman pertama lalu 26 mm di halaman
-           lanjutan (`buku_inventaris_pdf.php:145,220`). DomPDF hanya punya satu
-           margin `@page`, jadi 26 mm dipakai di semua halaman dan 29 mm
-           ditambahkan sebagai spacer hanya sebelum tabel pertama. */
-        @page { size: 330mm 215mm; margin: 26mm 5mm 15mm 5mm; }
+        /* Sisakan ruang di bawah tabel untuk nomor halaman. */
+        @page { size: 330mm 215mm; margin: 26mm 5mm 23mm 5mm; }
         body { font-family: Helvetica, Arial, sans-serif; font-size: 7.5pt; color: #000; margin: 0; }
         table { border-collapse: collapse; }
         .judul { text-align: center; line-height: 1.25; }
         .judul .b1, .judul .b2, .judul .b3 { font-size: 13pt; font-weight: bold; }
         .meta { width: 100%; font-size: 9pt; margin-top: 2mm; }
         .meta td { border: 0; padding: 0.5mm 0; }
-        table.main { width: 100%; margin-top: 2mm; }
+        table.main { width: 100%; margin-top: 4mm; }
         table.main thead { display: table-header-group; }
         table.main tr { page-break-inside: avoid; }
         table.main th, table.main td {
@@ -25,11 +22,10 @@
             word-wrap: break-word;
             overflow-wrap: break-word;
         }
-        table.main th { text-align: center; font-weight: bold; font-size: 7.5pt; line-height: 1.15; }
-        table.main thead tr.head-top th { height: 7mm; }
-        table.main thead tr.head-sub th { height: 7mm; }
-        table.main tbody td { font-size: 7.5pt; line-height: 1.25; height: 10mm; }
+        table.main th { background-color: #f1f1f1; text-align: center; font-weight: bold; font-size: 7.5pt; line-height: 1.15; }
+        table.main tbody td { line-height: 1.25; height: 6mm; }
         .mid { text-align: center; }
+        .nominal { text-align: right; }
         table.ttd { width: 100%; text-align: center; font-size: 9pt; margin-top: 8mm; page-break-inside: avoid; page-break-before: avoid; }
         table.ttd td { border: 0; vertical-align: top; }
         .ttd-nama { font-weight: bold; text-decoration: underline; }
@@ -92,13 +88,6 @@
     </tr>
 </table>
 
-{{-- Margin `@page` 26 mm + 29 mm spacer = 55 mm halaman pertama acuan
-     (`buku_inventaris_pdf.php:145`). Pagination dihitung otomatis oleh DomPDF:
-     memecah tabel manual per 11 baris terbukti hanya memuat ~5 baris per
-     halaman di renderer ini, sehingga jumlah halaman justru menyimpang dari
-     acuan (diukur dengan PDF nyata, bukan tebakan). --}}
-<div style="height: 29mm;"></div>
-
 <table class="main">
     <colgroup>
         <col style="width: 2.5%;">
@@ -121,7 +110,7 @@
         <col style="width: 9.375%;">
     </colgroup>
     <thead>
-    <tr class="head-top">
+    <tr>
         <th rowspan="2" style="width: 2.5%;">NO</th>
         <th rowspan="2" style="width: 8.125%;">KODE BARANG</th>
         <th rowspan="2" style="width: 4.6875%;">REG</th>
@@ -136,7 +125,7 @@
         <th colspan="2" style="width: 11.25%;">JUMLAH</th>
         <th rowspan="2" style="width: 9.375%;">KETERANGAN</th>
     </tr>
-    <tr class="head-sub">
+    <tr>
         <th style="width: 11.875%;">NAMA BARANG</th>
         <th style="width: 11.875%;">MERK/TYPE</th>
         <th style="width: 7.8125%;">NO SERI</th>
@@ -169,7 +158,7 @@
             <td class="mid">{{ $item['vol'] }}</td>
             {{-- `0` dari kolom NOT NULL DEFAULT 0 berarti harga belum diisi;
                  acuan mencetak kosong untuk itu, bukan "0". --}}
-            <td>{{ (float) $unit->harga_satuan > 0 ? number_format((float) $unit->harga_satuan, 0, ',', '.') : '' }}</td>
+            <td class="nominal">{{ (float) $unit->harga_satuan > 0 ? number_format((float) $unit->harga_satuan, 0, ',', '.') : '' }}</td>
             <td>{{ $unit->keterangan }}</td>
         </tr>
     @endforeach

@@ -663,6 +663,7 @@ export default function Index({ baris, ruangList, pegawaiList, bulanList, tahunL
                                             </div>
                                             <span className="shrink-0 rounded-full border border-slate-200 px-2 py-0.5 font-mono text-xs text-slate-600">
                                                 {b.nomor_register}
+                                                <span className={`ml-1 inline-block rounded px-1.5 py-0.5 font-sans font-semibold ${warnaKondisi[b.kondisi]}`} title="Kondisi fisik unit">{b.kondisi}</span>
                                                 {paketBaris(b) !== null && <span className="ml-1 text-emerald-700">dalam {paketBaris(b)}</span>}
                                             </span>
                                         </div>
@@ -676,8 +677,6 @@ export default function Index({ baris, ruangList, pegawaiList, bulanList, tahunL
                                             <dd className="text-right text-slate-700">{b.volume_pengadaan} {b.satuan ?? 'Unit'}</dd>
                                             <dt className="text-slate-500">Harga satuan</dt>
                                             <dd className="text-right text-slate-700">{nominal(b.harga_satuan)}</dd>
-                                            <dt className="text-slate-500">Kondisi</dt>
-                                            <dd className="text-right"><span className={`rounded px-2 py-0.5 font-semibold ${warnaKondisi[b.kondisi]}`}>{b.kondisi}</span></dd>
                                             <dt className="text-slate-500">Vol Penyaluran</dt>
                                             <dd className="text-right text-slate-700">
                                                 {b.volume}
@@ -827,7 +826,7 @@ export default function Index({ baris, ruangList, pegawaiList, bulanList, tahunL
                                             )}
                                             <tr className={`text-slate-700 ${index % 2 === 0 ? 'bg-white' : 'bg-slate-50'}`}>
                                                 <td className="border border-slate-100 px-2 py-2 text-center">{index + 1}</td>
-                                                <td className="border border-slate-100 px-2 py-2">{b.nama_barang ?? '-'} <span className={`ml-1 inline-block rounded px-1.5 py-0.5 font-semibold ${warnaKondisi[b.kondisi]}`} title="Kondisi fisik unit">{b.kondisi}</span></td>
+                                                <td className="border border-slate-100 px-2 py-2">{b.nama_barang ?? '-'}</td>
                                                 <td className="border border-slate-100 px-2 py-2">{b.merk_tipe ?? '-'}</td>
                                                 <td className="border border-slate-100 px-2 py-2 font-mono">{b.kode_barang}</td>
                                                 <td className="border border-slate-100 px-2 py-2 text-center">{b.hari_perolehan ?? '-'}</td>
@@ -888,8 +887,9 @@ export default function Index({ baris, ruangList, pegawaiList, bulanList, tahunL
                                                         />
                                                     </td>
                                                 )}
-                                                <td className="border border-slate-100 px-2 py-2 font-mono">
+                                                <td className="whitespace-nowrap border border-slate-100 px-2 py-2 font-mono">
                                                     {b.nomor_register}
+                                                    <span className={`ml-1 inline-block rounded px-1.5 py-0.5 font-sans font-semibold ${warnaKondisi[b.kondisi]}`} title="Kondisi fisik unit">{b.kondisi}</span>
                                                     {paketBaris(b) !== null && <span className="ml-1 text-emerald-700">({paketBaris(b)})</span>}
                                                 </td>
                                                 <td className="border border-slate-100 px-2 py-2">

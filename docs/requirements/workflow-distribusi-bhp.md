@@ -62,6 +62,9 @@ BAST, BAP, buku pengeluaran, buku penyaluran)
 
 Catatan persetujuan opsional dan ikut disimpan; penolakan wajib mempunyai
 alasan. Jumlah disetujui 0 menolak satu baris, tanpa menghapus detail keputusan.
+Approval dengan **seluruh** baris 0 ditolak sebelum stok/dokumen disentuh:
+status tetap `submitted`, reservasi utuh, dan nomor dokumen tidak terpakai.
+Gunakan Tolak Pengajuan bila memang tidak ada barang yang disetujui.
 Membatalkan konfirmasi mempertahankan isian review. Kegagalan validasi atau
 stok mempertahankan dialog beserta jumlah dan catatan, hanya sukses yang
 menutupnya.
@@ -88,8 +91,15 @@ Approval harus menjalankan urutan berikut dalam satu transaction:
 1. Lock pengajuan.
 2. Pastikan status masih `submitted`.
 3. Lock seluruh barang terkait.
-4. Hitung ulang stok fisik, terpakai, reservasi, dan tersedia.
-5. Validasi jumlah approved.
+4. Hitung ulang stok fisik, terpakai, reservasi, dan tersedia **pada tanggal
+   bisnis pengajuan** (tanggal pengajuan → tanggal input), bukan posisi hari
+   ini. Submit reservasi memakai batas yang sama. Pengajuan bertanggal mundur
+   tidak boleh memakai penerimaan yang belum ada pada tanggal itu. Setelah
+   lolos pada tanggal pengajuan, approval juga memeriksa setiap tanggal
+   pengeluaran approved sesudahnya: approval mundur ditolak bila membuat saldo
+   pada salah satu tanggal itu negatif.
+5. Validasi jumlah approved: tidak boleh melebihi jumlah diminta, dan minimal
+   satu baris harus > 0. Semua 0 = tolak pengajuan, bukan approve kosong.
 6. Nilai pengeluaran FIFO: ambil layer penerimaan tertua yang masih bersisa
    (urut tanggal efektif penerimaan), simpan `nilai_total` eksak dan
    `harga_satuan` = nilai / jumlah. Baris lama tanpa layer bernilai memakai
@@ -125,12 +135,50 @@ Jika satu langkah gagal, seluruh langkah rollback.
 - Nilai pengeluaran memakai FIFO: `pengajuan_detail.nilai_total` (dinilai dari
   layer penerimaan tertua saat approval) dan `harga_satuan` = nilai / jumlah.
   Baris lama tanpa `nilai_total` memakai kuantitas x harga snapshot.
-- Nilai persediaan di laporan stok = nilai layer FIFO yang belum terpakai;
-  harga satuannya rata-rata per unit.
+- Nilai persediaan di laporan stok = nilai penerimaan sampai batas tanggal −
+  HPP pengeluaran tersimpan sampai batas itu (identitas akuntansi). Pada alur
+  normal hasilnya sama dengan sisa layer FIFO, tetapi penerimaan bertanggal
+  mundur yang diinput setelah approval tidak lagi memutus rekonsiliasi
+  `masuk − keluar = nilai persediaan`. Harga satuannya rata-rata per unit.
+- Surat Permintaan memakai snapshot stok di `dokumen.payload.items`
+  (`sisa_stok` = posisi sebelum barang pengajuan keluar, pada tanggal dokumen),
+  sehingga cetak ulang tidak berubah saat ada pengeluaran lain di tanggal sama.
+- Buku Pengeluaran/Penyaluran menyimpan snapshot bulan penuh di
+  `dokumen.payload.items` saat dibuat. Ringkasan dokumen lama yang payload-nya
+  kosong diisi **sekali** lewat migrasi
+  `2026_12_07_120000_backfill_spb_payload_items` dan backfill saat render/
+  generate; setelah terisi, isinya tidak dihitung ulang. Tidak ada lagi jalur
+  fallback parsial yang hanya mencetak baris pengajuan itu sendiri.
+- Karena payload lama tidak pernah tersimpan, angka hasil backfill adalah posisi
+  pada `tanggal_titimangsa` yang dihitung saat backfill dijalankan. Cetakan
+  aslinya tidak dapat dipulihkan; setelah backfill reprint stabil.
+- `harga_satuan` per baris buku = rata-rata FIFO yang dibulatkan, sedangkan
+  `nilai_total` = nilai eksak hasil FIFO. Karena pembulatan, `harga_satuan ×
+  jumlah` boleh berbeda tipis dari `nilai_total`; dokumen dan halaman
+  menampilkan catatan ini. Jangan mengubah `nilai_total` menjadi hasil kali
+  harga rata-rata — nilai eksak yang dipakai rekonsiliasi.
 - Nomor Nota Permintaan disimpan ke `pengajuan.nomor_pengajuan` saat approval
   (hanya bila masih kosong). Kolom itu menjadi identitas resmi pengajuan di
   Buku Pengeluaran, Buku Penyaluran, dan kartu; lookup dokumen hanya fallback
   untuk data lama.
 - Baris detail yang disetujui 0 tetap tersimpan sebagai keputusan reviewer
   (menolak satu baris), tetapi tidak dihitung sebagai pemakaian dan tidak
-  ditampilkan di buku, kartu, maupun rekonsiliasi.
+  ditampilkan di buku, kartu, rekonsiliasi, BAST, BAP, maupun SPPB.
+- Penerimaan biasa tidak dapat dihapus bila sudah ada pengeluaran approved
+  pada atau setelah tanggal efektif penerimaan itu. Stok pengganti yang
+  bertanggal lebih baru tidak membuka jalan menghapus layer yang sudah membentuk
+  HPP.
+- Penerimaan bertanggal mundur tetap boleh diinput, tetapi pemakaian approved
+  lama dihitung ulang memakai layer yang **sudah ada saat approval** (tanggal
+  input detail <= `reviewed_at` pengajuan). Layer yang baru diinput belakangan
+  tidak boleh dipakai ulang oleh approval lama; HPP berikutnya memakai sisa
+  layer yang benar sehingga `masuk − keluar = nilai persediaan` tetap berlaku.
+- Stok opname memakai `laporanStok` pada tanggal titimangsa. Bila tidak ada
+  barang pada snapshot itu, dokumen mencetak satu baris "Tidak ada item." —
+  bukan detail pengajuan, karena opname adalah posisi stok.
+- Nilai persediaan tidak pernah dicetak negatif. Bila data lama terlanjur
+  over-issue (pemakaian melebihi penerimaan), baris stok di-clamp ke 0 dan
+  anomali kuantitas tetap dilaporkan rekonsiliasi.
+- Nilai penerimaan 0 yang tersimpan eksplisit adalah harga sah. Fallback harga
+  master hanya dipakai untuk baris lama dengan `nilai_total` NULL dan tanpa
+  harga satuan.

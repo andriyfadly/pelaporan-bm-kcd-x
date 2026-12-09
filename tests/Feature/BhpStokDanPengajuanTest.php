@@ -181,6 +181,76 @@ class BhpStokDanPengajuanTest extends TestCase
         app(StokService::class)->submit($pengajuan->fresh('details'));
     }
 
+    public function test_approval_mundur_ditolak_bila_membuat_saldo_bulan_sesudahnya_negatif(): void
+    {
+        $sekolah = $this->sekolah();
+        $user = User::create(['name' => 'Divisi', 'username' => 'divisi.backdate', 'password' => bcrypt('password'), 'sekolah_id' => $sekolah->id]);
+        $admin = User::create(['name' => 'Admin', 'username' => 'admin.backdate', 'password' => bcrypt('password'), 'sekolah_id' => $sekolah->id]);
+        $barang = $this->barang($sekolah, 'BOS', 10);
+
+        $akhir = Pengajuan::create([
+            'sekolah_id' => $sekolah->id,
+            'user_id' => $user->id,
+            'sumber_dana' => 'BOS',
+            'status' => 'approved',
+            'tanggal' => '2026-03-20',
+        ]);
+        PengajuanDetail::create([
+            'bhp_pengajuan_id' => $akhir->id,
+            'barang_id' => $barang->id,
+            'jumlah_diminta' => 8,
+            'jumlah_disetujui' => 8,
+        ]);
+
+        $mundur = $this->pengajuan($sekolah, $user, 'BOS', 'submitted');
+        $mundur->update(['tanggal' => '2026-03-10']);
+        $detail = PengajuanDetail::create([
+            'bhp_pengajuan_id' => $mundur->id,
+            'barang_id' => $barang->id,
+            'jumlah_diminta' => 5,
+            'status_reservasi' => 'direservasi',
+            'jumlah_direservasi' => 5,
+        ]);
+
+        $this->expectException(\RuntimeException::class);
+        $this->expectExceptionMessage('negatif pada 2026-03-20');
+
+        app(StokService::class)->approve($mundur->fresh('details'), $admin, [$detail->id => 5]);
+    }
+
+    public function test_approval_mundur_ditolak_bila_menabrak_reservasi_setelahnya(): void
+    {
+        $sekolah = $this->sekolah();
+        $user = User::create(['name' => 'Divisi', 'username' => 'divisi.reservasi', 'password' => bcrypt('password'), 'sekolah_id' => $sekolah->id]);
+        $admin = User::create(['name' => 'Admin', 'username' => 'admin.reservasi', 'password' => bcrypt('password'), 'sekolah_id' => $sekolah->id]);
+        $barang = $this->barang($sekolah, 'BOS', 10);
+
+        $nanti = $this->pengajuan($sekolah, $user, 'BOS', 'submitted');
+        $nanti->update(['tanggal' => '2026-03-20']);
+        PengajuanDetail::create([
+            'bhp_pengajuan_id' => $nanti->id,
+            'barang_id' => $barang->id,
+            'jumlah_diminta' => 8,
+            'status_reservasi' => 'direservasi',
+            'jumlah_direservasi' => 8,
+        ]);
+
+        $mundur = $this->pengajuan($sekolah, $user, 'BOS', 'submitted');
+        $mundur->update(['tanggal' => '2026-03-10']);
+        $detail = PengajuanDetail::create([
+            'bhp_pengajuan_id' => $mundur->id,
+            'barang_id' => $barang->id,
+            'jumlah_diminta' => 5,
+            'status_reservasi' => 'direservasi',
+            'jumlah_direservasi' => 5,
+        ]);
+
+        $this->expectException(\RuntimeException::class);
+        $this->expectExceptionMessage('negatif pada 2026-03-20');
+
+        app(StokService::class)->approve($mundur->fresh('details'), $admin, [$detail->id => 5]);
+    }
+
     public function test_approve_dua_kali_ditolak(): void
     {
         $sekolah = $this->sekolah();

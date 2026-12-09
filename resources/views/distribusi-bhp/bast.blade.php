@@ -73,12 +73,12 @@
             </tr>
         </thead>
         <tbody>
-            @forelse ($pengajuan->details as $i => $detail)
+            @forelse ($pengajuan->details->filter(fn ($d): bool => $d->jumlah_disetujui === null || (int) $d->jumlah_disetujui > 0)->values() as $i => $detail)
                 <tr>
                     <td class="center">{{ $i + 1 }}</td>
                     <td>{{ $detail->barang->kode_barang ?? '-' }}</td>
                     <td>{{ $detail->barang->nama_barang ?? '-' }}</td>
-                    <td>{{ $detail->barang->spesifikasi_nama_barang ?? '-' }}</td>
+                    <td>{{ $detail->barang->nama_barang ?? '-' }}</td>
                     <td class="center">{{ $detail->jumlah_disetujui ?? $detail->jumlah_diminta }}</td>
                     <td class="center">{{ $detail->barang->satuan ?? '-' }}</td>
                     <td>{{ $detail->keterangan ?? '' }}</td>

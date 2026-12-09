@@ -34,7 +34,6 @@
 
     @php
         $ppb = $penandatangan['pembantu_pengurus_barang'] ?? [];
-        $payload = $dokumen->payload ?? [];
     @endphp
 
     <div class="narasi">
@@ -50,8 +49,6 @@
         @if(!empty($ppb['nip']))
             <tr><td class="label">&nbsp;&nbsp;NIP</td><td>: {{ $ppb['nip'] }}</td></tr>
         @endif
-        <tr><td class="label">No. Nota/Invoice</td><td>: {{ $payload['no_nota_invoice'] ?? '-' }}</td></tr>
-        <tr><td class="label">Penyedia Barang</td><td>: {{ $payload['penyedia'] ?? '-' }}</td></tr>
     </table>
 
     <table class="data">
@@ -65,7 +62,7 @@
             </tr>
         </thead>
         <tbody>
-            @forelse ($pengajuan->details as $i => $detail)
+            @forelse ($pengajuan->details->filter(fn ($d): bool => $d->jumlah_disetujui === null || (int) $d->jumlah_disetujui > 0)->values() as $i => $detail)
                 <tr>
                     <td class="center">{{ $i + 1 }}</td>
                     <td>{{ $detail->barang->nama_barang ?? '-' }}</td>

@@ -238,6 +238,21 @@ class BhpPejabatSekolahTest extends TestCase
         $pengajuan = $this->submittedPengajuan($sekolah, $operator);
         $pengajuan->update(['tanggal' => '2025-06-17']);
 
+        // Stok pada tanggal bisnis 2025 wajib ada: saldo awal 2026 tidak boleh
+        // menutup pengajuan bertanggal 2025.
+        $barangId = $pengajuan->details()->firstOrFail()->barang_id;
+        $awal2025 = Penerimaan::create([
+            'sekolah_id' => $sekolah->id, 'sumber_dana' => 'BOS',
+            'is_saldo_awal' => true, 'periode_tahun' => 2025,
+        ]);
+        PenerimaanDetail::create([
+            'bhp_penerimaan_id' => $awal2025->id,
+            'barang_id' => $barangId,
+            'jumlah' => 100,
+            'harga_satuan' => 50_000,
+            'nilai_total' => 5_000_000,
+        ]);
+
         app(DokumenService::class)->approveDanGenerate($pengajuan->load('details'), $admin);
 
         $payload = $pengajuan->fresh()->dokumen->first()->payload;

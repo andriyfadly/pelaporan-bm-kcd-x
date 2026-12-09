@@ -243,7 +243,9 @@ class StokService
 
             foreach ($dimintaPerBarang as $barangId => $diminta) {
                 $barang = Barang::whereKey($barangId)->lockForUpdate()->first();
-                $tersedia = $this->tersedia($barang, $pengajuan->sekolah_id);
+                // Stok dievaluasi pada tanggal bisnis pengajuan, bukan hari ini:
+                // pengajuan mundur tidak boleh memakai stok yang belum ada saat itu.
+                $tersedia = $this->tersedia($barang, $pengajuan->sekolah_id, $pengajuan->tanggalEfektif()?->toDateString());
                 if ($diminta > $tersedia) {
                     throw new RuntimeException("Stok tersedia {$barang->nama_barang} tidak mencukupi (tersedia {$tersedia}, diminta {$diminta}).");
                 }
@@ -380,6 +382,14 @@ class StokService
             $perBarang[$id]['detail'][$detail->id] = $disetujui;
         }
 
+        // Approval dengan seluruh baris 0 tidak menghasilkan pemakaian: stok
+        // aman, tetapi 7 dokumen resmi dan nomor sequence tetap terpakai.
+        // Tolak di sini supaya keputusan "tidak ada yang disetujui" memakai
+        // jalur reject, bukan approval kosong.
+        if (array_sum(array_column($perBarang, 'disetujui')) === 0) {
+            throw new RuntimeException('Pengajuan tidak dapat disetujui tanpa satu pun baris dengan jumlah lebih dari 0. Gunakan Tolak bila seluruh barang tidak disetujui.');
+        }
+
         // Validasi stok per BARANG, bukan per baris detail: satu barang bisa
         // muncul di beberapa baris, dan `terpakai` belum menghitung baris yang
         // sedang disetujui (status pengajuan masih submitted). Tanpa agregasi,
@@ -390,16 +400,29 @@ class StokService
         /** @var array<string,array{harga_satuan:int,nilai_total:int}> $hppPerDetail */
         $hppPerDetail = [];
 
+        // Ketersediaan dievaluasi pada tanggal bisnis pengajuan. Memakai posisi
+        // hari ini membuat pengajuan bertanggal mundur bisa menyetujui barang
+        // yang belum diterima pada tanggal itu (stok historis negatif).
+        $tanggalBisnis = $pengajuan->tanggalEfektif()?->toDateString() ?? now()->toDateString();
+
         foreach ($perBarang as $barangId => $agg) {
             $barang = Barang::whereKey($barangId)->lockForUpdate()->firstOrFail();
 
-            $sisaTanpaReservasiSendiri = $this->fisik($barang, $pengajuan->sekolah_id)
-                - $this->terpakai($barang, $pengajuan->sekolah_id)
-                - ($this->reservasi($barang, $pengajuan->sekolah_id) - $agg['reserved']);
+            $sisaTanpaReservasiSendiri = $this->fisik($barang, $pengajuan->sekolah_id, $tanggalBisnis)
+                - $this->terpakai($barang, $pengajuan->sekolah_id, $tanggalBisnis)
+                - ($this->reservasi($barang, $pengajuan->sekolah_id, $tanggalBisnis) - $agg['reserved']);
 
             if ($agg['disetujui'] > $sisaTanpaReservasiSendiri) {
                 throw new RuntimeException("Jumlah disetujui melebihi stok tersedia {$barang->nama_barang}.");
             }
+
+            $this->validasiSaldoSetelahnya(
+                $barang,
+                $pengajuan,
+                (int) $agg['disetujui'],
+                (int) $agg['reserved'],
+                $tanggalBisnis,
+            );
 
             $kuantitas = [];
             foreach ($agg['detail'] as $detailId => $qty) {
@@ -434,5 +457,48 @@ class StokService
         ]);
 
         return $pengajuan;
+    }
+
+    /**
+     * Approval bertanggal mundur tidak boleh membuat saldo negatif pada tanggal
+     * pengeluaran lain yang sudah approved setelahnya. Cek setiap tanggal
+     * transaksi, bukan hanya tanggal pengajuan, karena defisit bisa muncul
+     * sebulan kemudian lalu tertutup penerimaan berikutnya.
+     */
+    private function validasiSaldoSetelahnya(
+        Barang $barang,
+        Pengajuan $pengajuan,
+        int $disetujui,
+        int $reservedSendiri,
+        string $tanggalBisnis,
+    ): void {
+        $tanggalCek = PengajuanDetail::query()
+            ->where('barang_id', $barang->id)
+            ->where('bhp_pengajuan_id', '!=', $pengajuan->id)
+            ->whereHas('pengajuan', fn ($q) => $q
+                ->whereIn('status', ['approved', 'submitted'])
+                ->where('sekolah_id', $pengajuan->sekolah_id))
+            ->with('pengajuan:id,tanggal,created_at')
+            ->get()
+            ->toBase()
+            ->map(fn (PengajuanDetail $detail): ?string => $detail->pengajuan?->tanggalEfektif()?->toDateString())
+            ->filter(fn (?string $tanggal): bool => $tanggal !== null && $tanggal >= $tanggalBisnis)
+            ->push($tanggalBisnis)
+            ->unique()
+            ->sort()
+            ->values();
+
+        foreach ($tanggalCek as $tanggal) {
+            $sisa = $this->fisik($barang, $pengajuan->sekolah_id, $tanggal)
+                - $this->terpakai($barang, $pengajuan->sekolah_id, $tanggal)
+                - ($this->reservasi($barang, $pengajuan->sekolah_id, $tanggal) - $reservedSendiri)
+                - $disetujui;
+
+            if ($sisa < 0) {
+                throw new RuntimeException(
+                    "Jumlah disetujui membuat stok {$barang->nama_barang} negatif pada {$tanggal} (sisa {$sisa}).",
+                );
+            }
+        }
     }
 }

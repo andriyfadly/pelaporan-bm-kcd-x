@@ -58,7 +58,7 @@
                     <td class="center">{{ $item['satuan'] ?? '-' }}</td>
                     <td class="right">{{ number_format((int) $item['harga_satuan'], 0, ',', '.') }}</td>
                     <td class="right">{{ number_format((int) $item['nilai_total'], 0, ',', '.') }}</td>
-                    <td class="center">{{ ($item['lunas_bayar'] ?? false) ? 'Lunas Bayar' : '' }}</td>
+                    <td class="center">{{ ($item['is_saldo_awal'] ?? false) ? 'Saldo Awal' : (($item['lunas_bayar'] ?? false) ? 'Lunas Bayar' : '') }}</td>
                 </tr>
             @empty
                 <tr><td colspan="12" class="center" style="color:#64748b;">Tidak ada penerimaan pada periode ini.</td></tr>

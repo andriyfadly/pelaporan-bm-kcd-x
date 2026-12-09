@@ -30,23 +30,7 @@
         $ws = $penandatangan['wakasek_sarpras'] ?? [];
         $ppb = $penandatangan['pembantu_pengurus_barang'] ?? [];
         $kasek = $penandatangan['kepala_sekolah'] ?? [];
-        $bast = $pengajuan->dokumen->where('jenis','bast')->first();
-        $sppb = $pengajuan->dokumen->where('jenis','surat_penyaluran')->first();
-        $items = $dokumen->payload['items'] ?? $pengajuan->details->map(fn($d) => [
-            'bast_tanggal' => optional($bast?->tanggal_titimangsa)->format('d-m-Y'),
-            'bast_nomor' => $bast?->nomor ?? '-',
-            'kode_barang' => $d->barang->kode_barang ?? '-',
-            'nama_barang' => $d->barang->nama_barang ?? '-',
-            'nusp' => $d->barang->spesifikasi_barang_nusp ?? '-',
-            'spesifikasi' => $d->barang->spesifikasi_nama_barang ?? '-',
-            'jumlah' => $d->jumlah_disetujui ?? $d->jumlah_diminta,
-            'harga_satuan' => 0,
-            'nilai_total' => 0,
-            'sppb_tanggal' => optional($sppb?->tanggal_titimangsa)->format('d-m-Y'),
-            'sppb_nomor' => $sppb?->nomor ?? '-',
-            'penerima' => $pengajuan->divisi->nama ?? '-',
-            'keterangan' => $d->keperluan ?? '',
-        ]);
+        $items = $dokumen->payload['items'] ?? [];
     @endphp
 
     <table class="header-meta">
@@ -104,6 +88,8 @@
             @endforelse
         </tbody>
     </table>
+
+    <p style="margin:4px 0 0;font-size:7px;color:#64748b;">Harga satuan = rata-rata FIFO (dibulatkan); Nilai Total = nilai eksak hasil FIFO.</p>
 
     <table class="ttd">
         <tr>

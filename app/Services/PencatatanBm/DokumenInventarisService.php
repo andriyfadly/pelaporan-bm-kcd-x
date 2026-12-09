@@ -13,6 +13,7 @@ use App\Models\PencatatanBm\Mutasi;
 use App\Services\Master\PenugasanPegawaiService;
 use App\Support\NamaGelar;
 use Barryvdh\DomPDF\Facade\Pdf;
+use Dompdf\Canvas;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
@@ -109,26 +110,16 @@ class DokumenInventarisService
             'tanggal' => Carbon::parse($tanggal ?? now()->toDateString()),
         ], self::F4_LANDSCAPE, 'landscape');
 
-        // Footer `Halaman n/N` dicetak setelah render: counter `pages` DomPDF
-        // tidak pernah terisi, dan `page_text()` sebelum render hanya mengenai
-        // halaman pertama karena `get_page_count()` masih 1 saat itu.
+        // Ukur teks footer setelah jumlah halaman final tersedia.
         $pdf->render();
 
-        $canvas = $pdf->getDomPDF()->getCanvas();
-        $teks = 'Halaman {PAGE_NUM}/{PAGE_COUNT}';
-        $font = 'Helvetica-Oblique';
-        $lebar = $canvas->get_text_width($teks, $font, 8);
+        $pdf->getDomPDF()->getCanvas()->page_script(function (int $halaman, int $total, Canvas $canvas): void {
+            $teks = "Halaman {$halaman}/{$total}";
+            $font = 'Helvetica-Oblique';
+            $lebar = $canvas->get_text_width($teks, $font, 8);
 
-        $canvas->page_text(
-            ($canvas->get_width() - $lebar) / 2,
-            // Acuan: sel tinggi 10 mm di `SetY(-15)` → teks berpusat ±20 mm
-            // dari tepi bawah (`buku_inventaris_pdf.php:127-128`).
-            $canvas->get_height() - 57,
-            $teks,
-            $font,
-            8,
-            [0, 0, 0],
-        );
+            $canvas->text(($canvas->get_width() - $lebar) / 2, $canvas->get_height() - 57, $teks, $font, 8);
+        });
 
         return $pdf->stream($this->namaFile('buku_inventaris'));
     }

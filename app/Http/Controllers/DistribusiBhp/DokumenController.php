@@ -231,6 +231,14 @@ class DokumenController extends Controller
     {
         $pengajuan->loadMissing('details.barang', 'divisi', 'pemohon', 'dokumen');
 
+        // Dokumen buku lama tanpa snapshot items: lengkapi sekali agar cetakan
+        // memakai snapshot bulan penuh, bukan baris parsial pengajuan ini.
+        if (in_array($dokumen->jenis, ['buku_pengeluaran', 'buku_penyaluran'], true)
+            && empty($dokumen->payload['items'])) {
+            $this->dokumenService->backfillItemsBuku($dokumen);
+            $dokumen->refresh();
+        }
+
         // Sisa stok per barang dipakai SPB ("Informasi Sisa Barang Persediaan").
         // Dihitung pada tanggal dokumen agar reprint dokumen lama tetap benar,
         // lalu jumlah pengajuan ini ditambahkan kembali: SPB adalah surat

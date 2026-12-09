@@ -60,6 +60,10 @@
             "@php artisan config:clear --ansi",
             "@php artisan test"
         ],
+        "test:pgsql": [
+            "@php artisan config:clear --ansi",
+            "@php artisan test --configuration=phpunit.pgsql.xml"
+        ],
         "analyse": "@php vendor/bin/phpstan analyse --memory-limit=1G",
         "test-coverage": [
             "@putenv XDEBUG_MODE=coverage",

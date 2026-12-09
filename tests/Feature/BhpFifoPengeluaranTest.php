@@ -9,6 +9,7 @@ use App\Models\DistribusiBhp\Pengajuan;
 use App\Models\DistribusiBhp\PengajuanDetail;
 use App\Models\Master\Sekolah;
 use App\Models\User;
+use App\Services\DistribusiBhp\FifoService;
 use App\Services\DistribusiBhp\LaporanService;
 use App\Services\DistribusiBhp\StokService;
 use App\Support\DistribusiBhp\Periode;
@@ -16,6 +17,7 @@ use App\Support\DistribusiBhp\SumberDana;
 use Database\Seeders\PeranDanHakAksesSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
+use RuntimeException;
 use Tests\TestCase;
 
 /**
@@ -210,18 +212,81 @@ class BhpFifoPengeluaranTest extends TestCase
         );
     }
 
+    public function test_approval_backdated_ditolak_bila_stok_pada_tanggal_pengajuan_tidak_cukup(): void
+    {
+        $this->travelTo(Carbon::parse('2026-07-01 09:00:00'));
+
+        $barang = $this->barang(9_000);
+        $this->terima($barang, 10, 1_000, '2026-01-05');
+        // Diterima setelah tanggal pengajuan: tidak boleh menutup kekurangan.
+        $this->terima($barang, 10, 2_000, '2026-06-05');
+
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage('melebihi stok tersedia');
+
+        $this->setujui([['barang' => $barang, 'qty' => 15]], '2026-02-10');
+    }
+
     public function test_approval_backdated_dinilai_dari_layer_sampai_tanggal_pengajuan(): void
     {
         $this->travelTo(Carbon::parse('2026-07-01 09:00:00'));
 
         $barang = $this->barang(9_000);
         $this->terima($barang, 10, 1_000, '2026-01-05');
+        $this->terima($barang, 5, 3_000, '2026-02-01');
         // Diterima setelah tanggal pengajuan: tidak boleh ikut menilai.
         $this->terima($barang, 10, 2_000, '2026-06-05');
 
-        $pengajuan = $this->setujui([['barang' => $barang, 'qty' => 15]], '2026-02-10');
+        $pengajuan = $this->setujui([['barang' => $barang, 'qty' => 12]], '2026-02-10');
+        $detail = $pengajuan->details->firstOrFail();
 
-        $this->assertSame(15_000, (int) $pengajuan->details->firstOrFail()->nilai_total);
-        $this->assertSame(1_000, (int) $pengajuan->details->firstOrFail()->harga_satuan);
+        // 10 x 1.000 + 2 x 3.000 = 16.000 (bukan memakai penerimaan Juni).
+        $this->assertSame(16_000, (int) $detail->nilai_total);
+        $this->assertSame(1_333, (int) $detail->harga_satuan);
+    }
+
+    public function test_penerimaan_bertanggal_mundur_setelah_approval_tidak_memutus_nilai_persediaan(): void
+    {
+        $barang = $this->barang(9_000);
+        $this->terima($barang, 10, 1_000, '2026-01-05');
+        $this->terima($barang, 10, 2_000, '2026-02-05');
+
+        $pengajuan = $this->setujui([['barang' => $barang, 'qty' => 15]], '2026-03-10');
+        $hpp = (int) $pengajuan->details->firstOrFail()->nilai_total;
+
+        // Penerimaan lebih murah masuk belakangan dengan tanggal efektif Januari.
+        $this->terima($barang, 5, 500, '2026-01-01');
+
+        $stok = app(LaporanService::class)->laporanStok($barang->sumber_dana, $this->sekolah->id, Periode::bulan(2026, 3))[0];
+
+        $nilaiMasuk = 10 * 1_000 + 10 * 2_000 + 5 * 500;
+        $this->assertSame(20_000, $hpp);
+        $this->assertSame(10, $stok['fisik_nyata']);
+        // Identitas akuntansi: nilai sisa = masuk - HPP tersimpan.
+        $this->assertSame($nilaiMasuk - $hpp, $stok['nilai_total']);
+    }
+
+    public function test_penerimaan_mundur_tidak_dipakai_ulang_oleh_approval_setelahnya(): void
+    {
+        $barang = $this->barang(9_000);
+        $this->terima($barang, 2, 100, '2026-03-10');
+
+        $this->travelTo(Carbon::parse('2026-03-11 10:00:00'));
+        $pertama = $this->setujui([['barang' => $barang, 'qty' => 2]], '2026-03-11');
+        $hppPertama = (int) $pertama->details->firstOrFail()->nilai_total;
+
+        // Harga jauh lebih murah diinput belakangan, tanggal efektif lebih tua.
+        $this->travelTo(Carbon::parse('2026-03-11 12:00:00'));
+        $this->terima($barang, 2, 10, '2026-03-09');
+        $this->travelTo(Carbon::parse('2026-03-12 10:00:00'));
+        $kedua = $this->setujui([['barang' => $barang, 'qty' => 2]], '2026-03-12');
+
+        $this->assertSame(200, $hppPertama);
+        $this->assertSame(20, (int) $kedua->details->firstOrFail()->nilai_total);
+
+        $nilai = app(FifoService::class)
+            ->nilaiPersediaanBanyak([$barang], $this->sekolah->id, '2026-03-31');
+
+        $this->assertSame(0, (int) $nilai[(string) $barang->id]);
     }
 }

@@ -175,6 +175,7 @@ Domain BHP terpisah total dari `pelaporan_bm_*` (lihat
 | `2026_10_13_000001_drop_paper_from_bhp_settings` | **Hapus** kolom `paper_size` & `orientation` dari `bhp_{bos,bopd}_settings` — PDF hardcode per jenis dokumen |
 | `2026_12_03_000001_add_koordinator_divisi_to_penugasan` | `master_data_penugasan_pegawai.divisi_id` (FK `bhp_divisi`, cascade) + dua unique index lama dipecah dengan `COALESCE(divisi_id,'…0')` agar tiap divisi boleh punya satu koordinator |
 | `2026_12_06_000001_add_nilai_total_to_bhp_pengajuan_detail` | Kolom `nilai_total` bigint nullable di `bhp_bos_pengajuan_detail` & `bhp_bopd_pengajuan_detail` — nilai FIFO eksak saat approval |
+| `2026_12_07_120000_backfill_spb_payload_items` | Data fix, bukan skema: isi `payload['items']` dokumen lama `surat_permintaan`, `buku_pengeluaran`, `buku_penyaluran` dari snapshot periode dokumen. Idempoten; dokumen tanpa relasi pengajuan dilewati (`report()`), `down()` no-op |
 
 ### Master
 
@@ -212,7 +213,7 @@ master kosong dan mengisi sendiri (impor atau Tambah Barang).
 
 | Tabel | Kolom penting |
 |---|---|
-| `bhp_{dana}_dokumen` | `bhp_pengajuan_id` FK cascade **nullable** (Stok Opname mandiri tidak punya pengajuan) · `sekolah_id` FK restrict (nullable; diisi saat approval/opname) · `jenis` (nota_permintaan, surat_permintaan, surat_penyaluran, bast, bap, stok_opname, buku_pengeluaran, buku_penyaluran) · `nomor` · `tanggal_titimangsa` date · `payload` json (snapshot, **ter-scope sekolah**) — index `(sekolah_id, jenis, tanggal_titimangsa)`, unique `(bhp_pengajuan_id, jenis)` |
+| `bhp_{dana}_dokumen` | `bhp_pengajuan_id` FK cascade **nullable** (Stok Opname mandiri tidak punya pengajuan) · `sekolah_id` FK restrict (nullable; diisi saat approval/opname) · `jenis` (nota_permintaan, surat_permintaan, surat_penyaluran, bast, bap, stok_opname, buku_pengeluaran, buku_penyaluran) · `nomor` · `tanggal_titimangsa` date · `payload` json (snapshot, **ter-scope sekolah**) — index `(sekolah_id, jenis, tanggal_titimangsa)`, unique `(bhp_pengajuan_id, jenis)`. `payload.items` Surat Permintaan & buku wajib terisi; dokumen lama di-backfill sekali, lalu reprint tidak menghitung ulang |
 | `bhp_{dana}_nomor_sequence` | `jenis` · `tahun` · `bulan` · `counter` — dikunci `lockForUpdate` saat generate; insert row pertama aman terhadap race (catch `UniqueConstraintViolationException` lalu lock row pemenang) |
 | `bhp_{dana}_batch_dokumen` | `jenis` · `bhp_pengajuan_id` FK set null · `status` (`pending`/`selesai`/`sebagian`/`gagal`) · `total`/`berhasil`/`gagal` · `files` json · `created_by` · `error_message` |
 | `bhp_{dana}_settings` | `sekolah_id` FK **NOT NULL** · `format_nomor` · `is_singleton` (partial unique: satu baris per sekolah). **`paper_size` & `orientation` dihapus** (2026-10-13) — ukuran/orientasi PDF hardcode per jenis dokumen di `DokumenController::PAPER`. Penandatangan TIDAK lagi di sini — lihat `master_data_penugasan_pegawai` |
@@ -230,6 +231,17 @@ mandiri tetap ter-scope; idempotensi per sekolah+dana+bulan dijaga
 
 - Uang BM: `numeric(15,2)`; volume `numeric(10,2)`; bulan int 1–12 (bukan date).
 - Uang BHP: bigint rupiah (harga satuan, nilai total).
+- **Nilai BHP**: `pengajuan_detail.nilai_total` = nilai FIFO **eksak** saat
+  approval dan tidak berubah setelahnya. `harga_satuan` diset saat approval
+  menjadi `round(nilai_total / jumlah_disetujui)`; harga master di detail
+  sebelum approval hanyalah perkiraan dan tidak dipakai sebagai nilai final.
+  Karena pembulatan, `harga_satuan × jumlah_disetujui` boleh berbeda beberapa
+  rupiah dari `nilai_total` — yang dipakai rekonsiliasi adalah `nilai_total`.
+  `penerimaan_detail.nilai_total` adalah nilai beli (boleh 0 sebagai harga sah).
+- **Identitas akuntansi BHP**: `nilai persediaan = Σ nilai penerimaan sampai
+  batas tanggal − Σ HPP pengeluaran approved sampai batas itu`. Laporan stok
+  meng-clamp nilai ke ≥ 0 untuk data lama over-issue; rekonsiliasi tetap
+  menandai anomali kuantitasnya.
 - `nilai_perolehan = volume × harga_satuan` dihitung server-side (BM).
 - **Stok BHP 4-tier:** `Tersedia = Fisik − Terpakai − Reservasi`, di-`max(0,…)`.
   `Fisik` = Σ detail penerimaan; `Terpakai` = Σ `jumlah_disetujui` pengajuan

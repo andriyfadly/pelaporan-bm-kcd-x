@@ -367,6 +367,9 @@ adalah path di bawah `resources/js/Pages/`. Dua halaman tidak lewat
   in-memory (`phpunit.xml`), seed `PeranDanHakAksesSeeder` per test.
 - Gate: `composer test` (cepat), `composer test-coverage` (Xdebug; total ≥ 80%
   via `--min` **dan** tiap file ≥ 80% via `tests/coverage-per-file.php`).
+- Suite default SQLite in-memory. Untuk perubahan query ber-lock/ILIKE/skema,
+  jalankan juga `php artisan test --configuration=phpunit.pgsql.xml` (database
+  test terpisah `kcd_x_superapps_test`); ini sanity run, bukan gate CI.
 - `vendor/bin/pint`, `npx tsc --noEmit` wajib hijau sebelum merge.
 - Domain BHP dijaga `BhpDomainBoundaryTest` (tidak ada pencampuran tabel/model/
   route antara BM dan BHP).
@@ -393,6 +396,8 @@ adalah path di bawah `resources/js/Pages/`. Dua halaman tidak lewat
 | `source_id` pada penerimaan | `no_bast` tidak unik di data legacy; jadikan kunci idempotensi impor |
 | Foreign key DB untuk seluruh relasi BHP (2026-10-08, diterapkan ulang saat split 2026-10-12) | Mencegah orphan record di level database: detail/dokumen cascade, histori master restrict, `users.divisi_id` set null |
 | Snapshot payload dokumen ter-scope sekolah pengajuan | Payload stok opname/buku tidak pernah memuat data sekolah lain (audit 2026-10-08) |
+| Dokumen lama di-backfill sekali (`payload.items`), bukan fallback live | Reprint dokumen bertanggal lama harus stabil. Fallback live membuat dua SPB bertanggal sama berbeda setelah transaksi backdated. Migrasi data + backfill saat render/generate bersifat idempoten; setelah terisi tidak dihitung ulang |
+| Approval seluruh baris 0 ditolak | Menghindari status `approved` dengan 7 dokumen kosong resmi dan nomor sequence terpakai. Jalur yang benar adalah Tolak Pengajuan |
 | Nilai pengeluaran FIFO di-snapshot di `pengajuan_detail` (`nilai_total` + `harga_satuan`) | Dibutuhkan output rupiah di Buku Pengeluaran/Penyaluran; FIFO dinilai saat approval agar reprint tidak berubah saat ada penerimaan baru. Lookup hidup akan mengubah nilai historis |
 | Semua pembacaan stok & laporan dibatasi hari ini | Penerimaan/pengajuan bertanggal masa depan tidak boleh menambah stok tersedia atau masuk buku sebelum tanggalnya; satu aturan tanggal untuk stok, kartu, buku, dan rekonsiliasi |
 | Singleton settings per sumber dana via partial unique index | `get`/`create` bersamaan tidak menghasilkan dua baris settings; BOS & BOPD terpisah |

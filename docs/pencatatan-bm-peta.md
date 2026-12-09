@@ -122,6 +122,7 @@ baris yang ditulis. Penulisan terjadi di `POST simpan` dalam satu transaksi.
 
 **Halaman:** `PencatatanBm/Penyaluran/Index.tsx` — header 2 tingkat 11 kolom,
 grid **1 baris = 1 unit**, draft `localStorage` (`penyaluranDrafts`).
+Badge kondisi fisik (`B`, `RR`, `RB`) tampil di samping No.Reg pada tabel dan kartu ponsel.
 **Blade:** `pencatatan-bm/rekap-penyaluran.blade.php`.
 
 Satu unit gagal → seluruh request rollback (bukan "lewati baris" seperti acuan;
@@ -186,6 +187,10 @@ Route order: `/dokumen/{dokumen}/pdf` **paling akhir** di grup dokumen, setelah
 **Halaman:** `PencatatanBm/BukuInventaris/Index.tsx` (`Tanggal Laporan`, `Tahun
 Perolehan`, preview `Kepala Sekolah`, tombol `GENERATE LAPORAN PDF` sebagai
 `<a target="_blank">`, bukan Inertia `<Link>`).
+
+**PDF:** F4 landscape dengan 18 kolom. Tabel dimulai setelah identitas sekolah,
+judul kolom berulang di halaman lanjutan, harga rata kanan, dan nomor halaman
+`Halaman n/N` tercetak di tengah bagian bawah.
 
 ### 2.10 Labeling — `pencatatan-bm.label.*`
 

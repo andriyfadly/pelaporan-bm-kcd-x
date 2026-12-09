@@ -56,27 +56,53 @@
             </tr>
         </thead>
         <tbody>
-            @forelse ($pengajuan->details as $i => $detail)
-                @php
-                    $barang = $detail->barang;
-                    $sisaStok = $stokPerBarang[$barang->id]['tersedia'] ?? 0;
-                    $diminta = (int) $detail->jumlah_diminta;
-                    $disetujui = (int) ($detail->jumlah_disetujui ?? $diminta);
-                @endphp
+            @php
+                // Dokumen baru menyimpan snapshot; dokumen lama tanpa payload
+                // tetap dihitung live agar reprint tidak kosong.
+                $snapshot = collect($dokumen->payload['items'] ?? []);
+                $detailById = $pengajuan->details->keyBy('id');
+
+                $baris = $snapshot->isNotEmpty()
+                    ? $snapshot->map(function (array $item) use ($detailById): ?array {
+                        $detail = $detailById[$item['detail_id'] ?? ''] ?? null;
+                        if ($detail === null) {
+                            return null;
+                        }
+
+                        return [
+                            'barang' => $detail->barang,
+                            'diminta' => (int) $item['jumlah_diminta'],
+                            'disetujui' => (int) $item['jumlah_disetujui'],
+                            'sisa' => (int) $item['sisa_stok'],
+                            'keperluan' => $detail->keperluan,
+                            'keterangan' => $detail->keterangan,
+                        ];
+                    })->filter()->values()
+                    : $pengajuan->details->map(fn ($detail): array => [
+                        'barang' => $detail->barang,
+                        'diminta' => (int) $detail->jumlah_diminta,
+                        'disetujui' => (int) ($detail->jumlah_disetujui ?? $detail->jumlah_diminta),
+                        'sisa' => (int) ($stokPerBarang[$detail->barang->id]['tersedia'] ?? 0),
+                        'keperluan' => $detail->keperluan,
+                        'keterangan' => $detail->keterangan,
+                    ]);
+            @endphp
+            @forelse ($baris as $i => $row)
+                @php $barang = $row['barang']; @endphp
                 <tr>
                     <td class="center">{{ $i + 1 }}</td>
                     <td>{{ $barang->kode_barang ?? '-' }}</td>
                     <td>{{ $barang->nama_barang ?? '-' }}</td>
                     <td>{{ $barang->spesifikasi_barang_nusp ?? '-' }}</td>
-                    <td>{{ $barang->spesifikasi_nama_barang ?? '-' }}</td>
-                    <td class="center">{{ $diminta }}</td>
+                    <td>{{ $barang->nama_barang ?? '-' }}</td>
+                    <td class="center">{{ $row['diminta'] }}</td>
                     <td class="center">{{ $barang->satuan ?? '-' }}</td>
-                    <td class="center">{{ $sisaStok }}</td>
+                    <td class="center">{{ $row['sisa'] }}</td>
                     <td class="center">{{ $barang->satuan ?? '-' }}</td>
-                    <td class="center">{{ $disetujui }}</td>
+                    <td class="center">{{ $row['disetujui'] }}</td>
                     <td class="center">{{ $barang->satuan ?? '-' }}</td>
-                    <td>{{ $detail->keperluan ?? '-' }}</td>
-                    <td>{{ $detail->keterangan ?? '' }}</td>
+                    <td>{{ $row['keperluan'] ?? '-' }}</td>
+                    <td>{{ $row['keterangan'] ?? '' }}</td>
                 </tr>
             @empty
                 <tr><td colspan="13" style="text-align:center;color:#64748b;">Tidak ada item.</td></tr>

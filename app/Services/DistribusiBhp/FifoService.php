@@ -3,6 +3,7 @@
 namespace App\Services\DistribusiBhp;
 
 use App\Models\DistribusiBhp\Barang;
+use App\Models\DistribusiBhp\HargaBarang;
 use App\Models\DistribusiBhp\PenerimaanDetail;
 use App\Models\DistribusiBhp\PengajuanDetail;
 use App\Support\DistribusiBhp\SumberDana;
@@ -38,10 +39,7 @@ class FifoService
             return [];
         }
 
-        $sisa = $this->potong(
-            $this->layerSampai($barang, $sekolahId, ($sebelumTanggal ?? CarbonImmutable::now())->toDateString()),
-            $this->keluar($barang, $sekolahId, null, $sebelumTanggal, $kecualiPengajuanId),
-        );
+        $sisa = $this->sisaSetelahPemakaian($barang, $sekolahId, $sebelumTanggal, $kecualiPengajuanId);
         $cadangan = $this->hargaCadangan($barang, $sisa);
 
         $hasil = [];
@@ -67,7 +65,13 @@ class FifoService
     }
 
     /**
-     * Nilai persediaan sisa (FIFO) untuk banyak barang — dua query total.
+     * Nilai persediaan sisa untuk banyak barang, scoped sekolah.
+     *
+     * Memakai identitas akuntansi: nilai sisa = nilai penerimaan sampai tanggal
+     * − HPP pengeluaran tersimpan sampai tanggal. Dengan begitu penambahan
+     * penerimaan bertanggal mundur setelah approval tidak lagi memutus
+     * rekonsiliasi (nilai sisa selalu sama dengan masuk − keluar). Pada alur
+     * normal hasilnya identik dengan sisa layer FIFO karena HPP juga FIFO.
      *
      * @param  iterable<Barang>  $barangs
      * @return array<string,int> barang_id => nilai sisa
@@ -84,14 +88,14 @@ class FifoService
         $dana = $daftar->first()->sumber_dana ?? SumberDana::aktif() ?? SumberDana::BOS;
 
         return SumberDana::dengan($dana, function () use ($barangIds, $sekolahId, $sampai): array {
-            $layer = PenerimaanDetail::query()
-                ->with(self::KOLOM_PENERIMAAN)
+            $masuk = PenerimaanDetail::query()
                 ->whereIn('barang_id', $barangIds)
                 ->whereHas('penerimaan', fn ($q) => $q
                     ->when($sekolahId !== null, fn ($w) => $w->where('sekolah_id', $sekolahId))
                     ->efektifSampai($sampai))
-                ->get()
-                ->groupBy('barang_id');
+                ->groupBy('barang_id')
+                ->selectRaw('barang_id, sum(coalesce(nilai_total, jumlah * coalesce(harga_satuan, 0))) as total')
+                ->pluck('total', 'barang_id');
 
             $keluar = PengajuanDetail::query()
                 ->whereIn('barang_id', $barangIds)
@@ -99,26 +103,61 @@ class FifoService
                     ->where('status', 'approved')
                     ->when($sekolahId !== null, fn ($w) => $w->where('sekolah_id', $sekolahId))
                     ->efektifSampai($sampai))
+                ->where('jumlah_disetujui', '>', 0)
+                ->groupBy('barang_id')
+                ->selectRaw('barang_id, sum(coalesce(nilai_total, jumlah_disetujui * coalesce(harga_satuan, 0))) as total')
+                ->pluck('total', 'barang_id');
+
+            // Baris pengeluaran lama tanpa snapshot harga maupun nilai dinilai
+            // dengan harga master terakhir, sama seperti buku pengeluaran.
+            $tanpaHarga = PengajuanDetail::query()
+                ->whereIn('barang_id', $barangIds)
+                ->whereNull('nilai_total')
+                ->whereNull('harga_satuan')
+                ->whereHas('pengajuan', fn ($q) => $q
+                    ->where('status', 'approved')
+                    ->when($sekolahId !== null, fn ($w) => $w->where('sekolah_id', $sekolahId))
+                    ->efektifSampai($sampai))
+                ->where('jumlah_disetujui', '>', 0)
                 ->groupBy('barang_id')
                 ->selectRaw('barang_id, sum(jumlah_disetujui) as total')
                 ->pluck('total', 'barang_id');
 
+            $master = $this->hargaMasterTerakhir($tanpaHarga->keys()->all());
+
             $hasil = [];
 
             foreach ($barangIds as $barangId) {
-                $sisa = $this->potong(
-                    $this->rapikan($layer->get($barangId, collect())),
-                    (int) ($keluar[$barangId] ?? 0),
-                );
+                $id = (string) $barangId;
+                $nilaiKeluar = (int) ($keluar[$barangId] ?? 0)
+                    + (int) ($tanpaHarga[$barangId] ?? 0) * (int) ($master[$id] ?? 0);
 
-                $hasil[(string) $barangId] = array_sum(array_map(
-                    fn (array $l): int => $l['jumlah'] * $l['harga'],
-                    $sisa,
-                ));
+                $hasil[$id] = (int) ($masuk[$barangId] ?? 0) - $nilaiKeluar;
             }
 
             return $hasil;
         });
+    }
+
+    /**
+     * Harga master terakhir per barang (satu query).
+     *
+     * @param  list<string>  $barangIds
+     * @return array<string,int>
+     */
+    private function hargaMasterTerakhir(array $barangIds): array
+    {
+        if ($barangIds === []) {
+            return [];
+        }
+
+        return HargaBarang::query()
+            ->whereIn('barang_id', $barangIds)
+            ->orderBy('created_at')
+            ->get(['barang_id', 'harga_satuan'])
+            ->groupBy('barang_id')
+            ->map(fn ($rows): int => (int) $rows->last()->harga_satuan)
+            ->all();
     }
 
     /** Kolom penerimaan yang dibutuhkan untuk menentukan tanggal efektif. */
@@ -127,7 +166,7 @@ class FifoService
     /**
      * Layer masuk satu barang yang sudah terurut FIFO.
      *
-     * @return list<array{jumlah:int,harga:int}>
+     * @return list<array{jumlah:int,harga:int,efektif:string,dibuat:string}>
      */
     public function layer(Barang $barang, ?string $sekolahId = null): array
     {
@@ -139,7 +178,7 @@ class FifoService
      * Penilaian pengeluaran memakai tanggal pengajuan, bukan hari ini, agar
      * pengajuan backdated tidak dinilai dari penerimaan setelah tanggalnya.
      *
-     * @return list<array{jumlah:int,harga:int}>
+     * @return list<array{jumlah:int,harga:int,efektif:string,dibuat:string}>
      */
     private function layerSampai(Barang $barang, ?string $sekolahId, string $sampai): array
     {
@@ -156,7 +195,7 @@ class FifoService
 
     /**
      * @param  Collection<int,PenerimaanDetail>  $rows
-     * @return list<array{jumlah:int,harga:int}>
+     * @return list<array{jumlah:int,harga:int,efektif:string,dibuat:string}>
      */
     private function rapikan(Collection $rows): array
     {
@@ -175,6 +214,8 @@ class FifoService
             ->map(fn (PenerimaanDetail $d): array => [
                 'jumlah' => (int) $d->jumlah,
                 'harga' => $this->hargaUnit($d),
+                'efektif' => $d->penerimaan?->tanggalEfektif()?->toDateString() ?? '',
+                'dibuat' => $d->created_at?->format('Y-m-d H:i:s.u') ?? '',
             ])
             ->filter(fn (array $l): bool => $l['jumlah'] > 0)
             ->values()
@@ -197,47 +238,93 @@ class FifoService
     }
 
     /**
-     * Unit yang sudah keluar (approved) sebelum tanggal pengajuan ini.
+     * Sisa layer setelah seluruh pemakaian approved sebelum tanggal ini.
      *
-     * $sebelumTanggal null = seluruh pemakaian yang sudah approved.
+     * Setiap pemakaian di-replay memakai layer yang SUDAH ADA saat approval-nya
+     * (created_at detail <= reviewed_at pengajuan). Penerimaan bertanggal mundur
+     * yang diinput belakangan karena itu tidak mengubah layer yang sudah
+     * terpakai oleh approval lama, sehingga HPP berikutnya tetap berimbang
+     * dengan nilai persediaan.
+     *
+     * @return list<array{jumlah:int,harga:int,efektif:string,dibuat:string}>
      */
-    private function keluar(Barang $barang, ?string $sekolahId, ?string $sampai, ?CarbonImmutable $sebelumTanggal, ?string $kecualiPengajuanId): int
-    {
-        return SumberDana::dengan($barang->sumber_dana, fn (): int => (int) PengajuanDetail::query()
+    private function sisaSetelahPemakaian(
+        Barang $barang,
+        ?string $sekolahId,
+        ?CarbonImmutable $sebelumTanggal,
+        ?string $kecualiPengajuanId,
+    ): array {
+        $sampai = ($sebelumTanggal ?? CarbonImmutable::now())->toDateString();
+
+        $layers = $this->layerSampai($barang, $sekolahId, $sampai);
+
+        $pemakaian = SumberDana::dengan($barang->sumber_dana, fn (): Collection => PengajuanDetail::query()
+            ->with('pengajuan:id,tanggal,created_at,reviewed_at,status,sekolah_id')
             ->where('barang_id', $barang->id)
+            ->where('jumlah_disetujui', '>', 0)
             ->when($kecualiPengajuanId !== null, fn ($q) => $q->where('bhp_pengajuan_id', '!=', $kecualiPengajuanId))
             ->whereHas('pengajuan', fn ($q) => $q
                 ->where('status', 'approved')
                 ->when($sekolahId !== null, fn ($w) => $w->where('sekolah_id', $sekolahId))
-                ->when($sampai !== null, fn ($w) => $w->efektifSampai($sampai))
-                ->when($sebelumTanggal !== null, fn ($w) => $w->where(fn ($x) => $x
-                    ->whereDate('tanggal', '<=', $sebelumTanggal->toDateString())
-                    ->orWhere(fn ($y) => $y
-                        ->whereNull('tanggal')
-                        ->whereDate('created_at', '<=', $sebelumTanggal->toDateString())))))
-            ->sum('jumlah_disetujui'));
+                ->when($sebelumTanggal !== null, fn ($w) => $w->efektifSampai($sampai)))
+            ->get());
+
+        $urut = $pemakaian
+            ->map(function (PengajuanDetail $detail): ?array {
+                $pengajuan = $detail->pengajuan;
+                $tanggal = $pengajuan?->tanggalEfektif()?->toDateString();
+
+                if ($pengajuan === null || $tanggal === null) {
+                    return null;
+                }
+
+                $waktu = $pengajuan->reviewed_at ?? $pengajuan->created_at;
+
+                return [
+                    'qty' => (int) $detail->jumlah_disetujui,
+                    'tanggal' => $tanggal,
+                    'waktu' => $waktu?->format('Y-m-d H:i:s.u') ?? '',
+                    '_sort' => sprintf('%s.%s.%s', $tanggal, $waktu?->format('Y-m-d H:i:s.u') ?? '', (string) $detail->id),
+                ];
+            })
+            ->filter(fn (?array $baris): bool => $baris !== null && $baris['qty'] > 0)
+            ->sortBy('_sort')
+            ->values();
+
+        foreach ($urut as $pakai) {
+            $layers = $this->potongTersedia($layers, $pakai['qty'], $pakai['tanggal'], $pakai['waktu']);
+        }
+
+        return $layers;
     }
 
     /**
-     * Buang $qty unit terbanyak dari layer tertua.
+     * Buang kuantitas pemakaian dari layer yang tersedia pada saat approval
+     * tersebut, bukan dari semua layer yang kini bertanggal lebih tua.
      *
-     * @param  list<array{jumlah:int,harga:int}>  $layer
-     * @return list<array{jumlah:int,harga:int}>
+     * @param  list<array{jumlah:int,harga:int,efektif:string,dibuat:string}>  $layer
+     * @return list<array{jumlah:int,harga:int,efektif:string,dibuat:string}>
      */
-    private function potong(array $layer, int $qty): array
+    private function potongTersedia(array $layer, int $qty, string $tanggal, string $waktu): array
     {
-        $buang = max(0, $qty);
+        $butuh = max(0, $qty);
         $sisa = [];
 
         foreach ($layer as $l) {
-            if ($buang >= $l['jumlah']) {
-                $buang -= $l['jumlah'];
+            $tersedia = $l['efektif'] <= $tanggal && $l['dibuat'] <= $waktu;
 
-                continue;
+            if ($butuh > 0 && $tersedia) {
+                if ($butuh >= $l['jumlah']) {
+                    $butuh -= $l['jumlah'];
+
+                    continue;
+                }
+
+                $l['jumlah'] -= $butuh;
+                $butuh = 0;
             }
 
-            $sisa[] = ['jumlah' => $l['jumlah'] - $buang, 'harga' => $l['harga']];
-            $buang = 0;
+            $sisa[] = $l;
         }
 
         return $sisa;
@@ -246,7 +333,7 @@ class FifoService
     /**
      * Ambil $qty unit dari layer tertua; layer termutasi.
      *
-     * @param  list<array{jumlah:int,harga:int}>  $layer
+     * @param  list<array{jumlah:int,harga:int,efektif:string,dibuat:string}>  $layer
      */
     private function ambil(array &$layer, int $qty, int $hargaCadangan): int
     {
@@ -274,7 +361,7 @@ class FifoService
     }
 
     /**
-     * @param  list<array{jumlah:int,harga:int}>  $layer
+     * @param  list<array{jumlah:int,harga:int,efektif:string,dibuat:string}>  $layer
      */
     private function hargaCadangan(Barang $barang, array $layer): int
     {
