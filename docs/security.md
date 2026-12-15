@@ -115,5 +115,5 @@ Rute log error (`/admin/log-error` via opcodesio/log-viewer): `role:super_admin`
 - [ ] `TURNSTILE_ENABLED=true` + key valid; HTTPS + cookie secure
 - [ ] `composer audit` bersih; `npm audit` ditinjau
 - [ ] Backup DB terjadwal & pernah diuji restore
-- [x] Test regresi: `php artisan test --compact` (207 test, 1134 assertion), `npx tsc --noEmit`, Pint
+- [ ] Test regresi: `php artisan test --compact` (219 passed, 11 failed lama di `PasswordExpiryTest`/`SekolahFlowFixTest`, 1235 assertion), `npx tsc --noEmit`, Pint
 - [ ] `composer test-coverage` tetap wajib dijalankan sebagai gate coverage sebelum merge
