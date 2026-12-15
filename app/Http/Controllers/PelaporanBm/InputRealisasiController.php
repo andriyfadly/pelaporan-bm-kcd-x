@@ -45,6 +45,7 @@ class InputRealisasiController extends Controller
         if ($sekolahId) {
             $kunci = KunciLaporan::where('sekolah_id', $sekolahId)
                 ->where('bulan', $bulan)
+                ->where('tahun', (int) now()->year)
                 ->first();
             $isLocked = (bool) ($kunci?->status_kunci ?? false);
             $statusKirim = $kunci?->status_kirim ?? 'draft';

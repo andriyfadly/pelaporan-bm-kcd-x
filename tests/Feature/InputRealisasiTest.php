@@ -530,17 +530,24 @@ class InputRealisasiTest extends TestCase
 
     public function test_kirim_laporan_sukses_saat_balance_lalu_mengunci(): void
     {
+        $this->travelTo(now()->setDate(2027, 11, 15));
         $sekolah = $this->sekolah();
         $user = $this->operator($sekolah);
-        $this->acuan($sekolah, 5, '5.2.02.01', 500_000);
-        $spj = $this->spj($sekolah, 5, '1.3.2.01', 500_000);
+        $this->acuan($sekolah, 11, '5.2.02.01', 500_000);
+        $spj = $this->spj($sekolah, 11, '1.3.2.01', 500_000);
+        activity()->withoutLogging(fn () => KunciLaporan::create([
+            'sekolah_id' => $sekolah->id,
+            'bulan' => 11,
+            'tahun' => 2026,
+            'status_kirim' => 'draft',
+        ]));
 
         // kirimLaporan menilai kelengkapan dari tabel realisasi (bukan SPJ mentah)
         activity()->withoutLogging(fn () => Realisasi::create([
             'spj_id' => $spj->id,
             'sekolah_id' => $sekolah->id,
             'kodering_belanja' => '5.2.02.01',
-            'bulan_realisasi' => 5,
+            'bulan_realisasi' => 11,
             'kode_barang' => '1.3.2.01',
             'nama_barang' => 'Barang',
             'volume' => 1,
@@ -548,17 +555,25 @@ class InputRealisasiTest extends TestCase
             'nilai_perolehan' => 500_000,
         ]));
 
+        $indexUrl = route('pelaporan-bm.input-realisasi.index', ['bulan_realisasi' => 11]);
         $this->actingAs($user)
-            ->post(route('pelaporan-bm.input-realisasi.kirim-laporan'), ['bulan_realisasi' => 5])
-            ->assertRedirect(route('pelaporan-bm.input-realisasi.index', ['bulan_realisasi' => 5]))
+            ->post(route('pelaporan-bm.input-realisasi.kirim-laporan'), ['bulan_realisasi' => 11])
+            ->assertRedirect($indexUrl)
             ->assertSessionHas('success');
 
         $this->assertDatabaseHas('pelaporan_bm_kunci_laporan', [
             'sekolah_id' => $sekolah->id,
-            'bulan' => 5,
+            'bulan' => 11,
+            'tahun' => 2027,
             'status_kirim' => 'menunggu_approval',
             'status_kunci' => true,
         ]);
+
+        $this->get($indexUrl)
+            ->assertInertia(fn ($page) => $page
+                ->component('PelaporanBm/InputRealisasi/Index')
+                ->where('statusKirim', 'menunggu_approval')
+                ->where('isLocked', true));
     }
 
     public function test_kirim_laporan_tidak_bisa_dikirim_ulang(): void
