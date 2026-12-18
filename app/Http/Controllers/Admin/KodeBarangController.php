@@ -125,5 +125,4 @@ class KodeBarangController extends Controller
 
         return back()->with('success', "Berhasil mengimpor {$count} data ke database!");
     }
-
 }
