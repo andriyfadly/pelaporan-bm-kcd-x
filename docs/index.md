@@ -30,7 +30,8 @@ Pelaporan BM. Lihat `docs/requirements/` untuk kontrak kedua domain.
 12. [Developer Guidelines](guidelines.md) — standar kode, testing, RBAC, relative-path.
 13. [Glosarium](glossary.md) — istilah BM, SPJ, kunci, log, BHP, dan inventaris.
 14. [Paritas Pencatatan BM](parity-pencatatan-bm.md) — matriks kolom/label/aksi per halaman terhadap aplikasi acuan.
-15. [Peta Legacy, Rute & Halaman Pencatatan BM](pencatatan-bm-peta.md) — daftar 52 rute (45 path unik), 14 controller, 9 service, 6 model, 14 halaman Inertia, 11 template cetak, pemetaan 38 file acuan (`../pencatatan-bm-kcd-x`) dan titik sentuh `legacy/`.
+15. [Peta Legacy, Rute & Halaman Pencatatan BM](pencatatan-bm-peta.md) — daftar 54 rute (47 path unik), 14 controller, 9 service, 6 model, 14 halaman Inertia, 11 template cetak, pemetaan 40 file acuan (`../pencatatan-bm-kcd-x`) dan titik sentuh `legacy/`.
+16. [Ceklis Paritas 100% Pencatatan BM](parity-checklist-pencatatan-bm.md) — penanda per modul acuan, UI/alur, backend, cetak PDF, dan Excel; daftar task terbuka.
 
 Inventaris halaman Inertia seluruh aplikasi (56 file) ada di
 [docs/architecture.md §6.1](architecture.md#61-inventaris-halaman-inertia-56-file-tsx).

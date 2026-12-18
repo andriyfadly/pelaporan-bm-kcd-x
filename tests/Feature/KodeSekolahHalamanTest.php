@@ -7,6 +7,8 @@ use App\Models\User;
 use Database\Seeders\PeranDanHakAksesSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use PhpOffice\PhpSpreadsheet\IOFactory;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
 use Tests\TestCase;
 
 /**
@@ -97,9 +99,22 @@ class KodeSekolahHalamanTest extends TestCase
             $template->headers->get('content-type'),
         );
 
+        $base = $template->baseResponse;
+
+        if (! $base instanceof BinaryFileResponse) {
+            $this->fail('Template kode sekolah harus dikirim sebagai unduhan berkas.');
+        }
+
+        $spreadsheet = IOFactory::load($base->getFile()->getPathname());
+        $header = $spreadsheet->getActiveSheet()->rangeToArray('A1:D1')[0];
+
+        $this->assertSame([
+            'NO', 'NAMA SEKOLAH', 'KOTA / KAB', 'KODE SUB PENGGUNA BARANG (SEKOLAH)',
+        ], $header);
+
         $berkas = UploadedFile::fake()->createWithContent(
             'sekolah.csv',
-            "No Urut,Nama Sekolah,Kota/Kab,Kode Sub Pengguna\n"
+            "NO,NAMA SEKOLAH,KOTA / KAB,KODE SUB PENGGUNA BARANG (SEKOLAH)\n"
             ."3,SMAN 2 Kuningan,Kab. Kuningan,20246370\n"
             ."4,,Kota Cirebon,20211002\n",
         );

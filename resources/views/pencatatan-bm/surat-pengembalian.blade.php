@@ -21,7 +21,7 @@
     @include('pencatatan-bm.partials.gaya')
 </head>
 <body>
-@include('pencatatan-bm.partials.kop', ['sekolah' => $sekolah])
+@include('pencatatan-bm.partials.kop', ['sekolah' => $sekolah, 'jarakBawah' => '4mm'])
 
 <table class="data" style="line-height: 1.5;">
     <tr>
@@ -45,12 +45,12 @@
     </tr>
 </table>
 
-<table style="width: 100%; border-collapse: collapse; margin-top: 6px;">
+<table style="width: 100%; border-collapse: collapse; margin-top: 6px; line-height: 1.5;">
     <tr>
         <td style="width: 15%;"></td>
         <td style="width: 85%;">
 
-            <p style="text-indent: 35px;">
+            <p style="text-indent: 35px; line-height: 1.5; margin: 0 0 12px;">
                 Disampaikan dengan hormat, sehubungan dengan telah berakhirnya masa tugas atau jabatan Bapak/Ibu sebagai <b>{{ ($penerima['jabatan'] ?? null) ?: 'Staf Kepegawaian' }}</b> di <b>{{ $namaSekolah }}</b>. Berdasarkan hasil inventarisasi Barang Milik Daerah (BMD) yang dilakukan oleh pengelola sarpras, masih terdapat barang Milik Pemerintah Daerah (BMD) yang tercatat berada dalam tanggungjawab Bapak/Ibu. Berdasarkan data pengelola sarpras, rincian barang yang dimaksud adalah sebagai berikut:
             </p>
 
@@ -79,16 +79,16 @@
                 </tbody>
             </table>
 
-            <p style="text-indent: 35px;">
+            <p style="text-indent: 35px; line-height: 1.5; margin: 8px 0 12px;">
                 Sehubungan dengan hal tersebut, kami mohon kepada Bapak/Ibu agar dapat mengembalikan Barang Milik Daerah (BMD) diatas kepada Pengelola Sarpras <b>{{ $namaSekolah }}</b> paling lambat 7 (tujuh) hari kerja sejak dikeluarkannya surat ini.
             </p>
 
-            <p style="text-indent: 35px;">
+            <p style="text-indent: 35px; line-height: 1.5; margin: 0 0 12px;">
                 Apabila terdapat kendala dalam proses pengembalian, diharapkan Bapak/Ibu segera berkoordinasi dengan
                 Pengelola Sarpras agar dapat ditindaklanjuti sesuai ketentuan yang berlaku.
             </p>
 
-            <p style="text-indent: 35px;">
+            <p style="text-indent: 35px; line-height: 1.5; margin: 0;">
                 Demikian surat ini disampaikan, atas perhatian dan kerjasamanya diucapkan terima kasih.
             </p>
         </td>
@@ -101,7 +101,7 @@
         <td style="width: 55%;">
             {{-- Acuan memisahkan kota dan tanggal menjadi dua baris berlabel
                  (`surat_permohonan_kembali.php:277-282`). --}}
-            <table style="width: 100%; font-size: 11pt;">
+            <table style="width: 100%; font-size: 11pt; line-height: 1.5;">
                 <tr>
                     <td style="width: 42%;">Dikeluarkan di</td>
                     <td style="width: 5%;">:</td>
@@ -117,8 +117,8 @@
             <div style="text-align: center;">
                 <b>KEPALA SEKOLAH</b><br>
                 <b>{{ mb_strtoupper($namaSekolah) }}</b>
-                <div style="height: 20mm;"></div>
-                <b><u>{{ \App\Support\NamaGelar::format($kepala['nama'] ?? null) }}</u></b><br>
+                <div style="height: 23mm;"></div>
+                <b>{{ \App\Support\NamaGelar::format($kepala['nama'] ?? null) }}</b><br>
                 NIP. {{ ($kepala['nip'] ?? null) ?: '-' }}
             </div>
         </td>

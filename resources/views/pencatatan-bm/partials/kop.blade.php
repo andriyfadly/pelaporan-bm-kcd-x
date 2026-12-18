@@ -6,6 +6,9 @@
 @php
     // Varian `kir` mengikuti `cetak_kir.php:133-140`: nama sekolah 16 pt.
     $varian = $varian ?? 'umum';
+    // Jarak setelah garis kop: BAST/Pakta/Pengembalian Ln(1), surat Ln(4),
+    // KIR SetY(y+6). Parameter ini yang membuat dokumen tidak melayang.
+    $jarakBawah = $jarakBawah ?? '12pt';
 
     // Logo unggahan sekolah (data_kop.php) menang; tanpa itu pakai logo provinsi.
     $logoSrc = null;
@@ -43,7 +46,7 @@
     </tr>
 </table>
 <div class="kop-garis-atas"></div>
-<div class="kop-garis-bawah"></div>
+<div class="kop-garis-bawah" style="margin-bottom: {{ $jarakBawah }};"></div>
 <style>
     table.kop { width: 100%; border-collapse: collapse; }
     table.kop td { vertical-align: middle; padding: 0; }
@@ -62,5 +65,5 @@
     .kop-kota { font-size: 10pt; font-weight: bold; }
     /* Dua garis kop: tebal di atas, tipis di bawah (TCPDF 2.1 px / 0.8 px ≡ pt). */
     .kop-garis-atas { border-top: 2.1pt solid #000; margin-top: 6pt; }
-    .kop-garis-bawah { border-top: 0.8pt solid #000; margin-top: 1pt; margin-bottom: 12pt; }
+    .kop-garis-bawah { border-top: 0.8pt solid #000; margin-top: 1pt; }
 </style>

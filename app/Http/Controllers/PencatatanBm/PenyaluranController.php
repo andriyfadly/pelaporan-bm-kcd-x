@@ -64,6 +64,11 @@ class PenyaluranController extends Controller
             // (`buku_salur.php:910-913`); urutan teks menaruh `1000` sebelum `999`.
             ->orderByRaw('CAST(nomor_register AS INTEGER)')
             ->orderBy('nomor_register')
+            // Dua kode barang bisa sama-sama register 001 pada bulan/tahun yang
+            // sama. Tanpa tiebreak, PostgreSQL mengembalikan urutan bebas dan
+            // `pembatas_barang` (garis antar barang) ikut tidak stabil.
+            ->orderBy('kode_barang')
+            ->orderBy('id')
             ->get();
 
         $nomor = ['bast' => null, 'fakta_integritas' => null];

@@ -472,10 +472,9 @@ class PencatatanBmParityTest extends TestCase
 
     /**
      * Acuan menyisakan 75 mm sebelum blok tanda tangan pada baris terakhir
-     * (`buku_inventaris_pdf.php:212-222`) supaya tanda tangan tidak jatuh
-     * sendirian di halaman berikutnya. DomPDF tidak punya reserve-height, jadi
-     * padanannya `page-break-before: avoid` pada tabel tanda tangan — tanpa
-     * properti itu blok ttd bisa menjadi halaman berisi ttd saja.
+     * (`buku_inventaris_pdf.php:212-222`). DomPDF tidak punya reserve-height,
+     * jadi tabel pendek memakai `page-break-before: avoid`; tabel panjang
+     * melepasnya agar DomPDF tidak memindahkan seluruh tabel ke halaman baru.
      */
     public function test_tanda_tangan_buku_inventaris_tidak_terpisah_dari_baris_terakhir(): void
     {
@@ -497,6 +496,11 @@ class PencatatanBmParityTest extends TestCase
             '/table\.ttd\s*\{[^}]*page-break-inside:\s*avoid[^}]*\}/',
             $blade,
             'Blok tanda tangan sendiri tidak boleh terbelah dua halaman.',
+        );
+        $this->assertStringContainsString(
+            '<table class="ttd" @if($baris->count() >= 9) style="page-break-before: auto;" @endif>',
+            $blade,
+            'Tabel panjang harus melepas `avoid` agar seluruh tabel tidak pindah halaman.',
         );
     }
 
@@ -554,7 +558,7 @@ class PencatatanBmParityTest extends TestCase
                 'font-size: 9pt; color: #000;',       // body
                 '.info td { border: 0; padding: 2pt; font-size: 10pt;',
                 'table.main { width: 100%; font-size: 9pt;',
-                'table.ttd { width: 100%; text-align: center; font-size: 10pt; margin-top: 5pt;',
+                'table.ttd { width: 100%; text-align: center; font-size: 10pt; margin-top: 5mm;',
                 '.ttd-ruang { height: 50pt; }',
             ]],
             // bast_pdf.php:346-355

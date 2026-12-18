@@ -427,12 +427,14 @@ sudah dinaikkan ke `slate-500`. Jangan turunkan lagi saat mengubah halaman.
 - Bahasa tunggal Indonesia; format angka/tanggal id-ID hardcode.
 - Avatar = inisial huruf (tanpa foto profil).
 - PDF: DomPDF hanya mendukung satu margin `@page` (tanpa `@page :first` dan
-  tanpa counter `pages` bawaan). Acuan Buku Inventaris memakai margin atas
+  tanpa counter `pages` bawaan). Acuan Buku Inventaris memakai header tabel
   55 mm di halaman pertama dan 26 mm di halaman lanjutan
-  (`buku_inventaris_pdf.php:145,220`); di sini hanya jarak sebelum tabel
-  halaman pertama yang bisa didekati (margin 10 mm + spacer 3 mm), dan footer
-  `Halaman n/N` digambar lewat `page_text()` setelah `render()`. Sisanya batas
-  renderer, bukan pilihan desain; detail di `docs/parity-pencatatan-bm.md` §2.
+  (`buku_inventaris_pdf.php:145,220`). Di sini margin atas 12 mm, judul ditarik
+  -2 mm, dan tabel diberi jarak 17,5 mm sehingga judul mulai 10 mm dan header
+  tabel 55 mm; header halaman lanjutan mulai 12 mm. Footer `Halaman n/N`
+  digambar lewat `page_script()` setelah `render()`, sekitar 10 mm dari tepi
+  bawah. Batas renderer yang tersisa hanya pemindahan baris terakhir, bukan
+  pilihan desain; detail di `docs/parity-pencatatan-bm.md` §2.
 
 ## 10. Checklist Desain untuk Kontributor
 

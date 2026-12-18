@@ -4,15 +4,18 @@
     <meta charset="utf-8">
     <title>{{ $judul }} — {{ $sekolah->nama_sekolah }}</title>
     <style>
-        /* Sisakan ruang di bawah tabel untuk nomor halaman. */
-        @page { size: 330mm 215mm; margin: 26mm 5mm 23mm 5mm; }
+        /* F4 landscape acuan: margin kiri/kanan 5 mm, judul halaman pertama
+           mulai 10 mm, header tabel 55 mm, dan header halaman lanjutan 12 mm.
+           DomPDF hanya punya satu margin @page, jadi judul ditarik -2 mm dan
+           tabel diberi jarak 17,5 mm: 12 - 2 + 15 + 2 + 10 + 17,5 ≈ 55 mm. */
+        @page { size: 330mm 215mm; margin: 12mm 5mm 15mm 5mm; }
         body { font-family: Helvetica, Arial, sans-serif; font-size: 7.5pt; color: #000; margin: 0; }
         table { border-collapse: collapse; }
-        .judul { text-align: center; line-height: 1.25; }
-        .judul .b1, .judul .b2, .judul .b3 { font-size: 13pt; font-weight: bold; }
+        .judul { text-align: center; margin-top: -2mm; }
+        .judul .b1, .judul .b2, .judul .b3 { font-size: 13pt; font-weight: bold; line-height: 5mm; }
         .meta { width: 100%; font-size: 9pt; margin-top: 2mm; }
-        .meta td { border: 0; padding: 0.5mm 0; }
-        table.main { width: 100%; margin-top: 4mm; }
+        .meta td { border: 0; padding: 0; line-height: 5mm; }
+        table.main { width: 100%; margin-top: 17.5mm; }
         table.main thead { display: table-header-group; }
         table.main tr { page-break-inside: avoid; }
         table.main th, table.main td {
@@ -22,13 +25,14 @@
             word-wrap: break-word;
             overflow-wrap: break-word;
         }
-        table.main th { background-color: #f1f1f1; text-align: center; font-weight: bold; font-size: 7.5pt; line-height: 1.15; }
-        table.main tbody td { line-height: 1.25; height: 6mm; }
+        table.main thead tr { height: 7mm; }
+        table.main th { padding: 0 0.5mm; text-align: center; font-weight: bold; font-size: 7.5pt; line-height: 1.15; height: 7mm; }
+        table.main tbody td { line-height: 1.25; height: 8mm; }
         .mid { text-align: center; }
-        .nominal { text-align: right; }
-        table.ttd { width: 100%; text-align: center; font-size: 9pt; margin-top: 8mm; page-break-inside: avoid; page-break-before: avoid; }
+        .nominal { text-align: left; }
+        table.ttd { width: 100%; text-align: center; font-size: 9pt; margin-top: 10mm; page-break-inside: avoid; page-break-before: avoid; }
         table.ttd td { border: 0; vertical-align: top; }
-        .ttd-nama { font-weight: bold; text-decoration: underline; }
+        .ttd-nama { font-weight: bold; }
         .ttd-ruang { height: 18mm; }
     </style>
 </head>
@@ -165,7 +169,7 @@
     </tbody>
 </table>
 
-<table class="ttd">
+<table class="ttd" @if($baris->count() >= 9) style="page-break-before: auto;" @endif>
     <tr>
         <td style="width: 68.75%;"></td>
         <td style="width: 31.25%;">

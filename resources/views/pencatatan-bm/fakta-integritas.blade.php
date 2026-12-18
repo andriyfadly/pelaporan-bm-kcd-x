@@ -21,7 +21,7 @@
     @include('pencatatan-bm.partials.gaya')
 </head>
 <body>
-@include('pencatatan-bm.partials.kop', ['sekolah' => $sekolah])
+@include('pencatatan-bm.partials.kop', ['sekolah' => $sekolah, 'jarakBawah' => '1mm'])
 
 <div class="judul-dokumen">
     <div class="judul-baris" style="font-size: 14pt;">PAKTA INTEGRITAS</div>
@@ -98,7 +98,7 @@
 
 <br><br>
 
-<table class="data" style="text-align: center;">
+<table class="data" style="text-align: center; page-break-inside: avoid;">
     <tr>
         <td style="width: 50%;"></td>
         <td style="width: 50%;">Penanggungjawab Inventaris</td>
@@ -109,12 +109,12 @@
     </tr>
     <tr>
         <td>
-            <div style="height: 22mm;"></div>
+            <div style="height: 27mm;"></div>
             <b>{{ \App\Support\NamaGelar::format($wakasek['nama'] ?? null) }}</b><br>
             NIP. {{ ($wakasek['nip'] ?? null) ?: '-' }}
         </td>
         <td>
-            <div style="height: 22mm;"></div>
+            <div style="height: 27mm;"></div>
             <b>{{ $namaPenerima }}</b><br>
             NIP. {{ ($pegawai['nip'] ?? null) ?: '-' }}
         </td>
@@ -123,10 +123,10 @@
 
 <br><br>
 
-<div style="text-align: center;">
+<div style="text-align: center; page-break-inside: avoid;">
     Mengetahui,<br>
     Kepala Sekolah
-    <div style="height: 22mm;"></div>
+    <div style="height: 27mm;"></div>
     <b>{{ \App\Support\NamaGelar::format($kepala['nama'] ?? null) }}</b><br>
     NIP. {{ ($kepala['nip'] ?? null) ?: '-' }}
 </div>

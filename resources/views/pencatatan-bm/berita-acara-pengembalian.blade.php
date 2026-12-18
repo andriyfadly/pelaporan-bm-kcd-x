@@ -26,7 +26,7 @@
     @include('pencatatan-bm.partials.gaya')
 </head>
 <body>
-@include('pencatatan-bm.partials.kop', ['sekolah' => $sekolah])
+@include('pencatatan-bm.partials.kop', ['sekolah' => $sekolah, 'jarakBawah' => '1mm'])
 
 <div class="judul-dokumen">
     <div class="judul-baris">BERITA ACARA PENGEMBALIAN</div>
@@ -117,6 +117,7 @@
 @include('pencatatan-bm.partials.ttd', [
     'kiri' => ['label' => 'PIHAK KEDUA', 'nama' => $namaPenerima, 'nip' => $penerima['nip'] ?? ''],
     'kanan' => ['label' => 'PIHAK PERTAMA', 'nama' => mb_strtoupper((string) ($wakasek['nama'] ?? '-')), 'nip' => $wakasek['nip'] ?? ''],
+    'tinggiTtd' => '22mm',
 ])
 </body>
 </html>

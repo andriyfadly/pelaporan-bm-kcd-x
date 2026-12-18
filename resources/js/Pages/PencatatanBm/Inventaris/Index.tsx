@@ -305,6 +305,7 @@ export default function Index({ units, filter, tahunList, asalList, kondisiList,
     const [modalEdit, setModalEdit] = useState<UnitItem | null>(null);
     const [hapus, setHapus] = useState<UnitItem | null>(null);
     const [berkasImpor, setBerkasImpor] = useState<File | null>(null);
+    const [berkasImporLangsung, setBerkasImporLangsung] = useState<File | null>(null);
     const [registerPratinjau, setRegisterPratinjau] = useState('');
     const [registerPratinjauEdit, setRegisterPratinjauEdit] = useState('');
     const [fotoPratinjau, setFotoPratinjau] = useState<string | null>(null);
@@ -471,6 +472,19 @@ export default function Index({ units, filter, tahunList, asalList, kondisiList,
         );
     };
 
+    const imporLangsung = (e: React.FormEvent) => {
+        e.preventDefault();
+        if (!berkasImporLangsung) {
+            return;
+        }
+
+        router.post(
+            '/pencatatan-bm/inventaris-import-langsung',
+            { file: berkasImporLangsung },
+            { preserveScroll: true, forceFormData: true, onSuccess: () => setBerkasImporLangsung(null) },
+        );
+    };
+
     const tutupInput = () => {
         setModalInput(false);
         form.reset();
@@ -614,6 +628,35 @@ export default function Index({ units, filter, tahunList, asalList, kondisiList,
                                         </button>
                                     </div>
                                 </form>
+
+                                <div className="mt-4 border-t border-slate-200 pt-3">
+                                    <h3 className="text-xs font-bold text-slate-700">Import Langsung</h3>
+                                    <p className="mt-1 text-xs text-slate-500">Format file: .xlsx (11 kolom, termasuk Sumber Perolehan dan Bahan).</p>
+                                    <a href="/pencatatan-bm/inventaris-template-langsung" className="mt-2 inline-flex min-h-9 items-center rounded-lg border border-emerald-200 bg-emerald-50 px-3 text-xs font-bold text-emerald-700">
+                                        <Download className="mr-1.5 h-3.5 w-3.5" /> Download Template
+                                    </a>
+                                    <form onSubmit={imporLangsung} className="mt-2">
+                                        <label htmlFor="berkas-impor-langsung" className="block text-xs font-semibold text-slate-600">
+                                            Pilih File Excel
+                                        </label>
+                                        <div className="mt-2 flex flex-wrap items-center gap-2">
+                                            <input
+                                                id="berkas-impor-langsung"
+                                                type="file"
+                                                accept=".xlsx,.xls,.csv"
+                                                onChange={(e) => setBerkasImporLangsung(e.target.files?.[0] ?? null)}
+                                                className="min-h-10 flex-1 text-xs text-slate-600 file:mr-2 file:cursor-pointer file:rounded-lg file:border file:border-slate-200 file:bg-white file:px-3 file:py-1.5 file:text-xs file:font-bold file:text-slate-700"
+                                            />
+                                            <button
+                                                type="submit"
+                                                disabled={!berkasImporLangsung}
+                                                className="inline-flex min-h-10 items-center gap-1.5 rounded-lg bg-emerald-700 px-3 text-xs font-bold text-white disabled:opacity-50"
+                                            >
+                                                <Upload className="h-3.5 w-3.5" /> Import Data
+                                            </button>
+                                        </div>
+                                    </form>
+                                </div>
 
                                 {galatImpor.length > 0 && (
                                     <ul className="mt-3 space-y-1 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">

@@ -373,8 +373,12 @@ Route::middleware(['auth'])->group(function () {
                     ->name('inventaris.verifikasi.batalkan');
                 Route::post('/inventaris-import/simpan', [PencatatanPendaftaranController::class, 'simpanVerifikasi'])
                     ->middleware('throttle:10,1')->name('inventaris.import.simpan');
+                Route::post('/inventaris-import-langsung', [PencatatanPendaftaranController::class, 'importLangsung'])
+                    ->middleware('throttle:10,1')->name('inventaris.import-langsung');
                 Route::get('/inventaris-template', [PencatatanPendaftaranController::class, 'template'])
                     ->middleware('throttle:30,1')->name('inventaris.template');
+                Route::get('/inventaris-template-langsung', [PencatatanPendaftaranController::class, 'templateLangsung'])
+                    ->middleware('throttle:30,1')->name('inventaris.template-langsung');
             });
 
             Route::get('/penyaluran', [PencatatanPenyaluranController::class, 'index'])->name('penyaluran.index');

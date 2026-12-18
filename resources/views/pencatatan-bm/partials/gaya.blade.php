@@ -11,9 +11,9 @@
     table.data { width: 100%; border-collapse: collapse; line-height: 1.2; }
     table.data td { padding: 1px 0; vertical-align: top; }
     table.rincian { margin-bottom: 8px; }
-    .judul-dokumen { text-align: center; line-height: 1.2; margin-top: 6px; }
+    .judul-dokumen { text-align: center; line-height: 1.2; margin-top: 0; }
     .judul-baris { font-size: 13pt; font-weight: bold; }
-    table.border { width: 100%; border-collapse: collapse; font-size: 10pt; }
+    table.border { width: 100%; border-collapse: collapse; font-size: 10pt; line-height: 1.1; }
     table.border th, table.border td { border: 1px solid #000; padding: 4px 5px; vertical-align: top; }
     table.border th { text-align: center; font-weight: bold; }
 </style>

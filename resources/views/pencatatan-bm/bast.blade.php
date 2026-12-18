@@ -25,7 +25,7 @@
     @include('pencatatan-bm.partials.gaya')
 </head>
 <body>
-@include('pencatatan-bm.partials.kop', ['sekolah' => $sekolah])
+@include('pencatatan-bm.partials.kop', ['sekolah' => $sekolah, 'jarakBawah' => '1mm'])
 
 <div class="judul-dokumen">
     <div class="judul-baris">BERITA ACARA PENYALURAN</div>

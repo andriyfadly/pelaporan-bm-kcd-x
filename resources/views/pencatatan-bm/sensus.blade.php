@@ -14,8 +14,9 @@
         .judul .b1 { font-size: 14pt; font-weight: bold; text-transform: uppercase; }
         .judul .b2 { font-size: 12pt; text-transform: uppercase; }
         table { width: 100%; border-collapse: collapse; font-size: 10pt; }
+        table tr { page-break-inside: avoid; }
         th, td { border: 1px solid #000; padding: 4pt; vertical-align: middle; }
-        th { text-align: center; font-weight: bold; line-height: 22pt; }
+        th { background-color: #f1f5f9; text-align: center; font-weight: bold; line-height: 22pt; }
         .mid { text-align: center; }
         .reg { font-family: 'Courier New', monospace; font-weight: bold; line-height: 28pt; }
         .merk { color: #555; font-size: 9pt; }
@@ -46,6 +47,7 @@
     <div class="b1">SENSUS BARANG MILIK DAERAH PERALATAN DAN MESIN</div>
     <div class="b2">{{ mb_strtoupper($sekolah->nama_sekolah) }}</div>
 </div>
+<br><br>
 
 <table>
     <thead>

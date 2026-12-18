@@ -3,12 +3,14 @@
 namespace App\Http\Controllers\PencatatanBm;
 
 use App\Exports\InventarisTemplateExport;
+use App\Exports\TemplateExport;
 use App\Http\Controllers\Concerns\ResolvesSekolah;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\PencatatanBm\PendaftaranInventarisRequest;
 use App\Models\Master\KodeBarang;
 use App\Models\PencatatanBm\Foto;
 use App\Models\PencatatanBm\InventarisRegisterSequence;
+use App\Models\PencatatanBm\InventarisUnit;
 use App\Services\PencatatanBm\PendaftaranInventarisService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -40,6 +42,15 @@ class PendaftaranInventarisController extends Controller
     public const HEADER_ACUAN = [
         'Kode Barang', 'Nama Barang', 'Merek / Type', 'Tanggal',
         'Bulan Perolehan', 'Tahun Perolehan', 'Satuan', 'Volume', 'Harga Satuan',
+    ];
+
+    /**
+     * Header `template_import_inventaris_langsung.xlsx`. Urutan ini yang dibaca
+     * `importLangsung()`; berbeda dari HEADER_ACUAN (Sumber Perolehan + Bahan).
+     */
+    public const HEADER_IMPOR_LANGSUNG = [
+        'Sumber Perolehan', 'Kode Barang', 'Nama Barang', 'Merek / Type', 'Bahan',
+        'Tanggal', 'Bulan Perolehan', 'Tahun Perolehan', 'Satuan', 'Volume', 'Harga Satuan',
     ];
 
     /** Kondisi yang ditawarkan halaman verifikasi, sama dengan acuan. */
@@ -259,6 +270,97 @@ class PendaftaranInventarisController extends Controller
     }
 
     /**
+     * Impor langsung tanpa halaman verifikasi (`proses_import_langsung.php`).
+     * Kolom mengikuti template 11 kolom: bahan dan sumber perolehan dibaca dari
+     * berkas. Berbeda dari acuan yang melewati baris tanpa nama, satu baris
+     * tidak valid membatalkan seluruh berkas.
+     */
+    public function importLangsung(Request $request): RedirectResponse
+    {
+        $request->validate([
+            'file' => ['required', 'file', 'max:10240', 'mimes:xlsx,xls,csv'],
+        ]);
+
+        $sekolahId = $this->resolveSekolahIdWajib($request);
+
+        $rows = Excel::toCollection(null, $request->file('file'))->first();
+        $rows = $rows instanceof Collection ? $rows : collect();
+
+        if (! $this->headerSesuai(self::HEADER_IMPOR_LANGSUNG, $rows->first())) {
+            return back()->with('error', 'Header template impor langsung tidak sesuai. Unduh template terbaru.');
+        }
+
+        $dataRows = $rows->slice(1);
+
+        // ponytail: batas 1000 baris per impor, naikkan jika kebutuhan riil melebihi
+        if ($dataRows->count() > 1000) {
+            return back()->with('error', 'Berkas terlalu besar: maksimal 1000 baris data per impor.');
+        }
+
+        $dataRows = $dataRows->filter(fn ($row) => trim((string) ($row[1] ?? '')) !== ''
+            || trim((string) ($row[2] ?? '')) !== '');
+
+        if ($dataRows->isEmpty()) {
+            return back()->with('error', 'Berkas tidak berisi data untuk diimpor.');
+        }
+
+        $errors = [];
+        $baris = [];
+
+        foreach ($dataRows->values() as $index => $row) {
+            $nomor = (int) $index + 1;
+            $barisExcel = $nomor + 1;
+
+            [$data, $galat] = $this->bacaBaris(collect([
+                $row[1] ?? null,   // Kode Barang
+                $row[2] ?? null,   // Nama Barang
+                $row[3] ?? null,   // Merek / Type
+                $row[5] ?? null,   // Tanggal
+                $row[6] ?? null,   // Bulan Perolehan
+                $row[7] ?? null,   // Tahun Perolehan
+                $row[8] ?? null,   // Satuan
+                $row[9] ?? null,   // Volume
+                $row[10] ?? null,  // Harga Satuan
+            ]));
+
+            $bahan = trim((string) ($row[4] ?? ''));
+            if (mb_strlen($bahan) > 100) {
+                $galat['bahan'] = 'Bahan maksimal 100 karakter.';
+            }
+
+            $asal = trim((string) ($row[0] ?? ''));
+            if (mb_strlen($asal) > 150) {
+                $galat['asal_perolehan'] = 'Sumber perolehan maksimal 150 karakter.';
+            }
+
+            foreach ($galat as $field => $pesan) {
+                $errors["baris.{$barisExcel}.{$field}"] = "Baris {$barisExcel}: {$pesan}";
+            }
+
+            $baris[$nomor] = [
+                ...$data,
+                'bahan' => $bahan !== '' ? $bahan : null,
+                'asal_perolehan' => $asal !== '' ? $asal : null,
+                // Acuan mengosongkan keadaan barang pada jalur impor langsung.
+                'keadaan_perolehan' => InventarisUnit::KONDISI_BELUM_DISET,
+            ];
+        }
+
+        if ($errors !== []) {
+            throw ValidationException::withMessages($errors);
+        }
+
+        DB::transaction(function () use ($baris, $sekolahId): void {
+            foreach ($baris as $data) {
+                $this->pendaftaran->daftarkan($sekolahId, $data, true);
+            }
+        });
+
+        return redirect()->route('pencatatan-bm.inventaris.index')
+            ->with('success', 'Import berhasil! Total '.count($baris).' barang ditambahkan ke database.');
+    }
+
+    /**
      * Pratinjau nomor register per baris, dihitung dari sequence tanpa menaikkannya.
      * Baris dengan kode+tahun yang sama melanjutkan nomor sebelumnya, sama seperti
      * `getLastRegisterByKodeAndYear()` acuan yang dipanggil sekali per grup.
@@ -313,17 +415,26 @@ class PendaftaranInventarisController extends Controller
      */
     private function headerSesuaiAcuan(?Collection $header): bool
     {
+        return $this->headerSesuai(self::HEADER_ACUAN, $header);
+    }
+
+    /**
+     * @param  array<int, string>  $acuan
+     * @param  Collection<int, mixed>|null  $header
+     */
+    private function headerSesuai(array $acuan, ?Collection $header): bool
+    {
         if ($header === null) {
             return false;
         }
 
         $teks = [];
 
-        foreach (range(0, count(self::HEADER_ACUAN) - 1) as $kolom) {
+        foreach (range(0, count($acuan) - 1) as $kolom) {
             $teks[] = trim((string) ($header[$kolom] ?? ''));
         }
 
-        return $teks === self::HEADER_ACUAN;
+        return $teks === $acuan;
     }
 
     /**
@@ -428,6 +539,15 @@ class PendaftaranInventarisController extends Controller
             ]);
 
         return Excel::download(new InventarisTemplateExport($contoh), 'template_import_inventaris.xlsx');
+    }
+
+    /** Template 11 kolom untuk `importLangsung()`, isi hanya baris header. */
+    public function templateLangsung(): BinaryFileResponse
+    {
+        return Excel::download(
+            new TemplateExport(self::HEADER_IMPOR_LANGSUNG, collect()),
+            'template_import_inventaris_langsung.xlsx',
+        );
     }
 
     /**

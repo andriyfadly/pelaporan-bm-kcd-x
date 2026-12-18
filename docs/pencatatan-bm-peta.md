@@ -11,8 +11,9 @@ matriks, tidak menyatakan paritas.
 
 > **Dua repo acuan, peran berbeda.**
 > - `../pencatatan-bm-kcd-x/` — **acuan paritas** modul Pencatatan BM (PHP native
->   + mysqli, 38 file). Semua warna, kolom, label, dan rumus diambil dari sini.
->   Test `PencatatanBmParityTest` membaca source-nya langsung.
+>   + mysqli, 40 file). Kolom, label, urutan, dan rumus diambil dari sini.
+>   Warna, font layar, dan komponen **tidak** disalin: gaya visual tetap
+>   `docs/design.md`. Test `PencatatanBmParityTest` membaca source-nya langsung.
 > - `legacy/` — acuan modul **Pelaporan BM** (SPJ, realisasi, rekapan, cetak
 >   BM). Tidak mengatur Pencatatan BM; satu-satunya titik sentuh adalah
 >   `legacy/ajax_cari_barang.php` sebagai asal endpoint pencarian kode barang.
@@ -23,13 +24,13 @@ matriks, tidak menyatakan paritas.
 
 | Hal | Jumlah |
 |---|---|
-| Rute di bawah `/pencatatan-bm` | **52 entri method+URI** (45 path unik — beberapa path punya GET dan PUT/DELETE) |
+| Rute di bawah `/pencatatan-bm` | **54 entri method+URI** (47 path unik — beberapa path punya GET dan PUT/DELETE) |
 | Controller | 14 (`app/Http/Controllers/PencatatanBm/`) |
 | Service | 9 kelas (`app/Services/PencatatanBm/`): `DokumenInventarisService`, `MutasiInventarisService`, `PendaftaranInventarisService`, `SinkronisasiInventarisService`, `RegisterKronologisService`, `NomorDokumenInventarisService`, `NomorDokumenGuard`, `QrLabelService`, `SyncResult` |
 | Halaman Inertia (`resources/js/Pages/PencatatanBm/`) | 14 |
 | Template Blade (`resources/views/pencatatan-bm/`) | 11 + 3 partial |
-| File acuan (`../pencatatan-bm-kcd-x/*.php`) | 38 |
-| File test yang menyentuh modul | 33 (`tests/Feature/Inventaris*` 24, `PencatatanBm*` 4, `KodeBarang*` 3, plus `PdfPenandatanganSourceTest`, `SecurityHardeningTest`) |
+| File acuan (`../pencatatan-bm-kcd-x/*.php`) | 40 |
+| File test yang menyentuh modul | 35 (`tests/Feature/Inventaris*` 28, `PencatatanBm*` 4, `KodeBarang*` 3, plus `PdfPenandatanganSourceTest`, `SecurityHardeningTest`) |
 
 Permission: `lihat-pencatatan-bm`, `kelola-inventaris-bm`, `mutasi-inventaris-bm`,
 `proses-pengembalian-bm`, `cetak-inventaris-bm`, `sinkronisasi-inventaris-bm`,
@@ -101,13 +102,21 @@ keduanya tertangkap sebagai `{unit}`.
 | GET | `/pencatatan-bm/inventaris-import/verifikasi` | `PendaftaranInventarisController::halamanVerifikasi` | `kelola-inventaris-bm` |
 | GET | `/pencatatan-bm/inventaris-import/batalkan` | `PendaftaranInventarisController::batalkanVerifikasi` | `kelola-inventaris-bm` |
 | POST | `/pencatatan-bm/inventaris-import/simpan` | `PendaftaranInventarisController::simpanVerifikasi` | `kelola-inventaris-bm` + `throttle:10,1` |
+| POST | `/pencatatan-bm/inventaris-import-langsung` | `PendaftaranInventarisController::importLangsung` | `kelola-inventaris-bm` + `throttle:10,1` |
 | GET | `/pencatatan-bm/inventaris-template` | `PendaftaranInventarisController::template` | `kelola-inventaris-bm` + `throttle:30,1` (FILE, XLSX) |
+| GET | `/pencatatan-bm/inventaris-template-langsung` | `PendaftaranInventarisController::templateLangsung` | `kelola-inventaris-bm` + `throttle:30,1` (FILE, XLSX) |
 
 **Halaman:** `PencatatanBm/Inventaris/Verifikasi.tsx` — verifikasi per item
 (`Bahan`, `Asal Perolehan`, `Kondisi Barang` wajib) sebelum menulis.
 
-Alur: `POST import` hanya **mem-parse** dan menyimpan baris ke session; tidak ada
-baris yang ditulis. Penulisan terjadi di `POST simpan` dalam satu transaksi.
+Alur verifikasi: `POST import` hanya **mem-parse** dan menyimpan baris ke session;
+tidak ada baris yang ditulis. Penulisan terjadi di `POST simpan` dalam satu
+transaksi.
+
+Jalur kedua (paritas `proses_import_langsung.php`): `POST inventaris-import-langsung`
+membaca template 11 kolom (`Sumber Perolehan`, `Bahan`, dst.) dan menulis seluruh
+berkas dalam satu transaksi, tanpa halaman verifikasi. Template diunduh dari
+`GET inventaris-template-langsung`.
 
 ### 2.4 Buku Penyaluran — `pencatatan-bm.penyaluran.*`
 
@@ -189,8 +198,8 @@ Perolehan`, preview `Kepala Sekolah`, tombol `GENERATE LAPORAN PDF` sebagai
 `<a target="_blank">`, bukan Inertia `<Link>`).
 
 **PDF:** F4 landscape dengan 18 kolom. Tabel dimulai setelah identitas sekolah,
-judul kolom berulang di halaman lanjutan, harga rata kanan, dan nomor halaman
-`Halaman n/N` tercetak di tengah bagian bawah.
+judul kolom berulang di halaman lanjutan, harga rata kiri seperti acuan, dan
+nomor halaman `Halaman n/N` tercetak di tengah bagian bawah.
 
 ### 2.10 Labeling — `pencatatan-bm.label.*`
 
@@ -287,6 +296,7 @@ lain (include/modal/endpoint) dan tidak punya halaman sendiri.
 | `simpan_import.php` | Penulisan impor (pendukung) | `PendaftaranInventarisController::simpanVerifikasi` |
 | `buku_salur.php` | Buku Penyaluran | `PencatatanBm/Penyaluran/Index.tsx`, `PenyaluranController` |
 | `buku_salur_pdf.php` | Rekap Penyaluran PDF | `pencatatan-bm/rekap-penyaluran.blade.php` |
+| `pengaturan.php` | Kode klasifikasi surat (`pengaturan_surat`) | Kolom `Kode Klasifikasi Surat` di `MasterData/ProfilSekolah/Edit.tsx`; `InventarisPengaturanSuratTest` |
 | `pengembalian.php` | Pengembalian | `PencatatanBm/Pengembalian/Index.tsx`, `PengembalianController` |
 | `cetak_pengembalian.php` | PDF BA Pengembalian (pendukung) | `pencatatan-bm/berita-acara-pengembalian.blade.php` |
 | `data_pengguna.php` | Data Pengguna Barang | `PencatatanBm/Pengguna/Index.tsx`, `DataPenggunaController` |
@@ -313,6 +323,7 @@ lain (include/modal/endpoint) dan tidak punya halaman sendiri.
 | `login.php`, `logout.php`, `koneksi.php` | Auth & koneksi | Fortify (`/login`, `/logout`), `config/database.php` |
 | `update_sistem.php`, `download.php` | Distribusi update aplikasi | **tidak diimplementasikan** (§2) |
 | `proses_hapus_penyaluran.php` | Endpoint hapus penyaluran (pendukung) | `PenyaluranController::resetMassal` |
+| `proses_import_langsung.php` | Jalur impor langsung tanpa verifikasi (11 kolom) | `PendaftaranInventarisController::importLangsung`, `templateLangsung`; halaman `PencatatanBm/Inventaris/Index.tsx` |
 | `tes_pdf.php` | Eksperimen FPDF, tidak ditautkan | Tidak perlu paritas |
 
 ### 4.1 File `legacy/` yang menyentuh Pencatatan BM
@@ -374,6 +385,8 @@ sumber format `001-004`; `app/Support/PencatatanBm/KelompokPengadaan.php`
 | `PencatatanBmTanggalFormTest` | Tidak ada `toISOString()` di halaman; semua form pakai `tanggalHariIni()` |
 | `PencatatanBmUiKontrakTest` | Tabel lebar punya daftar kartu mobile, paginator, `placeholder`, `FieldLabel`, tanpa `confirm()` |
 | `InventarisDokumenCetakTest` | PDF Buku Inventaris/Sensus/KIR: status, cutoff, grouping, footer, inline vs attachment |
+| `InventarisPdfGoldenTest` | Golden render 10 PDF (teks, jumlah halaman, `MediaBox`) vs `tests/fixtures/pencatatan-bm/pdf-golden.json`; dokumen tanpa data tetap valid |
+| `InventarisExcelGoldenTest` | Golden 4 keluaran Excel: header, nilai, tipe sel numerik, nama sheet/berkas (Rekapan BAST + 3 template) |
 | `InventarisDocumentTest` | BAST/Pakta/Pengembalian: nomor, snapshot, QR, kartu |
 | `InventarisDokumenNarasiTest` | Isi narasi dokumen bernarasi |
 | `InventarisKonsolTest` | Edit/hapus/hapus semua + pratinjau register |

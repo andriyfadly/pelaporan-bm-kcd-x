@@ -17,10 +17,10 @@
         table.main th { text-align: center; font-weight: bold; }
         .mid { text-align: center; }
         .kosong { text-align: center; }
-        table.ttd { width: 100%; text-align: center; font-size: 10pt; margin-top: 5pt; }
+        table.ttd { width: 100%; text-align: center; font-size: 10pt; margin-top: 5mm; }
         table.ttd td { border: 0; vertical-align: top; }
         .ttd-ruang { height: 50pt; }
-        .judul-dokumen { text-align: center; margin: 0 0 6px; }
+        .judul-dokumen { text-align: center; margin: 0 0 10pt; }
         .judul-baris { font-weight: bold; }
     </style>
 </head>
@@ -93,7 +93,7 @@
         ->values();
 @endphp
 
-@include('pencatatan-bm.partials.kop', ['sekolah' => $sekolah, 'varian' => 'kir'])
+@include('pencatatan-bm.partials.kop', ['sekolah' => $sekolah, 'varian' => 'kir', 'jarakBawah' => '6mm'])
 
 <div class="judul-dokumen">
     <div class="judul-baris" style="font-size: 13pt;">KARTU INVENTARIS RUANGAN (KIR)</div>
@@ -113,17 +113,17 @@
 <table class="main">
     <thead>
     <tr>
-        <th rowspan="2" style="width: 4%;">NO</th>
-        <th rowspan="2" style="width: 13%;">Jenis Barang / Nama Barang</th>
-        <th rowspan="2" style="width: 13%;">Merk / Model</th>
-        <th rowspan="2" style="width: 10%;">No. Seri Pabrik</th>
-        <th rowspan="2" style="width: 8%;">Ukuran</th>
-        <th rowspan="2" style="width: 8%;">Bahan</th>
-        <th rowspan="2" style="width: 7%;">Pengadaan</th>
-        <th rowspan="2" style="width: 11%;">Kode Barang</th>
-        <th rowspan="2" style="width: 7%;">Jumlah</th>
+        <th rowspan="2" style="width: 4%;"><br><br>NO</th>
+        <th rowspan="2" style="width: 13%;"><br><br>Jenis Barang / Nama Barang</th>
+        <th rowspan="2" style="width: 13%;"><br><br>Merk / Model</th>
+        <th rowspan="2" style="width: 10%;"><br><br>No. Seri Pabrik</th>
+        <th rowspan="2" style="width: 8%;"><br><br>Ukuran</th>
+        <th rowspan="2" style="width: 8%;"><br><br>Bahan</th>
+        <th rowspan="2" style="width: 7%;"><br><br>Pengadaan</th>
+        <th rowspan="2" style="width: 11%;"><br><br>Kode Barang</th>
+        <th rowspan="2" style="width: 7%;"><br><br>Jumlah</th>
         <th colspan="3" style="width: 12%;">Keadaan Barang</th>
-        <th rowspan="2" style="width: 7%;">Ket</th>
+        <th rowspan="2" style="width: 7%;"><br><br>Ket</th>
     </tr>
     <tr>
         <th style="width: 4%;">Baik</th>
@@ -170,9 +170,9 @@
     </tr>
     <tr><td colspan="3" class="ttd-ruang"></td></tr>
     <tr>
-        <td>@if($p1)<b><u>{{ $p1['nama'] ?? '..........................' }}</u></b><br>NIP. {{ $p1['nip'] ?: '..........................' }}@endif</td>
-        <td>@if($p2)<b><u>{{ $p2['nama'] ?? '..........................' }}</u></b><br>NIP. {{ $p2['nip'] ?: '..........................' }}@endif</td>
-        <td>@if($p3)<b><u>{{ $p3['nama'] ?? '..........................' }}</u></b><br>NIP. {{ $p3['nip'] ?: '..........................' }}@endif</td>
+        <td>@if($p1)<b>{{ $p1['nama'] ?? '..........................' }}</b><br>NIP. {{ $p1['nip'] ?: '..........................' }}@endif</td>
+        <td>@if($p2)<b>{{ $p2['nama'] ?? '..........................' }}</b><br>NIP. {{ $p2['nip'] ?: '..........................' }}@endif</td>
+        <td>@if($p3)<b>{{ $p3['nama'] ?? '..........................' }}</b><br>NIP. {{ $p3['nip'] ?: '..........................' }}@endif</td>
     </tr>
 </table>
 </body>

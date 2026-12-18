@@ -63,7 +63,8 @@ class KodeSekolahController extends Controller
     {
         return Excel::download(
             new TemplateExport(
-                ['No Urut', 'Nama Sekolah', 'Kota/Kab', 'Kode Sub Pengguna'],
+                // Header persis `template_kode_sekolah.xlsx` acuan.
+                ['NO', 'NAMA SEKOLAH', 'KOTA / KAB', 'KODE SUB PENGGUNA BARANG (SEKOLAH)'],
                 collect([[1, 'SMKN 1 Contoh', 'Kota Bandung', '02010101']]),
             ),
             'template_kode_sekolah.xlsx',

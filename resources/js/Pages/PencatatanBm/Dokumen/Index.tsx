@@ -225,7 +225,7 @@ export default function Index({ ruangList, pjPerRuang, sekolahList, sekolahTerpi
 
                         <div className="mt-3 rounded-lg border border-slate-200 bg-white p-3">
                             <div className="flex items-center justify-between">
-                                <label htmlFor="kir-show-pj" className="text-xs font-bold text-slate-700">PJ Ruangan (Opsional)</label>
+                                <label htmlFor="kir-show-pj" className="inline-flex min-h-6 items-center text-xs font-bold text-slate-700">PJ Ruangan (Opsional)</label>
                                 <input
                                     id="kir-show-pj"
                                     type="checkbox"

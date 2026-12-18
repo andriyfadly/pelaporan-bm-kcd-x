@@ -4,12 +4,16 @@
     <meta charset="utf-8">
     <title>{{ $judul }}</title>
     <style>
-        @page { size: 330mm 215mm; margin: 5mm; }
-        body { font-family: Helvetica, Arial, sans-serif; font-size: 7pt; color: #000; margin: 0; }
-        .judul { text-align: center; line-height: 1.2; font-weight: bold; font-size: 10pt; }
-        table { width: 100%; border-collapse: collapse; margin-top: 4px; }
-        th, td { border: 1px solid #000; padding: 1px 2px; vertical-align: middle; line-height: 1.15; }
-        th { text-align: center; font-weight: bold; font-size: 6.5pt; }
+        /* Acuan: judul di 8 mm, header tabel halaman pertama di 30 mm, header
+           halaman lanjutan di 10 mm (buku_salur_pdf.php:137-196). */
+        @page { size: 330mm 215mm; margin: 10mm 5mm 15mm 5mm; }
+        body { font-family: Helvetica, Arial, sans-serif; font-size: 8pt; color: #000; margin: 0; }
+        .judul { text-align: center; line-height: 6mm; font-weight: bold; font-size: 12pt; margin-top: -2mm; }
+        table { width: 100%; border-collapse: collapse; margin-top: 4mm; }
+        th, td { border: 1px solid #000; padding: 0 1mm; vertical-align: middle; line-height: 1.15; }
+        thead tr { height: 7mm; }
+        th { text-align: center; font-weight: bold; font-size: 8pt; height: 7mm; }
+        tbody td { height: 10mm; }
         .mid { text-align: center; }
         .kosong { text-align: center; padding: 6px; }
         table.ttd { width: 100%; border: 0; border-collapse: collapse; margin-top: 8mm; page-break-inside: avoid; }
@@ -61,8 +65,8 @@
             <td class="mid">{{ $item['tahun_perolehan'] }}</td>
             <td class="mid">{{ $item['volume_pengadaan'] ?? $item['volume'] }}</td>
             <td class="mid">{{ $item['satuan'] ?: '-' }}</td>
-            <td style="text-align: right;">Rp. {{ number_format($item['harga_satuan'], 0, ',', '.') }}</td>
-            <td class="mid">{{ $item['disalurkan'] ? ($item['lokasi'] ?: '-') : '-' }}</td>
+            <td style="text-align: left;">Rp. {{ number_format($item['harga_satuan'], 0, ',', '.') }}</td>
+            <td style="text-align: left;">{{ $item['disalurkan'] ? ($item['lokasi'] ?: '-') : '-' }}</td>
             <td class="mid">{{ $item['volume'] }}</td>
             <td class="mid">{{ $item['satuan'] ?: '-' }}</td>
             <td>{{ $item['disalurkan'] ? ($item['penerima'] ?: '-') : '-' }}</td>

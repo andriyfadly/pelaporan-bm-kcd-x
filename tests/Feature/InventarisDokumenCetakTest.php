@@ -424,6 +424,54 @@ class InventarisDokumenCetakTest extends TestCase
         $this->assertMatchesRegularExpression('/<td class="mid">3<\/td>/', $html);
     }
 
+    /**
+     * Geometri Buku Inventaris mengikuti acuan F4 landscape: judul 10 mm,
+     * header tabel 55 mm, header lanjutan 12 mm, header 2 x 7 mm, baris data
+     * minimal 10 mm, dan footer 15 mm dari tepi bawah.
+     */
+    public function test_buku_inventaris_memakai_geometri_acuan(): void
+    {
+        $blade = (string) file_get_contents(base_path('resources/views/pencatatan-bm/buku-inventaris.blade.php'));
+
+        foreach ([
+            '@page { size: 330mm 215mm; margin: 12mm 5mm 15mm 5mm; }',
+            'margin-top: -2mm',
+            'table.main { width: 100%; margin-top: 17.5mm; }',
+            'table.main thead tr { height: 7mm; }',
+            'table.main th { padding: 0 0.5mm;',
+            'table.main tbody td { line-height: 1.25; height: 8mm; }',
+            '.nominal { text-align: left; }',
+        ] as $teks) {
+            $this->assertStringContainsString($teks, $blade, "Geometri Buku Inventaris kehilangan `{$teks}`.");
+        }
+
+        // Acuan tidak memberi latar abu-abu pada header tabel.
+        $this->assertStringNotContainsString('background-color: #f1f1f1', $blade);
+    }
+
+    /**
+     * Rekap Penyaluran: judul 8 mm, header tabel 30 mm pada halaman pertama,
+     * header 2 x 7 mm, dan baris data minimal 10 mm.
+     */
+    public function test_rekap_penyaluran_memakai_geometri_acuan(): void
+    {
+        $blade = (string) file_get_contents(base_path('resources/views/pencatatan-bm/rekap-penyaluran.blade.php'));
+
+        foreach ([
+            '@page { size: 330mm 215mm; margin: 10mm 5mm 15mm 5mm; }',
+            '.judul { text-align: center; line-height: 6mm; font-weight: bold; font-size: 12pt; margin-top: -2mm; }',
+            'thead tr { height: 7mm; }',
+            'tbody td { height: 10mm; }',
+            'font-size: 8pt',
+        ] as $teks) {
+            $this->assertStringContainsString($teks, $blade, "Geometri Rekap Penyaluran kehilangan `{$teks}`.");
+        }
+
+        // Acuan rata kiri untuk harga dan lokasi (`buku_salur_pdf.php:208`).
+        $this->assertStringContainsString('<td style="text-align: left;">Rp.', $blade);
+        $this->assertStringContainsString('<td style="text-align: left;">{{ $item[\'disalurkan\']', $blade);
+    }
+
     private function daftar(string $nama, string $tanggal): InventarisUnit
     {
         $unit = app(PendaftaranInventarisService::class)->daftarkan($this->sekolah->id, [

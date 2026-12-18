@@ -658,4 +658,82 @@ class InventarisPendaftaranTest extends TestCase
             ->get(route('pencatatan-bm.inventaris.verifikasi.batalkan'))
             ->assertRedirect(route('pencatatan-bm.dashboard'));
     }
+
+    public function test_impor_langsung_menulis_unit_tanpa_verifikasi(): void
+    {
+        $csv = "Sumber Perolehan,Kode Barang,Nama Barang,Merek / Type,Bahan,Tanggal,Bulan Perolehan,Tahun Perolehan,Satuan,Volume,Harga Satuan\n"
+            ."BOSP,1.3.2.10.01.02.002,Laptop,Lenovo,Logam,10,2,2026,Unit,2,9000000\n"
+            ."APBN,1.3.2.10.01.02.002,Laptop,HP,Plastik,15,3,2026,Unit,1,8000000\n";
+
+        $this->actingAs($this->operator)
+            ->post(route('pencatatan-bm.inventaris.import-langsung'), [
+                'file' => UploadedFile::fake()->createWithContent('langsung.csv', $csv),
+            ])
+            ->assertRedirect(route('pencatatan-bm.inventaris.index'))
+            ->assertSessionHas('success', fn (string $pesan): bool => str_contains($pesan, 'Total 2 barang'));
+
+        $units = InventarisUnit::orderBy('nomor_register')->get();
+
+        $this->assertCount(3, $units);
+        $this->assertSame(['001', '002', '003'], $units->pluck('nomor_register')->all());
+        $this->assertSame('BOSP', $units[0]->asal_perolehan);
+        $this->assertSame('Logam', $units[0]->bahan);
+        $this->assertSame(InventarisUnit::KONDISI_BELUM_DISET, $units[0]->kondisi);
+        $this->assertSame('-', $units[0]->keadaan_perolehan);
+        $this->assertNull(session('inventaris_import_baris'));
+    }
+
+    public function test_impor_langsung_menolak_header_sembilan_kolom(): void
+    {
+        $csv = "Kode Barang,Nama Barang,Merek / Type,Tanggal,Bulan Perolehan,Tahun Perolehan,Satuan,Volume,Harga Satuan\n"
+            ."1.3.2.10.01.02.002,Laptop,Lenovo,10,2,2026,Unit,1,9000000\n";
+
+        $this->actingAs($this->operator)
+            ->post(route('pencatatan-bm.inventaris.import-langsung'), [
+                'file' => UploadedFile::fake()->createWithContent('salah.csv', $csv),
+            ])
+            ->assertSessionHas('error', 'Header template impor langsung tidak sesuai. Unduh template terbaru.');
+
+        $this->assertSame(0, InventarisUnit::count());
+    }
+
+    public function test_impor_langsung_menolak_baris_tidak_valid(): void
+    {
+        $csv = "Sumber Perolehan,Kode Barang,Nama Barang,Merek / Type,Bahan,Tanggal,Bulan Perolehan,Tahun Perolehan,Satuan,Volume,Harga Satuan\n"
+            ."BOSP,1.3.2.10.01.02.002,Laptop,Lenovo,Logam,10,2,2026,Unit,0,abc\n"
+            .str_repeat('A', 151).',1.3.2.10.01.02.002,Laptop,HP,'.str_repeat('B', 101).",15,3,2026,Unit,1,8000000\n";
+
+        $this->actingAs($this->operator)
+            ->post(route('pencatatan-bm.inventaris.import-langsung'), [
+                'file' => UploadedFile::fake()->createWithContent('rusak.csv', $csv),
+            ])
+            ->assertSessionHasErrors([
+                'baris.2.volume', 'baris.2.harga_satuan',
+                'baris.3.bahan', 'baris.3.asal_perolehan',
+            ]);
+
+        $this->assertSame(0, InventarisUnit::count());
+    }
+
+    public function test_template_impor_langsung_sebelas_kolom(): void
+    {
+        $response = $this->actingAs($this->operator)->get(route('pencatatan-bm.inventaris.template-langsung'));
+
+        $response->assertOk();
+        $response->assertDownload('template_import_inventaris_langsung.xlsx');
+
+        $base = $response->baseResponse;
+
+        if (! $base instanceof BinaryFileResponse) {
+            $this->fail('Template impor langsung harus dikirim sebagai unduhan berkas.');
+        }
+
+        $spreadsheet = IOFactory::load($base->getFile()->getPathname());
+        $header = $spreadsheet->getActiveSheet()->rangeToArray('A1:K1')[0];
+
+        $this->assertSame([
+            'Sumber Perolehan', 'Kode Barang', 'Nama Barang', 'Merek / Type', 'Bahan',
+            'Tanggal', 'Bulan Perolehan', 'Tahun Perolehan', 'Satuan', 'Volume', 'Harga Satuan',
+        ], $header);
+    }
 }

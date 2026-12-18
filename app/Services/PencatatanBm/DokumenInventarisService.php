@@ -118,7 +118,9 @@ class DokumenInventarisService
             $font = 'Helvetica-Oblique';
             $lebar = $canvas->get_text_width($teks, $font, 8);
 
-            $canvas->text(($canvas->get_width() - $lebar) / 2, $canvas->get_height() - 57, $teks, $font, 8);
+            // Acuan `buku_inventaris_pdf.php:127-128`: footer 15 mm dari tepi
+            // bawah; baseline teks sekitar 10 mm dari tepi.
+            $canvas->text(($canvas->get_width() - $lebar) / 2, $canvas->get_height() - 32.75, $teks, $font, 8);
         });
 
         return $pdf->stream($this->namaFile('buku_inventaris'));
