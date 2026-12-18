@@ -97,6 +97,7 @@ bhp_{bos,bopd}_nomor_sequence: counter atomic per (jenis, tahun, bulan),
 | password | varchar (bcrypt) | — |
 | sekolah_id | uuid NULLABLE FK → sekolah | NULL = admin/KCD |
 | is_active | boolean | — |
+| last_login | timestamptz NULLABLE | Diperbarui saat event Login |
 | two_factor_* | secret/codes/confirmed_at | 2FA TOTP (Fortify) |
 | password_changed_at | timestamptz NULLABLE | NULL = wajib ganti perdana; rotasi 90 hari |
 

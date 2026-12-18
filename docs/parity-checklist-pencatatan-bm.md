@@ -61,7 +61,7 @@ yang menyebut file acuan atau halaman target.
 
 |No|File acuan|Peran|Padanan aplikasi|Status|Bukti / catatan|
 |---|---|---|---|---|---|
-|01|`admin.php`|Manajemen user|`Admin/User/Index.tsx`, `Admin\UserController`|`[~]`|CRUD vs pemantauan `last_login` (§2)|
+|01|`admin.php`|Manajemen user|`Admin/User/Index.tsx`, `Admin\UserController`|`[~]`|CRUD tetap; kolom `Terakhir Login` + pencatatan `last_login` ditambahkan (§2)|
 |02|`bast.php`|Form BAST mandiri, tidak ditautkan|`POST /dokumen/bast-baris` dari Buku Penyaluran|`[x]`|`InventarisDocumentTest`|
 |03|`bast_pdf.php`|PDF BAST|`pencatatan-bm/bast.blade.php`|`[x]`|§7.1|
 |04|`buku_inventaris_pdf.php`|PDF Buku Inventaris|`pencatatan-bm/buku-inventaris.blade.php`|`[x]`|`PencatatanBmParityTest`, §7.7|

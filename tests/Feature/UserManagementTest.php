@@ -211,4 +211,26 @@ class UserManagementTest extends TestCase
 
         $this->assertNull($admin->fresh()->sekolah_id);
     }
+
+    public function test_login_mencatat_terakhir_login_dan_tampil_di_index(): void
+    {
+        $admin = User::create([
+            'name' => 'Admin Monitor', 'username' => 'admin_monitor', 'password' => bcrypt('password'),
+        ]);
+        $admin->assignRole('admin_kcd');
+
+        $this->post('/login', [
+            'username' => 'admin_monitor',
+            'password' => 'password',
+        ])->assertRedirect();
+
+        $this->assertNotNull($admin->fresh()->last_login);
+
+        $this->actingAs($admin)
+            ->get(route('admin.user.index'))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->component('Admin/User/Index')
+                ->where('users.0.last_login', fn ($value) => $value !== null));
+    }
 }

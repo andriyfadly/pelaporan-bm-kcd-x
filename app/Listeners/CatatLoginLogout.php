@@ -18,6 +18,10 @@ class CatatLoginLogout
 
         $isLogin = $event instanceof Login;
 
+        if ($isLogin) {
+            $user->forceFill(['last_login' => now()])->saveQuietly();
+        }
+
         activity('sistem')
             ->causedBy($user)
             ->performedOn($user)

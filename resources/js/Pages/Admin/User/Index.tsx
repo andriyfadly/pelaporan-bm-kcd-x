@@ -34,7 +34,27 @@ interface UserItem {
     sekolah_id: string | null;
     sekolah?: Sekolah | null;
     roles: { name: string }[];
+    last_login: string | null;
     created_at?: string;
+}
+
+function waktuLogin(value: string | null): string {
+    if (!value) {
+        return 'Belum pernah';
+    }
+
+    const waktu = new Date(value);
+    if (Number.isNaN(waktu.getTime())) {
+        return 'Belum pernah';
+    }
+
+    return waktu.toLocaleString('id-ID', {
+        day: '2-digit',
+        month: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+    });
 }
 
 interface Props {
@@ -264,7 +284,7 @@ export default function Index({ users, sekolahs, auth }: Props) {
                 {/* Tabel User Persis Legacy */}
                 <div className="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
                     <div className="overflow-x-auto">
-                        <table className="w-full min-w-[900px] text-left text-xs">
+                        <table className="w-full min-w-[1000px] text-left text-xs">
                             <thead className="bg-slate-50 text-slate-600 uppercase font-bold tracking-wider border-b border-slate-200 text-[11px]">
                                 <tr>
                                     <th className="p-3.5 text-center w-16">ID</th>
@@ -273,6 +293,7 @@ export default function Index({ users, sekolahs, auth }: Props) {
                                     <th className="p-3.5">Status</th>
                                     <th className="p-3.5">NPSN / ID</th>
                                     <th className="p-3.5">Nama Sekolah</th>
+                                    <th className="p-3.5">Terakhir Login</th>
                                     <th className="p-3.5">Dibuat Pada</th>
                                     <th className="p-3.5 text-center w-28">Aksi</th>
                                 </tr>
@@ -280,7 +301,7 @@ export default function Index({ users, sekolahs, auth }: Props) {
                             <tbody className="divide-y divide-slate-100 font-semibold">
                                 {filteredUsers.length === 0 ? (
                                     <tr>
-                                        <td colSpan={8}>
+                                        <td colSpan={9}>
                                             <EmptyState
                                                 icon={<AlertTriangle className="w-10 h-10 text-slate-300" />}
                                                 title="User tidak ditemukan"
@@ -343,6 +364,9 @@ export default function Index({ users, sekolahs, auth }: Props) {
                                                 </td>
                                                 <td className="p-3.5 text-slate-900 font-semibold uppercase">
                                                     {u.sekolah?.nama_sekolah || 'Induk Dinas Pendidikan KCD X'}
+                                                </td>
+                                                <td className="p-3.5 text-slate-600">
+                                                    {waktuLogin(u.last_login)}
                                                 </td>
                                                 <td className="p-3.5 text-slate-500 font-mono text-[11px]">
                                                     {u.created_at

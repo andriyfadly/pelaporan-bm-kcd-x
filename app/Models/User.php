@@ -23,6 +23,7 @@ use Spatie\Permission\Traits\HasRoles;
  * @property string|null $sekolah_id
  * @property string|null $divisi_id
  * @property bool $is_active
+ * @property Carbon|null $last_login
  * @property string $password
  * @property string|null $remember_token
  * @property string|null $two_factor_secret
@@ -52,6 +53,7 @@ class User extends Authenticatable
         'sekolah_id',
         'divisi_id',
         'is_active',
+        'last_login',
     ];
 
     /**
@@ -73,6 +75,7 @@ class User extends Authenticatable
     {
         return [
             'password_changed_at' => 'datetime',
+            'last_login' => 'datetime',
             'password' => 'hashed',
         ];
     }
