@@ -157,29 +157,6 @@ class InventarisExcelGoldenTest extends TestCase
         }
     }
 
-    public function test_template_kode_barang_header_dan_contoh(): void
-    {
-        $this->operator->assignRole('super_admin');
-
-        $response = $this->actingAs($this->operator)
-            ->get(route('admin.kode-barang.template'))
-            ->assertOk()
-            ->assertDownload('template-kode-barang.xlsx');
-
-        $sheet = $this->sheet($response);
-
-        $this->assertSame([
-            'Kode Barang', 'Uraian', 'Kodering Aset', 'Jenis Aset', 'Umur Ekonomis', 'Satuan', 'Harga Standar',
-        ], $sheet->rangeToArray('A1:G1')[0]);
-
-        $this->assertSame([
-            '1.3.2.10.01.02.002', 'Laptop', '1.3.2.10.01.02.002', 'Peralatan dan Mesin', '5', 'Unit', '9000000',
-        ], $sheet->rangeToArray('A2:G2')[0]);
-
-        $this->assertSame('n', $sheet->getCell('E2')->getDataType());
-        $this->assertSame('n', $sheet->getCell('G2')->getDataType());
-    }
-
     public function test_template_kode_sekolah_header_dan_contoh(): void
     {
         $this->operator->assignRole('super_admin');

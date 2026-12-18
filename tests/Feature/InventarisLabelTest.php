@@ -67,6 +67,7 @@ class InventarisLabelTest extends TestCase
             ->labelMassal($this->sekolah, InventarisUnit::with('sekolah')->get());
 
         $this->assertSame(200, $label->getStatusCode());
+        $this->assertStringContainsString('11.01.32.32.000001.012345.2026', $label->getContent());
     }
 
     public function test_template_label_memuat_kode_dan_uraian_katalog(): void
@@ -99,13 +100,14 @@ class InventarisLabelTest extends TestCase
             ->assertSee('001');
     }
 
-    public function test_cetak_label_massal_menghasilkan_pdf(): void
+    public function test_cetak_label_massal_menghasilkan_html_print(): void
     {
         $response = $this->actingAs($this->operator)
             ->post(route('pencatatan-bm.label.cetak'), ['unit_ids' => [$this->unit->id]]);
 
-        $response->assertOk();
-        $this->assertStringStartsWith('%PDF', $response->getContent());
+        $response->assertOk()->assertHeader('content-type', 'text/html; charset=UTF-8');
+        $this->assertStringContainsString('window.print()', $response->getContent());
+        $this->assertStringContainsString('1.3.2.10.01.02.002.0001', $response->getContent());
     }
 
     public function test_halaman_labeling_menampilkan_checkbox_dan_filter(): void

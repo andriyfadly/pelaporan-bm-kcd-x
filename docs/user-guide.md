@@ -458,7 +458,7 @@ dan Penanggung Jawab tidak bertanda bintang karena cukup salah satu yang diisi
 
 ### 7.8 Dokumen, label, dan BAST
 
-- **Detail unit** menyediakan perubahan kondisi, unggah foto, Label PDF, dan QR.
+- **Detail unit** menyediakan perubahan kondisi, unggah foto, Cetak Label (HTML print), dan QR.
   Pembuatan BAST dan Pakta Integritas hanya melalui **Buku Penyaluran**.
 - **Alur BAST & Pakta Integritas**:
   1. Simpan penyaluran dengan lokasi dan penerima.

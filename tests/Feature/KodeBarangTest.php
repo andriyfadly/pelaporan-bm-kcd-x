@@ -7,6 +7,8 @@ use App\Models\User;
 use Database\Seeders\PeranDanHakAksesSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use PhpOffice\PhpSpreadsheet\Spreadsheet;
+use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 use Tests\TestCase;
 
 class KodeBarangTest extends TestCase
@@ -61,9 +63,16 @@ class KodeBarangTest extends TestCase
             ->assertOk()
             ->assertJsonFragment(['kode_barang' => '1.3.2.05.01']);
 
-        // Import CSV
-        $csvData = "Kode,Uraian,Kodering,Jenis,Umur,Satuan,Harga\n1.3.2.05.02,Komputer PC,5.2.02.02,Peralatan dan Mesin,5,Unit,\"10,000,000\"\n";
-        $file = UploadedFile::fake()->createWithContent('kode_barang.csv', $csvData);
+        // Import XLSX 5 kolom
+        $spreadsheet = new Spreadsheet;
+        $spreadsheet->getActiveSheet()->fromArray([
+            ['Kode', 'Uraian', 'Kodering', 'Jenis', 'Umur'],
+            ['1.3.2.05.02', 'Komputer PC', '5.2.02.02', 'Peralatan dan Mesin', 5],
+        ]);
+        $path = tempnam(sys_get_temp_dir(), 'kode').'.xlsx';
+        (new Xlsx($spreadsheet))->save($path);
+        $spreadsheet->disconnectWorksheets();
+        $file = new UploadedFile($path, 'kode_barang.xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', null, true);
 
         $this->actingAs($admin)
             ->post(route('admin.kode-barang.import'), [
@@ -75,6 +84,7 @@ class KodeBarangTest extends TestCase
             'kode_barang' => '1.3.2.05.02',
             'kodering_aset' => '5.2.02.02',
         ]);
+        @unlink($path);
 
         // Destroy
         $this->actingAs($admin)

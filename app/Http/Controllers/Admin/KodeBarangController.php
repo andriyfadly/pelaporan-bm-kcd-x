@@ -2,7 +2,6 @@
 
 namespace App\Http\Controllers\Admin;
 
-use App\Exports\TemplateExport;
 use App\Http\Controllers\Concerns\SearchesText;
 use App\Http\Controllers\Controller;
 use App\Models\Master\KodeBarang;
@@ -12,8 +11,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 use Inertia\Response;
-use Maatwebsite\Excel\Facades\Excel;
-use Symfony\Component\HttpFoundation\BinaryFileResponse;
+use PhpOffice\PhpSpreadsheet\IOFactory;
 
 class KodeBarangController extends Controller
 {
@@ -75,35 +73,30 @@ class KodeBarangController extends Controller
         $file = $request->file('file');
         $ext = strtolower($file->getClientOriginalExtension());
 
-        // `parseXlsx()` membaca ZIP/XML, jadi `.xls` biner tidak pernah cocok.
-        // Acuan hanya menerima `.xlsx` (`import_kode_barang.php:26-30`); berkas
-        // biner ditolak dengan pesan yang bisa ditindaklanjuti.
-        if ($ext === 'xls') {
-            return back()->with('error', 'Gagal membaca berkas: format .xls biner tidak didukung, simpan sebagai .xlsx.');
+        // Acuan menerima `.xlsx` dan `.xls` (`import_kode_barang.php:26-30`).
+        if (! in_array($ext, ['xlsx', 'xls'], true)) {
+            return back()->with('error', 'Gagal membaca file Excel!');
         }
 
-        $rows = $ext === 'xlsx'
-            ? $this->parseXlsx($file->getRealPath())
-            : $this->parseCsv($file->getRealPath());
+        $signature = (string) file_get_contents($file->getRealPath(), false, null, 0, 8);
+        $validSignature = $ext === 'xlsx'
+            ? str_starts_with($signature, 'PK')
+            : str_starts_with($signature, "\xD0\xCF\x11\xE0");
 
-        // Acuan membedakan berkas tak terbaca dari berkas kosong: pesan galat
-        // `❌ Gagal membaca file Excel!` (`import_kode_barang.php:73`). Tanpa
-        // cabang ini berkas rusak dilaporkan sebagai impor sukses 0 baris.
-        if ($rows === []) {
-            return back()->with('error', 'Gagal membaca berkas: tidak ada baris yang bisa dibaca.');
+        if (! $validSignature) {
+            return back()->with('error', 'Gagal membaca file Excel!');
         }
 
-        $dataRows = array_slice($rows, 1);
-
-        // ponytail: batas 20000 baris per import (katalog legacy 12.938 kode), naikkan jika perlu
-        if (count($dataRows) > 20000) {
-            return back()->with('error', 'Berkas terlalu besar: maksimal 20000 baris data per impor.');
+        try {
+            $rows = IOFactory::load($file->getRealPath())->getActiveSheet()->toArray();
+        } catch (\Throwable) {
+            return back()->with('error', 'Gagal membaca file Excel!');
         }
 
         $count = 0;
 
-        DB::transaction(function () use ($dataRows, &$count) {
-            foreach ($dataRows as $row) {
+        DB::transaction(function () use ($rows, &$count) {
+            foreach (array_slice($rows, 1) as $row) {
                 $kode = trim((string) ($row[0] ?? ''));
                 if ($kode === '') {
                     continue;
@@ -112,12 +105,10 @@ class KodeBarangController extends Controller
                 KodeBarang::updateOrCreate(
                     ['kode_barang' => $kode],
                     [
-                        'uraian' => trim((string) ($row[1] ?? 'Tanpa Nama')),
+                        'uraian' => trim((string) ($row[1] ?? '')),
                         'kodering_aset' => trim((string) ($row[2] ?? '')) ?: null,
-                        'jenis_aset' => trim((string) ($row[3] ?? '')) ?: 'Peralatan dan Mesin',
+                        'jenis_aset' => trim((string) ($row[3] ?? '')) ?: null,
                         'umur_ekonomis' => (int) ($row[4] ?? 0),
-                        'satuan' => trim((string) ($row[5] ?? 'Unit')) ?: 'Unit',
-                        'harga_standar' => (float) str_replace([',', ' '], '', (string) ($row[6] ?? 0)),
                     ]
                 );
                 $count++;
@@ -135,87 +126,4 @@ class KodeBarangController extends Controller
         return back()->with('success', "Berhasil mengimpor {$count} data ke database!");
     }
 
-    /** Template katalog dengan header yang dibaca `import()`. */
-    public function template(): BinaryFileResponse
-    {
-        return Excel::download(
-            new TemplateExport(
-                ['Kode Barang', 'Uraian', 'Kodering Aset', 'Jenis Aset', 'Umur Ekonomis', 'Satuan', 'Harga Standar'],
-                collect([['1.3.2.10.01.02.002', 'Laptop', '1.3.2.10.01.02.002', 'Peralatan dan Mesin', 5, 'Unit', 9000000]]),
-            ),
-            'template-kode-barang.xlsx',
-        );
-    }
-
-    /**
-     * Parse Excel .xlsx file natively using ZipArchive and SimpleXML (zero extra packages).
-     */
-    private function parseXlsx(string $filePath): array
-    {
-        $zip = new \ZipArchive;
-        if ($zip->open($filePath) !== true) {
-            return [];
-        }
-
-        $strings = [];
-        $sharedXml = $zip->getFromName('xl/sharedStrings.xml');
-        if ($sharedXml !== false) {
-            $xml = simplexml_load_string($sharedXml);
-            if ($xml !== false && isset($xml->si)) {
-                foreach ($xml->si as $si) {
-                    $text = (string) $si->t;
-                    if ($text === '' && isset($si->r)) {
-                        foreach ($si->r as $r) {
-                            $text .= (string) $r->t;
-                        }
-                    }
-                    $strings[] = $text;
-                }
-            }
-        }
-
-        $rows = [];
-        $sheetXml = $zip->getFromName('xl/worksheets/sheet1.xml');
-        if ($sheetXml !== false) {
-            $xml = simplexml_load_string($sheetXml);
-            if ($xml !== false && isset($xml->sheetData->row)) {
-                foreach ($xml->sheetData->row as $r) {
-                    $row = [];
-                    foreach ($r->c as $c) {
-                        $val = (string) $c->v;
-                        $type = (string) $c['t'];
-                        if ($type === 's' && isset($strings[(int) $val])) {
-                            $val = $strings[(int) $val];
-                        }
-                        $row[] = $val;
-                    }
-                    if (! empty(array_filter($row, fn ($v) => trim((string) $v) !== ''))) {
-                        $rows[] = $row;
-                    }
-                }
-            }
-        }
-        $zip->close();
-
-        return $rows;
-    }
-
-    /**
-     * Parse CSV / TXT file using fgetcsv.
-     */
-    private function parseCsv(string $filePath): array
-    {
-        $rows = [];
-        if (($handle = fopen($filePath, 'r')) !== false) {
-            while (($data = fgetcsv($handle, 4000, ',')) !== false) {
-                if (count($data) === 1 && str_contains((string) $data[0], ';')) {
-                    $data = str_getcsv((string) $data[0], ';');
-                }
-                $rows[] = $data;
-            }
-            fclose($handle);
-        }
-
-        return $rows;
-    }
 }

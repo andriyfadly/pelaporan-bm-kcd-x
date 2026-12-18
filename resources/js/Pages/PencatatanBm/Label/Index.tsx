@@ -27,7 +27,6 @@ interface Props {
 
 export default function Index({ units, tahunList, filter, canCetak, sekolah }: Props) {
     const [terpilih, setTerpilih] = useState<string[]>([]);
-    const [mengirim, setMengirim] = useState(false);
     const [galat, setGalat] = useState<string | null>(null);
 
     const terapkan = (patch: Partial<{ search: string; tahun: string }>) => {
@@ -53,45 +52,39 @@ export default function Index({ units, tahunList, filter, canCetak, sekolah }: P
         setTerpilih(semuaTerpilih ? [] : units.map((u) => u.id));
     };
 
-    // PDF diunduh lewat fetch: POST Inertia tidak bisa memicu unduhan berkas.
-    const cetak = async () => {
-        if (terpilih.length === 0 || mengirim) {
+    // Form POST sinkron membuka tab baru; popup blocker tidak memblokirnya
+    // seperti fetch async. Halaman cetak memanggil window.print() sendiri.
+    const cetak = () => {
+        if (terpilih.length === 0) {
+            setGalat('Silakan pilih minimal satu barang untuk dicetak!');
             return;
         }
 
-        setMengirim(true);
         setGalat(null);
 
-        try {
-            const csrf = document.querySelector<HTMLMetaElement>('meta[name="csrf-token"]')?.content ?? '';
-            const res = await fetch('/pencatatan-bm/label-cetak', {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'X-CSRF-TOKEN': csrf,
-                    Accept: 'application/pdf',
-                },
-                body: JSON.stringify({ unit_ids: terpilih }),
-            });
+        const csrf = document.querySelector<HTMLMetaElement>('meta[name="csrf-token"]')?.content ?? '';
+        const form = document.createElement('form');
+        form.method = 'POST';
+        form.action = '/pencatatan-bm/label-cetak';
+        form.target = '_blank';
 
-            const contentType = res.headers.get('content-type') ?? '';
+        const token = document.createElement('input');
+        token.type = 'hidden';
+        token.name = '_token';
+        token.value = csrf;
+        form.appendChild(token);
 
-            if (!res.ok || !contentType.includes('pdf')) {
-                setGalat('Gagal mencetak label. Silakan pilih ulang barang dan coba lagi.');
-                return;
-            }
+        terpilih.forEach((id) => {
+            const input = document.createElement('input');
+            input.type = 'hidden';
+            input.name = 'unit_ids[]';
+            input.value = id;
+            form.appendChild(input);
+        });
 
-            const url = URL.createObjectURL(await res.blob());
-            const tautan = document.createElement('a');
-            tautan.href = url;
-            tautan.download = 'label-aset.pdf';
-            tautan.click();
-            URL.revokeObjectURL(url);
-        } catch {
-            setGalat('Gagal mencetak label. Periksa koneksi lalu coba lagi.');
-        } finally {
-            setMengirim(false);
-        }
+        document.body.appendChild(form);
+        form.submit();
+        form.remove();
     };
 
     return (
@@ -226,11 +219,11 @@ export default function Index({ units, tahunList, filter, canCetak, sekolah }: P
                     <button
                         type="button"
                         onClick={cetak}
-                        disabled={terpilih.length === 0 || mengirim || !canCetak}
+                        disabled={terpilih.length === 0 || !canCetak}
                         title={canCetak ? undefined : 'Butuh izin cetak inventaris'}
                         className="inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-bold text-white disabled:opacity-50"
                     >
-                        <Printer className="h-4 w-4" /> {mengirim ? 'Menyiapkan...' : 'Cetak Label Terpilih'}
+                        <Printer className="h-4 w-4" /> Cetak Label Terpilih
                     </button>
                 </div>
             </div>

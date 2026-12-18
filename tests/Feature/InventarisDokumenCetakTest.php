@@ -288,7 +288,7 @@ class InventarisDokumenCetakTest extends TestCase
         $this->assertStringStartsWith('%PDF', $response->getContent());
     }
 
-    public function test_rekap_penyaluran_memuat_kolom_satuan_dan_blok_ttd_wakasek(): void
+    public function test_rekap_penyaluran_memuat_kolom_satuan_tanpa_blok_ttd(): void
     {
         $service = app(PenugasanPegawaiService::class);
         $service->simpan($this->sekolah->id, (string) $this->operator->id, [
@@ -318,10 +318,9 @@ class InventarisDokumenCetakTest extends TestCase
         // Unit disalurkan mencetak satuannya, bukan tanda hubung.
         $this->assertMatchesRegularExpression('/<td class="mid">Unit<\/td>/', $html);
 
-        // Blok tanda tangan acuan: Wakasek Sarpras + nama + NIP.
-        $this->assertStringContainsString('Wakasek Sarpras', $html);
-        $this->assertStringContainsString('Dewi Lestari', $html);
-        $this->assertStringContainsString('NIP. 197505052000032001', $html);
+        // Acuan `buku_salur_pdf.php` tidak menutup rekap dengan blok tanda tangan.
+        $this->assertStringNotContainsString('Wakasek Sarpras', $html);
+        $this->assertStringNotContainsString('NIP. 197505052000032001', $html);
     }
 
     public function test_buku_inventaris_membuang_barang_bertanggal_setelah_tanggal_cetak(): void
@@ -719,9 +718,6 @@ class InventarisDokumenCetakTest extends TestCase
         $controller = app(RekapPenyaluranController::class);
         $request = Request::create('/pencatatan-bm/rekap-penyaluran', 'GET', $query + ['filter' => 'semua']);
         $request->setUserResolver(fn () => $this->operator);
-
-        $prop = new \ReflectionProperty($controller, 'dokumen');
-        $prop->setAccessible(true);
 
         $metode = new \ReflectionMethod($controller, 'rincian');
         $metode->setAccessible(true);

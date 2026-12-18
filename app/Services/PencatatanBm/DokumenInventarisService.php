@@ -209,7 +209,7 @@ class DokumenInventarisService
      *
      * @param  Collection<int, InventarisUnit>  $units
      */
-    public function labelMassal(Sekolah $sekolah, Collection $units, ?string $namaBerkas = null, bool $inline = false): Response
+    public function labelMassal(Sekolah $sekolah, Collection $units): Response
     {
         // Uraian diambil dari katalog kode barang (sumber nama resmi aset);
         // fallback ke nama barang yang tersimpan di unit.
@@ -224,29 +224,24 @@ class DokumenInventarisService
             ],
         ])->all();
 
-        return $this->pdf('pencatatan-bm.label', [
+        return response()->view('pencatatan-bm.label', [
             'sekolah' => $sekolah,
             'units' => $units,
             'label' => $label,
-        ])->download($namaBerkas ?? $this->namaFile('Label_Aset', (string) $sekolah->nama_sekolah));
+        ]);
     }
 
     /**
-     * Label satu unit dibuka lewat tautan GET `target="_blank"`, jadi dikirim
-     * inline agar browser menampilkannya di tab baru. Acuan sendiri mencetak
-     * label lewat `window.print()` atas HTML (`cetak_label.php:352`), bukan
-     * berkas PDF — bentuk PDF-nya tercatat sebagai deviasi di
-     * `docs/parity-pencatatan-bm.md` §2.
+     * Label satu unit dibuka lewat tautan GET `target="_blank"` dan dicetak
+     * lewat dialog browser, sama seperti `cetak_label.php:352` acuan.
      */
     public function labelUnit(InventarisUnit $unit): Response
     {
-        $namaBerkas = $this->namaFile('Label_Aset', (string) $unit->nomor_register);
-
         $katalog = KodeBarang::query()
             ->where('kode_barang', $unit->kode_barang)
             ->value('uraian');
 
-        return $this->pdf('pencatatan-bm.label', [
+        return response()->view('pencatatan-bm.label', [
             'sekolah' => $unit->sekolah()->firstOrFail(),
             'units' => collect([$unit]),
             'label' => [
@@ -255,7 +250,7 @@ class DokumenInventarisService
                     'qr' => $this->qr->svg($unit),
                 ],
             ],
-        ])->stream($namaBerkas);
+        ]);
     }
 
     /**

@@ -329,8 +329,6 @@ Route::middleware(['auth'])->group(function () {
         Route::get('/kode-barang', [KodeBarangController::class, 'index'])->name('kode-barang.index');
         Route::post('/kode-barang', [KodeBarangController::class, 'store'])->name('kode-barang.store');
         Route::post('/kode-barang/import', [KodeBarangController::class, 'import'])->middleware('throttle:10,1')->name('kode-barang.import');
-        Route::get('/kode-barang/template', [KodeBarangController::class, 'template'])
-            ->middleware('throttle:30,1')->name('kode-barang.template');
         Route::delete('/kode-barang/{kodeBarang}', [KodeBarangController::class, 'destroy'])->name('kode-barang.destroy');
     });
 

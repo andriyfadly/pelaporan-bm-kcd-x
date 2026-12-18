@@ -19,7 +19,7 @@ use Tests\Support\PdfText;
 use Tests\TestCase;
 
 /**
- * Golden render sepuluh PDF Pencatatan BM: teks hasil render, jumlah halaman,
+ * Golden render sembilan PDF Pencatatan BM: teks hasil render, jumlah halaman,
  * dan ukuran kertas dibandingkan dengan `tests/fixtures/pencatatan-bm/pdf-golden.json`.
  *
  * Regenerasi fixture hanya saat kontrak cetak memang berubah:
@@ -43,7 +43,6 @@ class InventarisPdfGoldenTest extends TestCase
         'fakta_integritas' => [609.45, 935.43],
         'pengembalian' => [609.45, 935.43],
         'surat_pengembalian' => [609.45, 935.43],
-        'label' => [609.45, 935.43],
     ];
 
     /** @var array<string, array<int, string>> */
@@ -55,7 +54,6 @@ class InventarisPdfGoldenTest extends TestCase
         'fakta_integritas' => ['Pakta Integritas', 'Nama', 'NIP', 'Sub. Bidang'],
         'pengembalian' => ['Berita Acara Pengembalian', 'Nama', 'NIP'],
         'surat_pengembalian' => ['Nomor', 'Sifat', 'Perihal : Permohonan Pengembalian'],
-        'label' => ['11.01.32.', '1.3.2.10.01.02.002', 'Laptop'],
         'rekap_penyaluran' => ['REKAP PENYALURAN BELANJA MODAL', 'NAMA BARANG', 'KODE BARANG', 'PENGADAAN', 'PENYALURAN', 'NAMA PENERIMA'],
         'kartu_barang' => ['KODE BARANG :', 'REGISTER :', 'Nama Barang', 'Laptop'],
     ];
@@ -205,7 +203,7 @@ class InventarisPdfGoldenTest extends TestCase
         parent::tearDown();
     }
 
-    public function test_golden_sepuluh_pdf_sesuai_acuan_render(): void
+    public function test_golden_sembilan_pdf_sesuai_acuan_render(): void
     {
         $responses = $this->renderSemua();
         $hasil = [];
@@ -318,10 +316,6 @@ class InventarisPdfGoldenTest extends TestCase
                 ->get(route('pencatatan-bm.dokumen.pdf', $this->dokumenPengembalian)),
             'surat_pengembalian' => $this->actingAs($this->operator)
                 ->get(route('pencatatan-bm.dokumen.pdf', $this->dokumenSurat)),
-            'label' => $this->actingAs($this->operator)
-                ->post(route('pencatatan-bm.label.cetak'), [
-                    'unit_ids' => array_map(fn (InventarisUnit $unit): string => $unit->id, $this->units),
-                ]),
             'rekap_penyaluran' => $this->actingAs($this->operator)
                 ->get(route('pencatatan-bm.rekap-penyaluran.unduh', ['filter' => 'semua'])),
             'kartu_barang' => $this->actingAs($this->operator)

@@ -36,6 +36,15 @@
              dan menyambung ke garis tepi (`cetak_label.php:188`). --}}
         .garis { border-top: 2px solid #000; width: 105%; margin: 3px 0; }
         .uraian { font-size: 10px; line-height: 1.15; word-break: break-word; padding-top: 3px; }
+
+        @media screen {
+            body { background: #fff; padding: 16px; }
+            table.label-row { max-width: 21.5cm; margin: 0 auto 12px; }
+        }
+
+        @media print {
+            body { padding: 0; }
+        }
     </style>
 </head>
 <body>
@@ -77,5 +86,13 @@
         </tr>
     </table>
 @endforeach
+
+<script>
+    window.addEventListener('load', function () {
+        window.setTimeout(function () {
+            window.print();
+        }, 250);
+    });
+</script>
 </body>
 </html>

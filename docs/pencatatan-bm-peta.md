@@ -206,8 +206,8 @@ nomor halaman `Halaman n/N` tercetak di tengah bagian bawah.
 | Method | Path | Controller::method | Permission |
 |---|---|---|---|
 | GET | `/pencatatan-bm/label` | `UnitInventarisController::halaman` | `cetak-inventaris-bm` |
-| POST | `/pencatatan-bm/label-cetak` | `UnitInventarisController::cetakMassal` | `cetak-inventaris-bm` (FILE, PDF 2-up) |
-| GET | `/pencatatan-bm/label/{unit}/pdf` | `UnitInventarisController::label` | `cetak-inventaris-bm` (FILE, inline) |
+| POST | `/pencatatan-bm/label-cetak` | `UnitInventarisController::cetakMassal` | `cetak-inventaris-bm` (HTML print 2-up) |
+| GET | `/pencatatan-bm/label/{unit}/pdf` | `UnitInventarisController::label` | `cetak-inventaris-bm` (HTML print) |
 | GET | `/pencatatan-bm/label/{unit}/qr` | `UnitInventarisController::qr` | `cetak-inventaris-bm` (FILE, SVG) |
 
 **Halaman:** `PencatatanBm/Label/Index.tsx` — panel cari + filter tahun +
@@ -261,16 +261,13 @@ Semua PDF dibuat `DokumenInventarisService` (DomPDF). Kolom `Kertas` =
 | `pencatatan-bm.fakta-integritas` | `faktaIntegritas()` | F4 | `download()` | `POST /dokumen/fakta-integritas/{pegawai}` |
 | `pencatatan-bm.berita-acara-pengembalian` | `pengembalian()` | F4 | `download()` | `POST /pengembalian` |
 | `pencatatan-bm.surat-pengembalian` | `suratPengembalian()` | F4 | **`stream()` inline** | `POST /dokumen/surat-pengembalian-pegawai/{pegawai}` |
-| `pencatatan-bm.label` | `labelUnit()` (inline) / `labelMassal()` (attachment) | F4 | `stream()` / `download()` | `GET /label/{unit}/pdf`, `POST /label-cetak` |
+| `pencatatan-bm.label` | `labelUnit()` / `labelMassal()` | 21,5×33 cm | HTML + `window.print()` | `GET /label/{unit}/pdf`, `POST /label-cetak` |
 | `pencatatan-bm.rekap-penyaluran` | `RekapPenyaluranController::unduh` | F4 landscape | `stream()` | `GET /rekap-penyaluran` |
 | `pencatatan-bm.kartu-barang` (`kartu-barang.blade.php`) | `InventarisController::kartu` | F4 | `download()` | `GET /inventaris/{unit}/kartu` |
 | `pencatatan-bm.kartu-publik` | (Blade HTML biasa) | — | HTML | `GET /kartu-barang/{unit}` |
 
-Catatan: acuan `cetak_label.php` tidak menghasilkan berkas PDF sama sekali —
-halamannya HTML yang dicetak lewat `window.print()` (`:352`). Bentuk PDF pada
-label (unit maupun massal) karena itu sudah dinyatakan sebagai deviasi di
-`docs/parity-pencatatan-bm.md` §2; perbedaan `stream()` vs `download()` di
-dalamnya adalah pilihan pengiriman, bukan paritas.
+Label memakai HTML yang dicetak lewat `window.print()` (`cetak_label.php:352`),
+termasuk saat massal; tidak ada berkas PDF label lagi.
 
 Partial bersama: `partials/kop.blade.php` (kop 6 dokumen, 14/10 pt),
 `partials/gaya.blade.php` (gaya dokumen bernarasi, Times 11 pt, `p { margin: 0 }`),
@@ -385,7 +382,7 @@ sumber format `001-004`; `app/Support/PencatatanBm/KelompokPengadaan.php`
 | `PencatatanBmTanggalFormTest` | Tidak ada `toISOString()` di halaman; semua form pakai `tanggalHariIni()` |
 | `PencatatanBmUiKontrakTest` | Tabel lebar punya daftar kartu mobile, paginator, `placeholder`, `FieldLabel`, tanpa `confirm()` |
 | `InventarisDokumenCetakTest` | PDF Buku Inventaris/Sensus/KIR: status, cutoff, grouping, footer, inline vs attachment |
-| `InventarisPdfGoldenTest` | Golden render 10 PDF (teks, jumlah halaman, `MediaBox`) vs `tests/fixtures/pencatatan-bm/pdf-golden.json`; dokumen tanpa data tetap valid |
+| `InventarisPdfGoldenTest` | Golden render 9 PDF (teks, jumlah halaman, `MediaBox`) vs `tests/fixtures/pencatatan-bm/pdf-golden.json`; dokumen tanpa data tetap valid |
 | `InventarisExcelGoldenTest` | Golden 4 keluaran Excel: header, nilai, tipe sel numerik, nama sheet/berkas (Rekapan BAST + 3 template) |
 | `InventarisDocumentTest` | BAST/Pakta/Pengembalian: nomor, snapshot, QR, kartu |
 | `InventarisDokumenNarasiTest` | Isi narasi dokumen bernarasi |
@@ -409,7 +406,7 @@ sumber format `001-004`; `app/Support/PencatatanBm/KelompokPengadaan.php`
 | `InventarisHalamanTest` | Halaman Inertia & props controller |
 | `InventarisParityGuardTest` | Penjaga deviasi tercatat §2 |
 | `InventarisCabangTest` / `InventarisCorrectionTest` / `InventarisReviewFixTest` / `InventarisSyncTest` | Cabang logika, koreksi sumber, perbaikan review, sinkronisasi |
-| `KodeBarangImportTest` | Impor katalog: kolom, upsert, batas, berkas rusak |
+| `KodeBarangImportTest` | Impor katalog: 5 kolom, `.xlsx/.xls`, upsert, berkas rusak |
 | `KodeBarangTest` / `KodeBarangSeederTest` | CRUD katalog + seeder 12.938 baris (`database/data/kode_barang.sql.gz`, setelah dedup kode) |
 | `PdfPenandatanganSourceTest` | Sumber tunggal penandatangan PDF |
 | `SecurityHardeningTest` | Cross-tenant, rate limit, akun tanpa sekolah |

@@ -7,7 +7,6 @@ use App\Http\Controllers\Controller;
 use App\Models\Master\Sekolah;
 use App\Models\PencatatanBm\InventarisUnit;
 use App\Models\PencatatanBm\Mutasi;
-use App\Services\PencatatanBm\DokumenInventarisService;
 use App\Support\NormalisasiTeks;
 use App\Support\PencatatanBm\KelompokPengadaan;
 use App\Support\RentangRegister;
@@ -25,10 +24,6 @@ use Symfony\Component\HttpFoundation\Response;
 class RekapPenyaluranController extends Controller
 {
     use ResolvesSekolah;
-
-    public function __construct(
-        private readonly DokumenInventarisService $dokumen,
-    ) {}
 
     public function unduh(Request $request): Response
     {
@@ -64,15 +59,12 @@ class RekapPenyaluranController extends Controller
         $urutkanLokasi = $filter === 'ruang' || $request->input('berdasarkan_ruang') === 'ya';
 
         $sekolah = Sekolah::findOrFail($sekolahId);
-        $tanggalCetak = now()->toDateString();
 
         $pdf = Pdf::loadView('pencatatan-bm.rekap-penyaluran', [
             'judul' => 'Rekap Penyaluran Belanja Modal',
             'sekolah' => $sekolah,
             'units' => $units,
             'rincian' => $this->rincian($units, $urutkanLokasi),
-            'pejabat' => $this->dokumen->pejabat($sekolahId, $tanggalCetak),
-            'labelJabatan' => $this->dokumen->labelPenandatangan($sekolahId),
         ])->setPaper([0, 0, 935.43, 609.45], 'landscape');
 
         return $pdf->stream('rekap_penyaluran_'.$sekolahId.'.pdf');

@@ -82,7 +82,7 @@ mem-parse Clover XML dan keluar `exit 1` bila ada satu file di bawah ambang.
 | `UserManagementTest` | CRUD user, proteksi super_admin & hapus diri, pemetaan role admin_kcd/bendahara_sekolah, validasi pasangan role-sekolah |
 | `PasswordExpiryTest` | Intersep 90 hari, dedicated page, kompleksitas, akses dashboard setelah password diperbarui |
 | `TurnstileLoginTest` | Login dengan/without Turnstile sesuai env, penolakan Cloudflare, gagal koneksi, memo siteverify (token sekali pakai) |
-| `KodeBarangTest` / `KodeBarangImportTest` | CRUD + leaf-search + import batas 20rb |
+| `KodeBarangTest` / `KodeBarangImportTest` | CRUD backend + leaf-search + import 5 kolom `.xlsx/.xls` |
 | `MigrasiLegacyTest` | 77 sekolah, 717 acuan, 490 SPJ, 42 realisasi, 13 kunci, users, katalog |
 | `SekolahFlowFixTest` | Regresi alur sekolah |
 | Unit: `FortifyActionsTest`, `ModelRelationsTest`, `ProvidersTest`, `TerbilangTest` | Action reset/update, relasi & accessor `is_realisasi`, gate super_admin, `Terbilang::angka`/tanggal, `RentangRegister` menggabung nomor berurutan |
@@ -185,7 +185,7 @@ melengkapi test HTTP/source, bukan menggantikannya.
 | `MasterDataPenugasanHttpTest` | Simpan/akhiri/mutasi via HTTP, PLT menutup definitif, overlap jadi flash error, cross-tenant 404, permission granular |
 | `InventarisSnapshotPejabatTest` | Dokumen lampau memakai pejabat saat itu, dokumen baru memakai pejabat aktif, snapshot tidak berubah setelah master diedit, tanpa pejabat tetap bisa cetak, fakta integritas memakai jabatan per tanggal, kolom `jabatan`/`ruang` pegawai sudah hilang |
 | `Inventaris*Test` (28 file) | Alur inventaris: sinkronisasi, penyaluran/mutasi/pengembalian, pendaftaran manual & impor, dokumen/QR/label/BA, ekspor, koreksi, registrasi bersamaan, tenant isolation, permission, paritas dokumen cetak |
-| `InventarisPdfGoldenTest` | Golden render 10 PDF: teks hasil render (operator `TJ`/`Tj`), jumlah halaman, dan `MediaBox` dibandingkan dengan `tests/fixtures/pencatatan-bm/pdf-golden.json`; regenerasi hanya lewat `PDF_GOLDEN_WRITE=1`; dokumen tanpa data tetap menghasilkan PDF valid |
+| `InventarisPdfGoldenTest` | Golden render 9 PDF: teks hasil render (operator `TJ`/`Tj`), jumlah halaman, dan `MediaBox` dibandingkan dengan `tests/fixtures/pencatatan-bm/pdf-golden.json`; regenerasi hanya lewat `PDF_GOLDEN_WRITE=1`; dokumen tanpa data tetap menghasilkan PDF valid |
 | `InventarisExcelGoldenTest` | Golden 4 keluaran Excel: header, nilai baris, tipe sel numerik, nama sheet/berkas; membaca ulang berkas hasil unduhan dengan PhpSpreadsheet |
 | `InventarisPendaftaranTest` | Tambah barang manual (volume → N unit), impor CSV all-or-nothing, template, register per tahun, isolasi sekolah, permission |
 | `PencatatanBmHttpFlowTest` | Alur HTTP Pencatatan BM: halaman inventaris, tambah/ubah unit, validasi ruang & kondisi, penyaluran |

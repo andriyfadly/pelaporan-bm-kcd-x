@@ -164,9 +164,8 @@ permission granular.
 | PUT/DELETE | `/admin/user/{user}` | `kelola-user` | dilindungi dari hapus diri & hapus `super_admin` |
 | GET | `/admin/log-aktivitas` | `lihat-log-aktivitas` | `ActivityLogController::index` (filter event/subject/dari-sampai/q/sekolah) |
 | GET/POST | `/admin/kode-barang` | — | `KodeBarangController` (katalog pagu) |
-| POST | `/admin/kode-barang/import` | — | throttle 10/menit, maks 20.000 baris |
+| POST | `/admin/kode-barang/import` | — | throttle 10/menit, 5 kolom `.xlsx/.xls` |
 | DELETE | `/admin/kode-barang/{kodeBarang}` | — | hapus satu kode |
-| GET | `/admin/kode-barang/template` | — | unduh template import, throttle 30/menit |
 | GET | `/admin/log-error` | `viewLogViewer` | viewer `opcodesio/log-viewer` (super_admin + admin_kcd) |
 | GET | `/admin/log-error/{view?}` | `viewLogViewer` | `IndexController` — halaman viewer |
 | GET | `/admin/log-error/api/hosts` | `viewLogViewer` | `HostsController::index` — daftar host log |
@@ -472,7 +471,7 @@ bukan 403, agar UUID sekolah lain tidak membocorkan keberadaan data.
 | POST | `/pencatatan-bm/dokumen/fakta-integritas/{pegawai}` | `DokumenInventarisController::faktaIntegritas` | `cetak-inventaris-bm` |
 | POST | `/pencatatan-bm/dokumen/surat-pengembalian-pegawai/{pegawai}` | `DokumenInventarisController::suratPengembalianPegawai` | `cetak-inventaris-bm` (`stream()` inline; acuan `Output(..., 'I')`) |
 | GET | `/pencatatan-bm/dokumen/{dokumen}/pdf` | `DokumenInventarisController::pdf` | `cetak-inventaris-bm` (`download()` attachment — dokumen tersimpan berisi snapshot resmi) |
-| GET | `/pencatatan-bm/label-cetak?tahun=&ruang=` | `UnitInventarisController::cetakMassal` | `cetak-inventaris-bm` |
+| POST | `/pencatatan-bm/label-cetak` | `UnitInventarisController::cetakMassal` | `cetak-inventaris-bm` (HTML print) |
 | GET | `/pencatatan-bm/label/{unit}/qr` | `UnitInventarisController::qr` | `cetak-inventaris-bm` |
 | GET | `/pencatatan-bm/label/{unit}/pdf` | `UnitInventarisController::label` | `cetak-inventaris-bm` |
 | GET | `/pencatatan-bm/sinkronisasi` | `SyncController::index` | `sinkronisasi-inventaris-bm` |

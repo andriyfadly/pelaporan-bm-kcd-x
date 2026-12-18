@@ -16,9 +16,6 @@
         tbody td { height: 10mm; }
         .mid { text-align: center; }
         .kosong { text-align: center; padding: 6px; }
-        table.ttd { width: 100%; border: 0; border-collapse: collapse; margin-top: 8mm; page-break-inside: avoid; }
-        table.ttd td { border: 0; padding: 0; vertical-align: top; text-align: center; font-size: 9pt; line-height: 1.4; }
-        .ttd-ruang { height: 18mm; }
     </style>
 </head>
 <body>
@@ -77,19 +74,5 @@
     </tbody>
 </table>
 
-@php
-    $wakasek = $pejabat['wakasek_sarpras'] ?? null;
-@endphp
-<table class="ttd">
-    <tr>
-        <td style="width: 68%;"></td>
-        <td style="width: 32%;">
-            {{ $wakasek['jabatan'] ?? ($labelJabatan['wakasek_sarpras'] ?? '-') }},
-            <div class="ttd-ruang"></div>
-            <b>{{ $wakasek['nama'] ?? '-' }}</b><br>
-            NIP. {{ ($wakasek['nip'] ?? null) ?: '-' }}
-        </td>
-    </tr>
-</table>
 </body>
 </html>

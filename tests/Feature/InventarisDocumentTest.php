@@ -409,12 +409,12 @@ class InventarisDocumentTest extends TestCase
         $this->actingAs($lain)->get(route('pencatatan-bm.label.qr', $this->unit))->assertNotFound();
     }
 
-    public function test_label_pdf_unit(): void
+    public function test_label_unit_menghasilkan_html_print(): void
     {
         $response = $this->actingAs($this->operator)->get(route('pencatatan-bm.label.pdf', $this->unit));
 
-        $response->assertOk();
-        $this->assertStringStartsWith('%PDF', $response->getContent());
+        $response->assertOk()->assertHeader('content-type', 'text/html; charset=UTF-8');
+        $this->assertStringContainsString('window.print()', $response->getContent());
     }
 
     public function test_payload_qr_hanya_berisi_url_unit(): void

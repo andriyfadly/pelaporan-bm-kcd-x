@@ -47,7 +47,7 @@ checkout acuan untuk hasil penuh: 52 passed (341 assertions), tanpa skip.
 |UI halaman (14 halaman Inertia)|`[x]` teks/kolom + sign-off viewport 320/375/768/1280|§4|
 |Alur/logic (simpan, impor, salur, kembali, nomor)|`[x]` sebagian besar via feature test|§5|
 |Backend (rute, tenant, transaksi, permission, PostgreSQL)|`[x]` via feature test + suite `phpunit.pgsql.xml` hijau|§6|
-|Cetak PDF (10 dokumen)|`[x]` golden render teks + jumlah halaman + ukuran kertas|§7|
+|Cetak PDF (9 dokumen)|`[x]` golden render teks + jumlah halaman + ukuran kertas|§7|
 |Excel (4 keluaran)|`[x]` seluruh header/nama berkas/urutan kolom|§8|
 |Task terbuka|0 task|§9|
 
@@ -69,7 +69,7 @@ yang menyebut file acuan atau halaman target.
 |06|`buku_salur_pdf.php`|PDF Rekap Penyaluran|`pencatatan-bm/rekap-penyaluran.blade.php`|`[x]`|§7.9|
 |07|`cetak_buku_inventaris.php`|Halaman filter Buku Inventaris|`PencatatanBm/BukuInventaris/Index.tsx`|`[x]`|`InventarisDokumenCetakTest`|
 |08|`cetak_kir.php`|PDF KIR|`pencatatan-bm/kir.blade.php`|`[x]`|§7.5|
-|09|`cetak_label.php`|Label aset (HTML print)|`PencatatanBm/Label/Index.tsx`, `label.blade.php`|`[~]`|PDF menggantikan HTML print (§2)|
+|09|`cetak_label.php`|Label aset (HTML print)|`PencatatanBm/Label/Index.tsx`, `label.blade.php`|`[x]`|HTML print 21,5×33 cm, `window.print()` (`InventarisLabelTest`)|
 |10|`cetak_pengembalian.php`|PDF BA Pengembalian|`pencatatan-bm/berita-acara-pengembalian.blade.php`|`[x]`|§7.3|
 |11|`cetak_sensus.php`|PDF Sensus|`pencatatan-bm/sensus.blade.php`|`[x]`|§7.6|
 |12|`data_barang.php`|Konsol data barang|`PencatatanBm/DataBarang/Index.tsx`|`[x]`|`InventarisKonsolTest`|
@@ -83,7 +83,7 @@ yang menyebut file acuan atau halaman target.
 |20|`fakta_pdf.php`|PDF Pakta Integritas|`pencatatan-bm/fakta-integritas.blade.php`|`[x]`|§7.2|
 |21|`generate_qr.php`|QR label|`QrLabelService`, `GET /label/{unit}/qr`|`[x]`|`InventarisLabelTest`|
 |22|`import_barang.php`|Impor + daftar inventaris|`InventarisController`, `PendaftaranInventarisController`|`[x]`|§5 F-02/F-03|
-|23|`import_kode_barang.php`|Impor katalog kode barang|`Admin/KodeBarangController::import`|`[~]`|7 kolom + CSV/batas 20000 (§2)|
+|23|`import_kode_barang.php`|Impor katalog kode barang|`Admin/KodeBarangController::import`|`[x]`|5 kolom posisional, `.xlsx/.xls`, upsert (`KodeBarangImportTest`)|
 |24|`index.php`|Dashboard + sidebar|`PencatatanBm/Dashboard.tsx`, `Layouts/AppLayout.tsx`|`[x]`|`PencatatanBmParityTest`|
 |25|`kartu_inventaris_ruangan.php`|Halaman KIR|`PencatatanBm/Dokumen/Index.tsx`|`[x]`|`InventarisDokumenCetakTest`|
 |26|`kode_sekolah.php`|Daftar kode sekolah + template|`MasterData/KodeSekolah/Index.tsx`|`[x]`|Menu tambahan (§2); 4 header template persis acuan (T-04) dijaga `KodeSekolahHalamanTest`|
@@ -193,7 +193,7 @@ Diperiksa pada aplikasi berjalan (`/pencatatan-bm`), bukan hanya test:
 
 ## 7. Ceklis Cetak PDF — Wajib 100%
 
-`InventarisPdfGoldenTest` merender 10 dokumen, mengekstrak teks/`MediaBox`
+`InventarisPdfGoldenTest` merender 9 dokumen, mengekstrak teks/`MediaBox`
 (`tests/Support/PdfText.php`), lalu membandingkannya dengan
 `tests/fixtures/pencatatan-bm/pdf-golden.json`. Fixture hanya diregenerasi
 dengan `PDF_GOLDEN_WRITE=1` saat kontrak cetak memang berubah.
@@ -287,9 +287,9 @@ Aturan umum (berlaku semua dokumen):
 |No|Butir|Status|Bukti|
 |---|---|---|---|
 |PDF-LABEL-01|2-up, garis potong, kode lokasi/barang, register 4 digit, uraian katalog, QR|`[x]`|`InventarisLabelTest`|
-|PDF-LABEL-02|Ukuran PDF 21,5×33 cm (deviasi HTML print, §2)|`[~]`|`parity-pencatatan-bm.md` §2|
-|PDF-LABEL-03|Label tunggal inline; massal attachment|`[x]`|`DokumenInventarisService`|
-|PDF-LABEL-04|Render halaman 21,5×33 cm dengan teks label lengkap|`[x]`|`InventarisPdfGoldenTest`|
+|PDF-LABEL-02|Ukuran halaman HTML print 21,5×33 cm|`[x]`|`test_cetak_label_massal_menghasilkan_html_print`|
+|PDF-LABEL-03|Label tunggal & massal dirender HTML lalu dialog print browser|`[x]`|`InventarisDocumentTest`, `label.blade.php`|
+|PDF-LABEL-04|Teks label lengkap (kode lokasi, register, uraian, QR) pada HTML|`[x]`|`InventarisLabelTest`|
 
 ### 7.9 Rekap Penyaluran — `buku_salur_pdf.php`
 
@@ -298,7 +298,7 @@ Aturan umum (berlaku semua dokumen):
 |PDF-REKAP-01|F4 landscape; header 2 tingkat: 4 kolom tetap + PENGADAAN 6 + PENYALURAN 4 + NO. REG + KETERANGAN|`[x]`|`InventarisDokumenCetakTest`, blade|
 |PDF-REKAP-02|1 baris per penyaluran; unit belum disalurkan per blok register|`[x]`|`test_rekap_penyaluran_mencetak_baris_belum_disalurkan`|
 |PDF-REKAP-03|Blok register bolong dipecah sesuai acuan|`[x]`|`test_rekap_penyaluran_memecah_blok_register_bolong`|
-|PDF-REKAP-04|Blok tanda tangan `Wakasek Sarpras` (deviasi tercatat §2)|`[~]`|`test_rekap_penyaluran_memuat_kolom_satuan_dan_blok_ttd_wakasek`|
+|PDF-REKAP-04|Tanpa blok tanda tangan, sama seperti acuan|`[x]`|`test_rekap_penyaluran_memuat_kolom_satuan_tanpa_blok_ttd`|
 |PDF-REKAP-05|Nama berkas `rekap_penyaluran_{sekolah}.pdf`, inline|`[x]`|`RekapPenyaluranController::unduh`|
 |PDF-REKAP-06|Render visual tabel panjang + halaman lanjutan|`[x]`|`InventarisPdfGoldenTest`|
 
@@ -323,11 +323,11 @@ Aturan umum (berlaku semua dokumen):
 |X-07|Template impor inventaris|Dua baris contoh, nama berkas `template_import_inventaris.xlsx`|`[x]`|`InventarisPendaftaranTest::test_template_impor_bisa_diunduh`|
 |X-08|Impor inventaris|Header 9 kolom wajib cocok; tanggal/bulan/tahun menerima tanggal utuh atau kolom terpisah|`[x]`|`InventarisPendaftaranTest`|
 |X-09|Template impor langsung|11 kolom `template_import_inventaris_langsung.xlsx` (Sumber Perolehan, Kode, Nama, Merek, Bahan, Tanggal, Bulan, Tahun, Satuan, Volume, Harga)|`[x]`|`test_template_impor_langsung_sebelas_kolom`|
-|X-10|Impor katalog kode barang|5 kolom acuan + `Satuan`/`Harga Standar`; CSV/TXT; batas 20000 baris; berkas rusak = galat|`[~]`|`KodeBarangImportTest`|
-|X-11|Template katalog kode barang|7 header; nama berkas `template-kode-barang.xlsx`|`[x]`|`KodeBarangController::template`|
+|X-10|Impor katalog kode barang|5 kolom acuan; `.xlsx/.xls`; berkas rusak = galat|`[x]`|`KodeBarangImportTest`|
+|X-11|Template katalog kode barang|Tidak ada (acuan tidak menyediakan template)|`[x]`|Acuan `import_kode_barang.php`|
 |X-12|Template kode sekolah|Header acuan `NO`, `NAMA SEKOLAH`, `KOTA / KAB`, `KODE SUB PENGGUNA BARANG (SEKOLAH)`|`[x]`|`test_import_dan_template_kode_sekolah_tersedia`|
 |X-13|Template kode sekolah|Nama berkas `template_kode_sekolah.xlsx`|`[x]`|`KodeSekolahController::template`|
-|X-14|Ekspor Excel inventaris|Tidak ada (acuan `import_barang.php` tidak punya ekspor)|`[~]`|§2|
+|X-14|Ekspor Excel inventaris|Tidak ada (acuan `import_barang.php` tidak punya ekspor)|`[x]`|Acuan `import_barang.php`|
 |X-15|Semua Excel|Berkas hasil unduhan identik isi dengan tampilan (header, urutan, nilai, tipe sel) setelah render|`[x]`|`InventarisExcelGoldenTest`: 4 keluaran, header + nilai + tipe sel + nama berkas|
 
 ## 9. Task Terbuka
@@ -338,7 +338,7 @@ Aturan umum (berlaku semua dokumen):
 |T-02|Catat `pengaturan.php` dan `proses_import_langsung.php` di peta|Tinggi|`pencatatan-bm-peta.md` §4 memuat keduanya|`[x]`|
 |T-03|Implementasi jalur impor langsung (`proses_import_langsung.php`)|Tinggi|Route + template 11 kolom + test impor langsung; selisih urutan kolom acuan tercatat §2|`[x]`|
 |T-04|Samakan header template kode sekolah dengan acuan (X-12)|Tinggi|4 header persis + test|`[x]`|
-|T-05|Golden render 10 PDF: simpan teks/geometri hasil render, bandingkan dengan acuan (header, kolom, tanda tangan, footer, halaman)|Tinggi|`tests/fixtures/pencatatan-bm/pdf-golden.json` + `InventarisPdfGoldenTest`|`[x]`|
+|T-05|Golden render 9 PDF: simpan teks/geometri hasil render, bandingkan dengan acuan (header, kolom, tanda tangan, footer, halaman)|Tinggi|`tests/fixtures/pencatatan-bm/pdf-golden.json` + `InventarisPdfGoldenTest`|`[x]`|
 |T-06|Sign-off UI 14 halaman pada 320/375/768/1280|Sedang|U-19 tercentang; audit Chromium 56 kombinasi, 0 overflow, target label ≥24 px|`[x]`|
 |T-07|Jalankan suite dengan PostgreSQL (`DB_CONNECTION=pgsql`) untuk query ber-lock|Sedang|Suite `phpunit.pgsql.xml` hijau; tiebreak urutan penyaluran diperbaiki|`[x]`|
 |T-08|Golden Excel: 4 keluaran, cek header, nilai, sheet, nama berkas, tipe sel|Sedang|`InventarisExcelGoldenTest` hijau; OOXML valid; GUI Excel dicatat sebagai batasan|`[x]`|
