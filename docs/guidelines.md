@@ -100,9 +100,9 @@ Standar ini hasil audit UI seluruh halaman (Dashboard, Acuan, Rekapan, Cetak, Ko
   php artisan test --filter=test_multi_item_spk_and_input_realisasi_workflow
   ```
 - **Struktur Test**:
-  - `tests/Feature/`: alur HTTP end-to-end per modul (SPJ & Input Realisasi, Kode Barang + import CSV/xlsx, User Management, Password Expiry, Rekapan & Kunci, isolasi tenant, filter log aktivitas, edge-case index/export).
+  - `tests/Feature/`: alur HTTP end-to-end per modul (SPJ & Input Realisasi, Kode Barang + import XLSX, User Management, Password Expiry, Rekapan & Kunci, isolasi tenant, filter log aktivitas, edge-case index/export).
   - `tests/Unit/`: Fortify actions, relasi model, Gate super_admin & rate limiter.
-- **Prinsip**: Gunakan database SQLite in-memory (sudah disetel di `phpunit.xml`). Untuk test feature, seed `PeranDanHakAksesSeeder` lalu buat user via `User::create` + `assignRole` mengikuti pola test existing. Gunakan `UploadedFile::fake()->createWithContent()` untuk import CSV; xlsx dibuat in-test via `ZipArchive` (tanpa paket tambahan).
+- **Prinsip**: Gunakan database SQLite in-memory (sudah disetel di `phpunit.xml`). Untuk test feature, seed `PeranDanHakAksesSeeder` lalu buat user via `User::create` + `assignRole` mengikuti pola test existing. Untuk impor katalog kode barang, buat `.xlsx` in-test dengan `PhpSpreadsheet\Writer\Xlsx`. Untuk import CSV lain gunakan `UploadedFile::fake()->createWithContent()`; xlsx parser native (Acuan) tetap dibuat via `ZipArchive`.
 - **Logika bergantung waktu**: jangan mengandalkan `date('n')`/jam sistem di test. Ekstrak perhitungan ke helper kecil ber-argumen opsional (contoh: `AcuanController::defaultBulan(?int)`, `DashboardController::bulanLapor(?int)`) lalu uji deterministik via reflection. Untuk cabang murni privat (parser, formatter), uji memakai `ReflectionMethod` alih-alih memaksa jalur HTTP.
 
 ---

@@ -102,7 +102,7 @@ operator `#SidiptaKCD10`, admin `#SidiptaBeuKCD10`. Rotasi password 90 hari.
 - Detail: `docs/architecture.md` (bagian Logging) dan `docs/security.md`.
 
 ### F8 — Master Data (admin)
-- Kode Barang (`/admin/kode-barang`): CRUD + import (maks 20.000 baris).
+- Kode Barang (`/admin/kode-barang`): CRUD backend + import 5 kolom `.xlsx/.xls`.
 - Acuan (`/pelaporan-bm/acuan`): input manual + import XLSX-only (maks 5.000
   baris), filter bulan/sekolah, hapus massal.
 - Sekolah: identitas + NPSN (dikelola via seeder/migrasi).
@@ -218,7 +218,7 @@ dan barang sehingga request bersamaan tidak menghasilkan stok negatif.
 | Risiko | Mitigasi |
 |--------|----------|
 | Template Excel berubah sepihak | Test baca-balik cell (A8/A10/VLOOKUP/SUM) di suite export |
-| Import raksasa memperlambat DB | Batas 5.000/20.000 baris + transaksi + throttle |
+| Import raksasa memperlambat DB | Batas 5.000 baris (SPJ/acuan) + transaksi + throttle |
 | Kunci manual lupa dibuka | Toggle + status `draft` oleh admin, tercatat di log |
 | Kredensial default bocor | Wajib ganti perdana (middleware), kompleksitas, 2FA opsional |
 | Stok BHP jadi negatif karena request bersamaan | `StokService` + `lockForUpdate` dalam satu transaction; test khusus |

@@ -357,7 +357,7 @@ bersama modul lain (bukan milik domain ini); halaman pengelolaannya di
 
 | Service (`app/Services/PencatatanBm/`) | Metode kunci | Tanggung jawab / dipakai oleh |
 |---|---|---|
-| `DokumenInventarisService` | `kirRuang`, `bukuInventaris`, `sensus`, `labelUnit`, `labelMassal`, `simpan`, `simpanPengembalianBanyak`, `unduh`, `stream`, `unduhFoto`, `petaBastAktif`, `payloadPengembalianBanyak`, `pejabat`, `labelPenandatangan` | Render seluruh PDF, nomor dokumen, footer `Halaman n/N`, snapshot payload. Dipakai `DokumenInventarisController`, `RekapPenyaluranController`, `UnitInventarisController`, `MutasiInventarisService` |
+| `DokumenInventarisService` | `kirRuang`, `bukuInventaris`, `sensus`, `labelUnit`, `labelMassal`, `simpan`, `simpanPengembalianBanyak`, `unduh`, `stream`, `unduhFoto`, `petaBastAktif`, `payloadPengembalianBanyak`, `pejabat`, `labelPenandatangan` | Render PDF dan HTML label, nomor dokumen, footer `Halaman n/N`, snapshot payload. Dipakai `DokumenInventarisController`, `RekapPenyaluranController`, `UnitInventarisController`, `MutasiInventarisService` |
 | `MutasiInventarisService` | `salurkan`, `mutasikan`, `koreksi`, `kembalikanBanyak` | Satu jalur tulis histori `inventaris_mutasi`. Dipakai `PenyaluranController`, `MutasiController`, `PengembalianController`, `InventarisController` |
 | `PendaftaranInventarisService` | `daftarkan` | Buat N unit dari satu entri manual/impor (alokasi register, `volume`, `unit_index`). Dipakai `PendaftaranInventarisController`, `SinkronisasiInventarisService` |
 | `SinkronisasiInventarisService` | `syncPeriode`, `syncRealisasi` | Bentuk unit dari realisasi `disetujui`, idempoten (`SyncResult`). Dipakai `SyncController`, `PengembalianController` |

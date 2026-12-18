@@ -163,7 +163,7 @@ database/seeders/
 ### 4.5 Import
 - Acuan: XLSX-only (`mimes:xlsx,xls`), parser native ZipArchive + SimpleXML
   (shared/inline strings, serial tanggal), batas 5.000 baris, transaksi.
-- Kode Barang: xlsx/xls/csv, batas 20.000 baris, `updateOrCreate` per kode.
+- Kode Barang: 5 kolom posisional, `.xlsx/.xls` via PhpSpreadsheet, `updateOrCreate` per kode.
 - SPJ: `maatwebsite/excel` (`Excel::toCollection`), xlsx/xls max 10MB, batas
   5.000 baris, **all-or-nothing** (pre-validasi semua baris → transaksi bila
   lolos), lookup `nama_barang`/`jenis_aset` dari katalog via `kode_barang`,

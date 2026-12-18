@@ -473,7 +473,7 @@ bukan 403, agar UUID sekolah lain tidak membocorkan keberadaan data.
 | GET | `/pencatatan-bm/dokumen/{dokumen}/pdf` | `DokumenInventarisController::pdf` | `cetak-inventaris-bm` (`download()` attachment — dokumen tersimpan berisi snapshot resmi) |
 | POST | `/pencatatan-bm/label-cetak` | `UnitInventarisController::cetakMassal` | `cetak-inventaris-bm` (HTML print) |
 | GET | `/pencatatan-bm/label/{unit}/qr` | `UnitInventarisController::qr` | `cetak-inventaris-bm` |
-| GET | `/pencatatan-bm/label/{unit}/pdf` | `UnitInventarisController::label` | `cetak-inventaris-bm` |
+| GET | `/pencatatan-bm/label/{unit}/pdf` | `UnitInventarisController::label` | `cetak-inventaris-bm` (HTML print) |
 | GET | `/pencatatan-bm/sinkronisasi` | `SyncController::index` | `sinkronisasi-inventaris-bm` |
 | POST | `/pencatatan-bm/sinkronisasi` | `SyncController::store` | `sinkronisasi-inventaris-bm` |
 

@@ -176,6 +176,7 @@ Domain BHP terpisah total dari `pelaporan_bm_*` (lihat
 | `2026_10_13_000001_drop_paper_from_bhp_settings` | **Hapus** kolom `paper_size` & `orientation` dari `bhp_{bos,bopd}_settings` — PDF hardcode per jenis dokumen |
 | `2026_12_03_000001_add_koordinator_divisi_to_penugasan` | `master_data_penugasan_pegawai.divisi_id` (FK `bhp_divisi`, cascade) + dua unique index lama dipecah dengan `COALESCE(divisi_id,'…0')` agar tiap divisi boleh punya satu koordinator |
 | `2026_12_06_000001_add_nilai_total_to_bhp_pengajuan_detail` | Kolom `nilai_total` bigint nullable di `bhp_bos_pengajuan_detail` & `bhp_bopd_pengajuan_detail` — nilai FIFO eksak saat approval |
+| `2026_12_18_142314_add_last_login_to_users_table` | `users.last_login` timestamptz nullable, diisi listener event `Login` |
 | `2026_12_07_120000_backfill_spb_payload_items` | Data fix, bukan skema: isi `payload['items']` dokumen lama `surat_permintaan`, `buku_pengeluaran`, `buku_penyaluran` dari snapshot periode dokumen. Idempoten; dokumen tanpa relasi pengajuan dilewati (`report()`), `down()` no-op |
 
 ### Master

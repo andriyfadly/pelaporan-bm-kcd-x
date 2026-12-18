@@ -83,7 +83,7 @@ Sumber data tabel `pelaporan_bm_realisasi` (identik `legacy/data_realisasi.php` 
 ## 5. Modul Master & Administrasi (Admin KCD)
 
 - **Target Acuan Belanja Modal (`/pelaporan-bm/acuan`)**:
-  - Input manual kodering acuan atau import massal template Excel/CSV.
+  - Input manual kodering acuan atau import massal XLSX.
   - Filter bulan dan filter sekolah.
 - **Master Kode Barang (`/admin/kode-barang`)**:
   - Database master kode barang standar pemerintah daerah.

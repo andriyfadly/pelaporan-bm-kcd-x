@@ -146,9 +146,9 @@ Diperiksa pada aplikasi berjalan (`/pencatatan-bm`), bukan hanya test:
 |Hal|Hasil|
 |---|---|
 |Halaman|13 halaman operator `200`; `Sinkronisasi` `403` untuk operator, `200` untuk super admin; `Kode Barang`/`Kode Sekolah` admin `200`|
-|PDF (10 jenis)|Semua `200 application/pdf`; `Buku Inventaris`, `Sensus`, `Rekap Penyaluran`, `KIR`, `Label` inline; `BAST`, `Fakta`, `BA Pengembalian`, `Kartu Barang` attachment; `Surat Permohonan` inline|
-|Nama berkas PDF|`buku_inventaris.pdf`, `BAST_Proyektor_001.pdf`, `Kartu-Barang-001.pdf`, `Label_Aset_001.pdf`, `Surat_Permohonan_Kembali_QA-LIVE-2026.pdf`|
-|Excel|`Laporan_Rekapan_BAST_2026-12-18.xlsx` + 3 template `200`; template kode barang `200` sebagai super admin|
+|PDF (9 jenis)|Semua `200 application/pdf`; `Buku Inventaris`, `Sensus`, `Rekap Penyaluran`, `KIR` inline; `BAST`, `Fakta`, `BA Pengembalian`, `Kartu Barang` attachment; `Surat Permohonan` inline. Label memakai HTML print, bukan PDF|
+|Nama berkas PDF|`buku_inventaris.pdf`, `BAST_Proyektor_001.pdf`, `Kartu-Barang-001.pdf`, `Surat_Permohonan_Kembali_QA-LIVE-2026.pdf`|
+|Excel|`Laporan_Rekapan_BAST_2026-12-18.xlsx` + 3 template `200` (import inventaris, impor langsung, kode sekolah)|
 |Isi Excel|Header dan baris Rekap BAST sama dengan tabel (Proyektor/001/Rusak Berat/BUDI SANTOSO/25 Nov 2026); angka tersimpan numerik|
 |Impor langsung|CSV 11 kolom menulis 1 unit (`asal_perolehan` BOS, harga 123456) tanpa halaman verifikasi; unit uji dihapus setelah cek|
 |Label|`Pilih Semua yang Tampil` mencentang 10 baris dan mengaktifkan `Cetak Label Terpilih`|
