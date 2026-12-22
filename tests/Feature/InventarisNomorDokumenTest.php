@@ -180,12 +180,20 @@ class InventarisNomorDokumenTest extends TestCase
 
     public function test_kode_klasifikasi_kosong_menolak_generate_tanpa_membuat_dokumen(): void
     {
-        $this->sekolah->update(['kode_bast' => null]);
-        $this->actingAs($this->operator())
+        $this->sekolah->update(['kode_bast' => null, 'kode_pengembalian' => null]);
+        $operator = $this->operator();
+        $this->actingAs($operator)
             ->get(route('pencatatan-bm.penyaluran.index'))
             ->assertOk()->assertInertia(fn ($page) => $page
             ->where('nomorBastBerikutnya', null)
             ->has('nomorDokumenError.bast'));
+        $this->actingAs($operator)
+            ->get(route('pencatatan-bm.pengembalian.index'))
+            ->assertOk()->assertInertia(fn ($page) => $page
+            ->where('nomorPengembalianBerikutnya', null)
+            // Pratinjau yang gagal wajib mengirim alasannya ke modal; tanpa ini
+            // pengguna hanya melihat `.......` dan mengira tombolnya rusak.
+            ->whereNot('nomorPengembalianError', null));
         $this->post(route('pencatatan-bm.dokumen.bast-baris'), ['unit_ids' => [$this->unit->id]])
             ->assertSessionHasErrors('nomor');
         $this->assertSame(0, Dokumen::count());

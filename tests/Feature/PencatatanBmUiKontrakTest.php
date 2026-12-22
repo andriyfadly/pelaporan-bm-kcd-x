@@ -194,7 +194,6 @@ class PencatatanBmUiKontrakTest extends TestCase
             'pengembalian' => ['Pengembalian/Index.tsx'],
             'mutasi' => ['Mutasi/Index.tsx'],
             'sinkronisasi' => ['Sinkronisasi/Index.tsx'],
-            'berita acara' => ['BeritaAcara/Index.tsx'],
             'pengguna' => ['Pengguna/Index.tsx'],
         ];
     }

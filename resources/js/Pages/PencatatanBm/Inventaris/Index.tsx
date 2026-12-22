@@ -24,6 +24,7 @@ interface UnitItem {
     volume: number;
     kode_barang: string;
     nama_barang: string | null;
+    jenis_aset: string | null;
     merk_tipe: string | null;
     bahan: string | null;
     foto_path: string | null;
@@ -86,6 +87,7 @@ function KondisiBadge({ unit }: { unit: UnitItem }) {
 interface KodeBarangSaran {
     kode_barang: string;
     uraian: string;
+    jenis_aset: string | null;
     satuan: string | null;
 }
 
@@ -280,6 +282,7 @@ const KONDISI_PER_HALAMAN = 10;
 const KOSONG = {
     kode_barang: '',
     nama_barang: '',
+    jenis_aset: '',
     merk_tipe: '',
     bahan: '',
     satuan: '',
@@ -346,6 +349,7 @@ export default function Index({ units, filter, tahunList, asalList, kondisiList,
     const edit = useForm({
         kode_barang: '',
         nama_barang: '',
+        jenis_aset: '',
         merk_tipe: '',
         bahan: '',
         satuan: '',
@@ -502,6 +506,7 @@ export default function Index({ units, filter, tahunList, asalList, kondisiList,
         edit.setData({
             kode_barang: unit.kode_barang,
             nama_barang: unit.nama_barang ?? '',
+            jenis_aset: unit.jenis_aset ?? '',
             merk_tipe: unit.merk_tipe ?? '',
             bahan: unit.bahan ?? '',
             satuan: unit.satuan ?? '',
@@ -991,6 +996,7 @@ export default function Index({ units, filter, tahunList, asalList, kondisiList,
                                     ...prev,
                                     kode_barang: item.kode_barang,
                                     nama_barang: item.uraian,
+                                    jenis_aset: item.jenis_aset ?? '',
                                     satuan: prev.satuan.trim() === '' && item.satuan ? item.satuan : prev.satuan,
                                 }));
                                 pratinjauRegister(item.kode_barang, form.data.tanggal_perolehan, form.data.volume);
@@ -1007,6 +1013,18 @@ export default function Index({ units, filter, tahunList, asalList, kondisiList,
                                 value={form.data.nama_barang}
                                 onChange={(e) => form.setData('nama_barang', e.target.value)}
                                 placeholder="Terisi otomatis setelah Kode Aset dipilih"
+                                className="mt-1 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-600"
+                            />
+                        </label>
+
+                        <label htmlFor="input-jenis-aset" className="block text-xs font-semibold text-slate-600">
+                            Jenis Aset (Otomatis dari Kode Barang)
+                            <input
+                                id="input-jenis-aset"
+                                type="text"
+                                readOnly
+                                value={form.data.jenis_aset}
+                                placeholder="Otomatis"
                                 className="mt-1 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-600"
                             />
                         </label>
@@ -1287,6 +1305,7 @@ export default function Index({ units, filter, tahunList, asalList, kondisiList,
                                 ...prev,
                                 kode_barang: item.kode_barang,
                                 nama_barang: item.uraian,
+                                jenis_aset: item.jenis_aset ?? '',
                                 satuan: prev.satuan.trim() === '' && item.satuan ? item.satuan : prev.satuan,
                             }));
                             pratinjauRegisterEdit(item.kode_barang, edit.data.tanggal_perolehan, edit.data.volume);
@@ -1296,7 +1315,7 @@ export default function Index({ units, filter, tahunList, asalList, kondisiList,
                     <label htmlFor="edit-nama-barang" className="block text-xs font-semibold text-slate-600">
                         Nama Jenis Barang (otomatis dari kode barang)
                         <input
-                                required
+                            required
                             id="edit-nama-barang"
                             type="text"
                             readOnly
@@ -1305,6 +1324,18 @@ export default function Index({ units, filter, tahunList, asalList, kondisiList,
                             className="mt-1 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-600"
                         />
                         {edit.errors.nama_barang && <p className="mt-1 text-xs text-rose-600">{edit.errors.nama_barang}</p>}
+                    </label>
+
+                    <label htmlFor="edit-jenis-aset" className="block text-xs font-semibold text-slate-600">
+                        Jenis Aset (otomatis dari kode barang)
+                        <input
+                            id="edit-jenis-aset"
+                            type="text"
+                            readOnly
+                            placeholder="Otomatis"
+                            value={edit.data.jenis_aset}
+                            className="mt-1 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-600"
+                        />
                     </label>
 
                     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">

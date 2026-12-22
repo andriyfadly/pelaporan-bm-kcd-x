@@ -85,13 +85,14 @@ Standar ini hasil audit UI seluruh halaman (Dashboard, Acuan, Rekapan, Cetak, Ko
 
 ## 6. Standar Pengujian (Testing & Code Coverage)
 
-- **Target Coverage**: Line coverage &ge; 80% per file dan total, di-enforce via gate `composer test-coverage` (gagal bila di bawah minimum). Status saat ini: **100% total, semua file 100%**.
+- **Target Coverage**: Line coverage &ge; 80% per file dan total, di-enforce via gate `composer test-coverage` (gagal bila di bawah minimum). Status terakhir (2026-12-22): **96.5% total, semua file ≥ 80%**.
+- **Uji file terkait saat iterasi**: saat memperbaiki revisi, jalankan hanya file test yang tersentuh (`php artisan test --compact tests/Feature/<Nama>Test.php`) atau satu kasus (`--filter=nama`). Suite penuh dan `composer test-coverage` dijalankan **sekali sebelum commit/merge**, bukan tiap perubahan — keduanya butuh ±5 dan ±10 menit. Bila proses dihentikan (SIGTERM/exit 143), hasilnya bukan lulus: ulangi file terkait.
 - **Menjalankan Tes**:
   ```bash
   # Cepat (tanpa coverage) — pakai ini saat iterasi harian
   composer test
 
-  # Gate coverage penuh (Xdebug coverage + --min=80) — wajib lulus sebelum merge
+  # Gate coverage penuh (driver Xdebug/PCOV + --min=80) — wajib lulus sebelum merge
   composer test-coverage
   ```
   atau menjalankan file spesifik:

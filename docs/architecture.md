@@ -7,18 +7,18 @@
 
 | Lapisan | Teknologi | Versi |
 |---------|-----------|-------|
-| Backend | Laravel | 13.39 (PHP 8.4) |
-| Frontend | Inertia.js React + TypeScript | Inertia 3.5, React 19, TS 7 |
-| Styling / build | Tailwind CSS 4, Vite 8 | Node >= 22.12 |
+| Backend | Laravel | 13.45 (PHP 8.4+) |
+| Frontend | Inertia.js React + TypeScript | Inertia 3.8, React 19, TS 7.0 |
+| Styling / build | Tailwind CSS 4, Vite 8.3 | Node >= 22.12 |
 | Database | **PostgreSQL** (dev & prod) | PDO pgsql |
-| Auth | Fortify 1.41 (session) + 2FA TOTP + passkeys (webauthn) | — |
-| RBAC | spatie/laravel-permission | 8.3.2 |
-| Activity log | spatie/laravel-activitylog | 5.1.3 (log `sistem`) |
-| Export Excel | maatwebsite/excel 4.0.6 + PhpSpreadsheet 5.10 | `.xlsx` langsung |
-| Backup | spatie/laravel-backup | 10.3.3 (bulanan + monitor) |
+| Auth | Fortify 1.44 (session) + 2FA TOTP + passkeys (webauthn) | — |
+| RBAC | spatie/laravel-permission | 8.5.2 |
+| Activity log | spatie/laravel-activitylog | 5.1.6 (log `sistem`) |
+| Export Excel | maatwebsite/excel 4.0.7 + PhpSpreadsheet 5.12 | `.xlsx` langsung |
+| Backup | spatie/laravel-backup | 10.5.1 (bulanan + monitor) |
 | Captcha login | Cloudflare Turnstile (`TurnstileService`) | opsional via env |
-| Test | PHPUnit 13.4, Pint 1.32, `tsc --noEmit` | coverage gate 80% |
-| Analisis statis | Larastan 3.13 (PHPStan level 5) | `composer analyse`, 0 error, tanpa baseline |
+| Test | PHPUnit 13.5, Pint 1.32, `tsc --noEmit` | coverage gate 80% |
+| Analisis statis | Larastan 3.16 (PHPStan level 5) | `composer analyse`, 0 error, tanpa baseline |
 
 Roles: `super_admin`, `admin_kcd`, `operator_sekolah`, `bendahara_sekolah`,
 `operator_divisi`. 32 permission: **11 Distribusi BHP**, **18 BM**
@@ -36,8 +36,8 @@ Browser (React SPA via Inertia)
   → Inertia page (props) | redirect flash | file .xlsx | 204 empty
 ```
 
-- Inertia: 1 layout `AppLayout.tsx` (sidebar role-based), 55 halaman di
-  `resources/js/Pages/` (Auth 2, Admin 3, PelaporanBm 12, PencatatanBm 13,
+- Inertia: 1 layout `AppLayout.tsx` (sidebar role-based), 56 halaman di
+  `resources/js/Pages/` (Auth 2, Admin 3, PelaporanBm 12, PencatatanBm 14,
   DistribusiBhp 18, MasterData 6, Error 1).
 - Shared props (`HandleInertiaRequests`): `auth.user` (id, name, username,
   roles, permissions, sekolah), `flash`, `turnstileSiteKey`.
@@ -95,7 +95,7 @@ app/
   Support/DistribusiBhp/SumberDana.php  # pemetaan suffix → tabel bhp_{bos,bopd}_*
   Http/Middleware/SetSumberDanaBhp.php  # set/restore sumber dana aktif (fail-closed)
 bootstrap/app.php             # middleware alias role/permission, web group
-routes/web.php                # ~63 rute (lihat docs/api.md)
+routes/web.php                # 330 entri method+URI (lihat docs/api.md §2)
 config/activitylog.php        # log default `default`, auth driver default
 public/
   favicon.ico                 # favicon multi-res (16/32/48/64)
@@ -111,7 +111,7 @@ resources/views/pencatatan-bm/  # 11 PDF/HTML + 3 partial (kop, gaya, ttd)
   rekap-penyaluran.blade.php, kartu-barang.blade.php, kartu-publik.blade.php
   partials/{kop,gaya,ttd}.blade.php
 resources/views/distribusi-bhp/
-  partials/kop-surat.blade.php           # kop surat reusable (logo, PEMDA JABAR, sekolah, kontak)
+  partials/kop-surat.blade.php           # kop surat reusable (logo, PEMERINTAH PROVINSI JAWA BARAT, sekolah, kontak)
   nota-permintaan.blade.php              # PDF — portrait + kop, 6 kolom (nama, jumlah, satuan, keperluan, ket)
   surat-permintaan.blade.php             # PDF — landscape TANPA kop, 13 kolom (kode, nama, NUSP, spesifikasi, diminta, sisa, disetujui, keperluan, ket)
   surat-penyaluran.blade.php             # PDF — portrait + kop, 7 kolom (kode, nama, spesifikasi, jumlah, satuan, ket)
@@ -227,7 +227,7 @@ Settings: satu baris per tabel dana (partial unique is_singleton)
 
 Semua id entitas UUID (`HasUuids`); permission/role id bigint (bawaan Spatie).
 Model BHP **tidak** memiliki relasi ke model BM. Relasi antar tabel BHP kini
-dijaga foreign key di level database (lihat `docs/database.md` §6).
+dijaga foreign key di level database (lihat `docs/database.md` §4).
 
 ## 5a. Service Domain BHP
 
@@ -362,11 +362,12 @@ adalah path di bawah `resources/js/Pages/`. Dua halaman tidak lewat
 
 ## 7. Testing & Kualitas
 
-- 1234 test lulus / 6 skipped / 8258 assertions (118 file Feature+Unit, 37 di antaranya BHP):
-  Feature per modul + Unit (Fortify, relasi, gate, rate limit). DB SQLite
-  in-memory (`phpunit.xml`), seed `PeranDanHakAksesSeeder` per test.
-- Gate: `composer test` (cepat), `composer test-coverage` (Xdebug; total ≥ 80%
-  via `--min` **dan** tiap file ≥ 80% via `tests/coverage-per-file.php`).
+- 1303 test lulus / 6 skipped / 9056 assertions (121 file Feature + 4 file Unit,
+  42 di antaranya BHP): Feature per modul + Unit (Fortify, relasi, gate, rate
+  limit). DB SQLite in-memory (`phpunit.xml`), seed `PeranDanHakAksesSeeder` per test.
+- Gate: `composer test` (cepat), `composer test-coverage` (driver Xdebug/PCOV;
+  total ≥ 80% via `--min` **dan** tiap file ≥ 80% via
+  `tests/coverage-per-file.php`).
 - Suite default SQLite in-memory. Untuk perubahan query ber-lock/ILIKE/skema,
   jalankan juga `php artisan test --configuration=phpunit.pgsql.xml` (database
   test terpisah `kcd_x_superapps_test`); ini sanity run, bukan gate CI.

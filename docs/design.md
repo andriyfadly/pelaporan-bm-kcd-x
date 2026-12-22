@@ -16,7 +16,9 @@
 6. **Satu sumber padding**: `main` di `AppLayout` pemilik padding halaman;
    komponen halaman tidak menambah padding horizontal sendiri.
 7. **Anti-slop**: tak ada aksen dekoratif `border-l-4` pada kartu; garis sisi
-   hanya untuk penanda menu aktif.
+   hanya untuk penanda menu aktif atau penanda **status baris data** yang
+   memang perlu terlihat tanpa scroll horizontal (mis. baris
+   "sudah disalurkan" di Buku Penyaluran).
 
 ## 2. Token Warna
 
@@ -124,6 +126,7 @@ Dokumen cetak tidak memakai `text-*` Tailwind; satuannya milimeter dan point.
 | `StatusBadge` | status | `draft`/`menunggu_approval`/`disetujui`/kunci |
 | `FieldLabel` | `label`, `required?`, `htmlFor?`, `className?`, `children` | Pembungkus `<label>` + tanda `*` wajib; export `WajibNote` untuk keterangan `* wajib diisi` (§5, "Field wajib") |
 | `CardStat` | label, nilai, ikon, `color?`, `subtext?` | Kartu metrik dashboard; padding `p-4` di mobile, `sm:p-5` di atasnya |
+| `SekolahFilter` | `options`, `value` | Select sekolah native untuk admin KCD (target `min-h-10`, `aria` lewat `<label htmlFor>`); mengembalikan `null` bila daftar opsi kosong, sehingga otomatis tidak tampil bagi operator sekolah |
 
 > **Wajib pakai komponen ini, jangan reinvent.** Halaman baru yang butuh modal,
 > konfirmasi hapus, search box, atau empty state harus mengimpor dari
@@ -140,6 +143,10 @@ Dokumen cetak tidak memakai `text-*` Tailwind; satuannya milimeter dan point.
   slate di atas biru terlihat pudar dan gagal kontras.
 - **Kotak info/panduan**: border penuh (`border border-{hue}-200`) + tint latar;
   jangan `border-l-4` dekoratif (lihat §1 butir 7).
+- **Penanda status baris data** (mis. "sudah disalurkan" di Buku Penyaluran):
+  boleh memakai aksen kiri `border-l-4` **hanya** bila statusnya harus terbaca
+  tanpa scroll horizontal. Wajib disertai tint latar + badge teks, karena garis
+  saja tidak terbaca screen reader.
 
 #### Placeholder input
 
@@ -457,4 +464,5 @@ sudah dinaikkan ke `slate-500`. Jangan turunkan lagi saat mengubah halaman.
 - [ ] Teks di atas tint berwarna? Pakai shade hue yang sama, bukan `slate-*`.
 - [ ] Teks/glyph redup minimal `slate-400` (bukan `slate-300`).
 - [ ] Kartu metrik tanpa `border-l-4` dekoratif (pakai border penuh / warna teks).
+- [ ] Penanda status baris (jika ada) memakai aksen kiri **+** tint + badge teks, bukan garis saja.
 - [ ] `npx tsc --noEmit` hijau; tanpa `any` (aturan `docs/guidelines.md`).

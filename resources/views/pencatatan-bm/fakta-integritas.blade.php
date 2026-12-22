@@ -1,6 +1,7 @@
 {{--
-    Pakta Integritas — narasi dan urutan persis fakta_pdf.php acuan. Tanpa baris
-    Nomor (nomor tetap tersimpan di dokumen untuk rekap).
+    Pakta Integritas — narasi dan urutan persis fakta_pdf.php acuan. Baris
+    `Nomor:` menampilkan nomor hasil generate seperti BAST (koreksi pengguna
+    2026-12-22); acuan mencetak titik-titik pengisi.
 --}}
 @php
     $payload = $dokumen->payload ?? [];
@@ -26,6 +27,7 @@
 <div class="judul-dokumen">
     <div class="judul-baris" style="font-size: 14pt;">PAKTA INTEGRITAS</div>
     <div class="judul-baris" style="font-size: 14pt;">PEMANFAATAN INVENTARIS BARANG MILIK DAERAH (BMD)</div>
+    <div>Nomor: {{ $dokumen->nomor }}</div>
 </div>
 
 <p style="margin-top: 10px;">Saya yang bertandatangan dibawah ini:</p>

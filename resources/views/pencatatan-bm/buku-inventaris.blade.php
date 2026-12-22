@@ -173,7 +173,7 @@
     <tr>
         <td style="width: 68.75%;"></td>
         <td style="width: 31.25%;">
-            {{ ucwords(mb_strtolower((string) ($sekolah->kota_kab ?: 'Cirebon'))) }}, {{ $tanggal->translatedFormat('j F Y') }}<br>
+            {{ ucwords(mb_strtolower(trim((string) $sekolah->kota_kab))) }}{{ $sekolah->kota_kab ? ', ' : '' }}{{ $tanggal->translatedFormat('j F Y') }}<br>
             Mengetahui,<br>
             {{ $labelJabatan['kepala_sekolah'] }}
             <div class="ttd-ruang"></div>

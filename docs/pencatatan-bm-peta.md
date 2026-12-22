@@ -156,6 +156,8 @@ tercatat `docs/parity-pencatatan-bm.md` §2).
 
 **Halaman:** `PencatatanBm/Pengembalian/Index.tsx` — 9 kolom dengan tanggal salur;
 metode sebagian hanya untuk banyak unit, history per unit fisik dan unduh ulang BA.
+Modal **Generate BA Pengembalian** menampilkan nomor BA otomatis (read-only) dan
+pesan galat bila kode klasifikasi surat belum diisi (prop `nomorPengembalianError`).
 
 ### 2.7 Data Pengguna Barang — `pencatatan-bm.pengguna.index`
 
@@ -222,8 +224,9 @@ nomor halaman `Halaman n/N` tercetak di tengah bagian bawah.
 | PUT | `/pencatatan-bm/berita-acara/{dokumen}` | `BeritaAcaraController::update` | `cetak-inventaris-bm` |
 | DELETE | `/pencatatan-bm/berita-acara/{dokumen}` | `BeritaAcaraController::destroy` | `cetak-inventaris-bm` |
 
-**Halaman:** `PencatatanBm/BeritaAcara/Index.tsx` — 9 kolom, aksi `Edit No` /
-`Input No` / `Selesai` / batalkan nomor.
+**Halaman:** `PencatatanBm/BeritaAcara/Index.tsx` — 9 kolom, status `Selesai`
+(nomor surat terbit otomatis; endpoint koreksi/batal tetap tersedia untuk audit
+tetapi sengaja tidak dipanggil UI).
 
 ### 2.12 Sinkronisasi — `pencatatan-bm.sinkronisasi.*`
 
@@ -337,7 +340,7 @@ lain (include/modal/endpoint) dan tidak punya halaman sendiri.
 ## 5. Model & Konstanta
 
 Enam model di `app/Models/PencatatanBm/`. Kamus kolom lengkap ada di
-`docs/database.md` §8; tabel ini hanya memetakan **kelas → tabel fisik → konstanta**
+`docs/database.md` §6; tabel ini hanya memetakan **kelas → tabel fisik → konstanta**
 yang dipakai kode dan dokumen.
 
 | Model | Tabel | Konstanta |
@@ -444,7 +447,7 @@ php artisan test --compact --filter=Inventaris
 |---|---|
 | Kontrak paritas + selisih sengaja | `docs/parity-pencatatan-bm.md` |
 | Alur fungsional & fitur per halaman | `docs/modules.md` §7 |
-| Tabel & kolom database | `docs/database.md` §8 |
+| Tabel & kolom database | `docs/database.md` §6 |
 | Daftar rute + payload | `docs/api.md` §3 |
 | RBAC & isolasi tenant | `docs/security.md` |
 | Tipografi PDF & komponen UI | `docs/design.md` §3, §5 |

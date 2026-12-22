@@ -127,7 +127,8 @@ class InventarisReturnTest extends TestCase
             ->assertInertia(fn ($page) => $page
                 ->has('baris', 1)
                 ->where('baris.0.tanggal_salur', '2026-03-10')
-                ->where('baris.0.volume', 1));
+                ->where('baris.0.volume', 1)
+                ->where('nomorPengembalianBerikutnya', '001/KEM-X'));
     }
 
     public function test_pengembalian_tanpa_bast_tidak_muncul_dan_ditolak_saat_dipaksa(): void

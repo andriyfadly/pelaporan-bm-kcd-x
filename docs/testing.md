@@ -1,12 +1,13 @@
 # Strategi Testing
 
-> Gate: `composer test-coverage` (Xdebug, line coverage ≥ 80%) wajib hijau
-> sebelum merge. Gate memeriksa dua level: total ≥ 80% (flag `--min` phpunit)
-> **dan** tiap file ≥ 80% (script `tests/coverage-per-file.php` atas Clover XML).
-> Status terakhir: 1234 passed / 6 skipped / 8258 assertions (114 file Feature + 4 file Unit,
-> **37** di antaranya domain Distribusi BHP). Enam test di-skip karena lingkungan:
-> ekstensi `zip` dan berkas acuan tidak tersedia. Coverage gate tetap wajib
-> dijalankan sebelum merge.
+> Gate: `composer test-coverage` (driver Xdebug/PCOV, line coverage ≥ 80%) wajib
+> hijau sebelum merge. Gate memeriksa dua level: total ≥ 80% (flag `--min`
+> phpunit) **dan** tiap file ≥ 80% (script `tests/coverage-per-file.php` atas
+> Clover XML). Status terakhir (2026-12-22): **1303 passed / 6 skipped / 9056
+> assertions** dari 121 file Feature + 4 file Unit, **42** di antaranya domain
+> Distribusi BHP. Enam test di-skip karena lingkungan: ekstensi `zip` dan
+> checkout acuan `../pencatatan-bm-kcd-x` tidak tersedia. Coverage gate tetap
+> wajib dijalankan sebelum merge.
 
 ## 1. Perintah
 
@@ -19,6 +20,18 @@ php artisan test --filter=nama_test                   # satu kasus
 vendor/bin/pint --format agent   # format (terpisah dari gate)
 npx tsc --noEmit                     # type-check frontend
 ```
+
+> **Saat iterasi revisi, jalankan hanya file test yang tersentuh.** Suite penuh
+> ±5 menit dan `composer test-coverage` ±10 menit; keduanya dijalankan **sekali
+> di akhir**, bukan tiap perubahan. Contoh:
+>
+> ```bash
+> php artisan test --compact tests/Feature/InventarisKonsolTest.php
+> php artisan test --compact --filter=test_edit_mengisi_jenis_aset
+> ```
+>
+> Bila proses test dihentikan (SIGTERM / exit 143), hasilnya **bukan** lulus —
+> ulangi file yang terpengaruh dan nyatakan suite penuh belum dijalankan.
 
 Coverage satu file (untuk audit gap, tanpa menjalankan seluruh suite):
 
@@ -33,7 +46,8 @@ mem-parse Clover XML dan keluar `exit 1` bila ada satu file di bawah ambang.
 
 > **Gate butuh driver coverage.** Tanpa Xdebug atau PCOV, `composer test-coverage`
 > gagal dengan "No code coverage driver available". Itu masalah environment,
-> bukan kode — pasang driver-nya dulu. `composer test` tetap jalan tanpa driver.
+> bukan kode — pasang driver-nya dulu (lokal ini: `pcov`). `composer test` tetap
+> jalan tanpa driver.
 
 ## 2. Fondasi
 
@@ -56,7 +70,7 @@ mem-parse Clover XML dan keluar `exit 1` bila ada satu file di bawah ambang.
   (`AcuanController::defaultBulan(?int)`, `DashboardController::bulanLapor(?int)`)
   agar deterministik tanpa mengunci jam sistem.
 
-## 3. Matriks Cakupan (112 Feature + 4 Unit, termasuk 36 file BHP)
+## 3. Matriks Cakupan (121 Feature + 4 Unit, termasuk 42 file BHP)
 
 | File | Menjamin |
 |------|----------|
@@ -83,11 +97,12 @@ mem-parse Clover XML dan keluar `exit 1` bila ada satu file di bawah ambang.
 | `PasswordExpiryTest` | Intersep 90 hari, dedicated page, kompleksitas, akses dashboard setelah password diperbarui |
 | `TurnstileLoginTest` | Login dengan/without Turnstile sesuai env, penolakan Cloudflare, gagal koneksi, memo siteverify (token sekali pakai) |
 | `KodeBarangTest` / `KodeBarangImportTest` | CRUD backend + leaf-search + import 5 kolom `.xlsx/.xls` |
+| `KodeBarangSeederTest` | Katalog bundled `database/data/kode_barang.sql.gz` memuat seluruh kode legacy, seeder idempoten (tidak menggandakan baris), autocomplete kode leaf menemukan hasil dari katalog |
 | `MigrasiLegacyTest` | 77 sekolah, 717 acuan, 490 SPJ, 42 realisasi, 13 kunci, users, katalog |
 | `SekolahFlowFixTest` | Regresi alur sekolah |
 | Unit: `FortifyActionsTest`, `ModelRelationsTest`, `ProvidersTest`, `TerbilangTest` | Action reset/update, relasi & accessor `is_realisasi`, gate super_admin, `Terbilang::angka`/tanggal, `RentangRegister` menggabung nomor berurutan |
 
-### Distribusi BHP (37 file, 505 kasus)
+### Distribusi BHP (42 file, 464 kasus)
 | File | Menjamin |
 |------|----------|
 | `BhpDomainBoundaryTest` | Pemisahan domain: tidak ada tabel/model/route BM yang tercampur BHP (dan sebaliknya); `sumber_dana` invalid di middleware → 422 (fail-closed), default BOS bila kosong, state sumber dana kembali setelah request, `availablePeriods` saldo awal hanya menampilkan periode sumber dana aktif |
@@ -125,6 +140,8 @@ mem-parse Clover XML dan keluar `exit 1` bila ada satu file di bawah ambang.
 | `BhpFifoPengeluaranTest` | **Penilaian FIFO**: pengeluaran 15 unit dari layer 10@1.000 + 10@2.000 bernilai 20.000 (bukan harga master), dua baris barang sama memakai satu rantai FIFO, nilai persediaan = sisa layer, nilai tersimpan tidak berubah setelah penerimaan baru |
 | `BhpLaporanKonsistensiTest` | **Konsistensi input→output**: harga master di-snapshot saat pengajuan dan muncul di buku pengeluaran, baris lama tanpa harga memakai fallback master, default rentang rekonsiliasi = bulan laporan (stok = tutup bulan), rekonsiliasi memakai titimangsa saat BAST kosong dan tanggal input saat tanggal pengajuan kosong, transaksi bertanggal masa depan tidak menambah stok/buku, baris disetujui 0 tidak masuk buku/kartu/rekonsiliasi, export stok & pengeluaran membawa kolom nilai |
 | `BhpDokumenSnapshotPeriodeTest` | **Snapshot dokumen mengikuti tanggal dokumen**: stok opname bertanggal lampau memakai posisi stok tanggal itu dan tidak berubah setelah approval baru, buku pengeluaran/penyaluran bertanggal lampau hanya memuat bulan itu, kolom nilai memakai harga terakhir, `nomor_pengajuan` terisi nomor Nota Permintaan saat approval (fallback lookup untuk data lama, bukan UUID), pejabat mengikuti tanggal pengajuan, stok opname pertengahan bulan tidak memuat transaksi setelah tanggal dokumen |
+| `BhpDokumenOutputTest` | **Reprint dokumen stabil**: Surat Permintaan memakai snapshot stok saat dokumen dibuat (dua baris barang sama memakai stok sebelum keluar), tidak berubah setelah penerimaan backdated, buku lama tanpa `payload.items` diisi sekali saat render, BAST/BAP tidak mencetak baris `jumlah_disetujui = 0` |
+| `BhpMoneyClosureTest` | **Uang tutup buku**: selisih penerimaan − pengeluaran = nilai persediaan akhir semester untuk BOS & BOPD, harga satuan stok = nilai / fisik nyata (bukan harga master), over-issue tidak mencetak nilai negatif |
 | `BhpStokAgregasiBarisTest` | **Regresi oversell multi-baris**: satu barang di beberapa baris dihitung total saat submit dan approve (6+6 dari stok 10 ditolak, 4+6 lolos), approval kedua tidak membuat dokumen ganda |
 | `BhpAlurBersamaanTest` | Kontrak state di dalam transaksi: dua submit tidak oversell, submit ulang ditolak, reject setelah approve ditolak tanpa mengubah stok, approve kedua rollback penuh (status/reservasi/dokumen), `generateTambahan` idempotent, nomor dokumen unik per bulan, approval gagal tidak meninggalkan reservasi terbuka |
 | `BhpDokumenIsolasiTest` | Dokumen lintas sekolah 403, dokumen BOPD tidak bisa dicetak lewat URL BOS (404), dokumen milik pengajuan lain 404 |

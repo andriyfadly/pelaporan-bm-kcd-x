@@ -625,6 +625,10 @@ export default function Index({ baris, ruangList, pegawaiList, bulanList, tahunL
                             <SearchInput id="cari-opsi-pegawai" value={cariPegawai} onChange={setCariPegawai} placeholder="Cari nama pegawai dalam dropdown" debounceMs={0} />
                         </FieldLabel>
                     </div>
+                    <p className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-600">
+                        <span className="inline-block h-3 w-3 rounded-sm bg-emerald-200" aria-hidden="true" />
+                        Baris berlatar hijau + badge <span className="rounded bg-emerald-600 px-1.5 py-0.5 font-semibold text-white">Disalurkan</span> berarti unit sudah ditempatkan; lokasi dan penerima terkunci.
+                    </p>
                 </section>
 
                 {peringatan && (
@@ -645,7 +649,16 @@ export default function Index({ baris, ruangList, pegawaiList, bulanList, tahunL
                             {baris.map((b, index) => {
                                 const nilai = nilaiBaris(b);
                                 return (
-                                    <li key={b.id} className={`space-y-3 p-4 ${index % 2 === 0 ? 'bg-white' : 'bg-slate-50'}`}>
+                                    <li
+                                        key={b.id}
+                                        className={`space-y-3 border-l-4 p-4 ${
+                                            b.sudah_disalurkan
+                                                ? 'border-l-emerald-600 bg-emerald-100'
+                                                : index % 2 === 0
+                                                  ? 'border-l-transparent bg-white'
+                                                  : 'border-l-transparent bg-slate-50'
+                                        }`}
+                                    >
                                         <div className="flex items-start justify-between gap-2">
                                             {modePilih && (
                                                 <input
@@ -660,6 +673,11 @@ export default function Index({ baris, ruangList, pegawaiList, bulanList, tahunL
                                             <div className="min-w-0">
                                                 <p className="truncate text-sm font-bold text-slate-800">{b.nama_barang ?? '-'}</p>
                                                 <p className="text-xs text-slate-500">{b.merk_tipe ?? '-'} · {b.kode_barang}</p>
+                                                {b.sudah_disalurkan && (
+                                                    <span className="mt-1 inline-block rounded-full bg-emerald-600 px-2 py-0.5 text-xs font-semibold text-white">
+                                                        Sudah Disalurkan
+                                                    </span>
+                                                )}
                                             </div>
                                             <span className="shrink-0 rounded-full border border-slate-200 px-2 py-0.5 font-mono text-xs text-slate-600">
                                                 {b.nomor_register}
@@ -824,9 +842,24 @@ export default function Index({ baris, ruangList, pegawaiList, bulanList, tahunL
                                                     <td colSpan={modePilih ? 17 : 16} className="p-0" />
                                                 </tr>
                                             )}
-                                            <tr className={`text-slate-700 ${index % 2 === 0 ? 'bg-white' : 'bg-slate-50'}`}>
-                                                <td className="border border-slate-100 px-2 py-2 text-center">{index + 1}</td>
-                                                <td className="border border-slate-100 px-2 py-2">{b.nama_barang ?? '-'}</td>
+                                            <tr
+                                                className={`text-slate-700 ${
+                                                    b.sudah_disalurkan
+                                                        ? 'bg-emerald-100'
+                                                        : index % 2 === 0
+                                                          ? 'bg-white'
+                                                          : 'bg-slate-50'
+                                                }`}
+                                            >
+                                                <td className={`border border-slate-100 px-2 py-2 text-center ${b.sudah_disalurkan ? 'border-l-4 border-l-emerald-600 bg-emerald-200/60 font-bold text-emerald-900' : ''}`}>{index + 1}</td>
+                                                <td className="border border-slate-100 px-2 py-2">
+                                                    {b.nama_barang ?? '-'}
+                                                    {b.sudah_disalurkan && (
+                                                        <span className="ml-1.5 inline-block rounded-full bg-emerald-100 px-1.5 py-0.5 text-xs font-semibold text-emerald-800">
+                                                            Sudah Disalurkan
+                                                        </span>
+                                                    )}
+                                                </td>
                                                 <td className="border border-slate-100 px-2 py-2">{b.merk_tipe ?? '-'}</td>
                                                 <td className="border border-slate-100 px-2 py-2 font-mono">{b.kode_barang}</td>
                                                 <td className="border border-slate-100 px-2 py-2 text-center">{b.hari_perolehan ?? '-'}</td>
@@ -891,6 +924,14 @@ export default function Index({ baris, ruangList, pegawaiList, bulanList, tahunL
                                                     {b.nomor_register}
                                                     <span className={`ml-1 inline-block rounded px-1.5 py-0.5 font-sans font-semibold ${warnaKondisi[b.kondisi]}`} title="Kondisi fisik unit">{b.kondisi}</span>
                                                     {paketBaris(b) !== null && <span className="ml-1 text-emerald-700">({paketBaris(b)})</span>}
+                                                    {b.sudah_disalurkan && (
+                                                        <span
+                                                            className="ml-1 inline-block rounded bg-emerald-600 px-1.5 py-0.5 font-sans font-semibold text-white"
+                                                            title="Unit sudah ditempatkan; lokasi dan penerima terkunci"
+                                                        >
+                                                            Disalurkan
+                                                        </span>
+                                                    )}
                                                 </td>
                                                 <td className="border border-slate-100 px-2 py-2">
                                                     <input

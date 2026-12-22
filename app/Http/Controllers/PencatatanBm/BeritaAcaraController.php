@@ -38,7 +38,6 @@ class BeritaAcaraController extends Controller
 
         return Inertia::render('PencatatanBm/BeritaAcara/Index', [
             'daftar' => $daftar,
-            'kodeBast' => $sekolahId ? (string) Sekolah::whereKey($sekolahId)->value('kode_bast') : '',
             'total' => count($daftar),
             'search' => $search,
             'canCetak' => $request->user()->can('cetak-inventaris-bm'),

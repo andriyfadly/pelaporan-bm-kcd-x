@@ -55,10 +55,11 @@ class PencatatanBmParityTest extends TestCase
                 'No', 'Kode / No. Reg', 'Nama Barang', 'Merk & Tipe', 'Thn Pengadaan',
                 'Penerima & Lokasi', 'Vol Salur', 'Harga Satuan', 'Aksi',
             ]],
-            // rekapan_ba.php:89-99.
+            // rekapan_ba.php:89-99 — kolom terakhir berisi status, bukan aksi:
+            // nomor terbit otomatis sehingga tidak ada `Input No`/`Edit No`.
             'rekapan ba' => ['BeritaAcara/Index.tsx', [
                 'No', 'No Urut', 'Nomor Surat Lengkap', 'Nama Barang', 'No. Reg',
-                'Kondisi Barang', 'Penerima', 'Tanggal BA', 'Aksi',
+                'Kondisi Barang', 'Penerima', 'Tanggal BA', 'Status',
             ]],
             // data_pengguna.php:157-164 — tabel aset per pegawai.
             'data pengguna' => ['Pengguna/Index.tsx', [
@@ -93,25 +94,28 @@ class PencatatanBmParityTest extends TestCase
                 'Total Barang (Unit)', 'Kondisi Baik', 'Rusak Ringan', 'Rusak Berat', 'Barang Hilang',
             ]],
             // import_barang.php:648-712 (modal manual) dan :734-770 (modal edit).
+            // `Jenis Aset` adalah tambahan aplikasi ini (acuan tidak punya field
+            // itu); dicatat sebagai selisih disengaja di `parity-pencatatan-bm.md` §2.
             'inventaris' => ['Inventaris/Index.tsx', [
                 'Preview Foto', 'Upload Foto Barang', 'No. Register (Otomatis)', 'No. Identitas',
                 'Kode Barang / Cari Nama Barang', 'Nama Jenis Barang (Otomatis dari Kode Barang)',
+                'Jenis Aset (Otomatis dari Kode Barang)',
                 'Merek / Type', 'Bahan / Material', 'Volume', 'Satuan', 'Keadaan Barang',
                 'Harga Satuan (Rp)', 'Keterangan', 'Asal Usul Perolehan', 'Tanggal Perolehan',
                 'No. Register Saat Ini', 'Nama Jenis Barang (otomatis dari kode barang)',
+                'Jenis Aset (otomatis dari kode barang)',
             ]],
             // buku_salur.php:2199-2284, :2327-2342 — label modal dan kolom isian.
             'buku penyaluran' => ['Penyaluran/Index.tsx', [
                 'History BAST', 'History FAKTA', 'Nomor Surat', 'Tanggal',
                 'Nama Penerima', 'Ruangan', 'Lokasi', 'Dibuat:',
             ]],
-            // pengembalian.php:238-262 — label modal generate BA.
+            // pengembalian.php:238-262 — label modal generate BA, ditambah nomor otomatis.
             'pengembalian' => ['Pengembalian/Index.tsx', [
+                'Nomor Berita Acara (Otomatis)',
                 'Metode Pengembalian:', 'Ketik No. Unit Yang Rusak/Kembali:',
                 'Kondisi Barang Saat Dikembalikan:', 'Keterangan Tambahan:',
             ]],
-            // rekapan_ba.php:208-232 — kolom modal nomor urut.
-            'rekapan ba' => ['BeritaAcara/Index.tsx', ['Nomor Urut Surat', 'Kode Klasifikasi Internal (Readonly)']],
             // data_pengguna.php:136-146 — modal dokumen per grup pegawai.
             'data pengguna' => ['Pengguna/Index.tsx', ['Nomor Surat', 'Tanggal Surat']],
             // cetak_label.php:383-401 — filter dan sakel "pilih semua".
@@ -167,7 +171,7 @@ class PencatatanBmParityTest extends TestCase
             'pengembalian' => ['Pengembalian/Index.tsx', ['Batal', 'Cetak & Proses', 'Kembalikan']],
             // rekapan_ba.php:78 (ekspor), :176-190 (aksi baris), :247-252 (modal).
             'rekapan ba' => ['BeritaAcara/Index.tsx', [
-                'Export ke Excel (.xlsx)', 'Selesai', 'Edit No', 'Input No', 'Batal', 'Simpan Nomor',
+                'Export ke Excel (.xlsx)', 'Selesai',
             ]],
             // data_pengguna.php:74,146.
             'data pengguna' => ['Pengguna/Index.tsx', ['Cetak PDF Sensus', 'Cetak Dokumen', 'Batal']],

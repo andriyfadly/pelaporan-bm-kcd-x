@@ -163,7 +163,7 @@ export default function Edit({ sekolah, sekolahOptions, sekolahTerpilih }: Props
                     <h2 className="text-sm font-bold uppercase tracking-wide text-slate-500">Preview Kop</h2>
                     <div className="mt-3 rounded-xl border border-slate-200 bg-slate-50 p-4 text-center">
                         <div className="text-xs font-bold uppercase tracking-wide text-slate-700">
-                            PEMERINTAH DAERAH PROVINSI JAWA BARAT
+                            PEMERINTAH PROVINSI JAWA BARAT
                         </div>
                         <div className="text-xs font-bold uppercase tracking-wide text-slate-700">DINAS PENDIDIKAN</div>
                         <div className="text-xs font-bold uppercase tracking-wide text-slate-700">

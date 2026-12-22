@@ -454,6 +454,7 @@ Cek daftar ini sebelum membuat komponen baru:
 | `SearchInput.tsx` | Pencarian live dengan tombol clear |
 | `CardStat.tsx` | Kartu metrik dashboard |
 | `StatusBadge.tsx` | Badge status laporan dinas |
+| `SekolahFilter.tsx` | Select sekolah native untuk admin KCD (mengembalikan `null` bila opsi kosong, jadi tidak muncul untuk operator) |
 
 ### Utilitas format
 
@@ -462,8 +463,12 @@ Cek daftar ini sebelum membuat komponen baru:
 | Fungsi | Keluaran | Pakai untuk |
 |---|---|---|
 | `formatRupiah(n)` | `Rp 55.000` | nominal |
+| `formatAngka(n)` | `55.000` (`0` → kosong) | nominal tanpa prefix, kolom sempit |
 | `formatTanggal(v)` | `2026-06-25` | nilai `<input type="date">` |
 | `formatTanggalTabel(v)` | `25-06-2026` | kolom tabel & kartu, sama dengan PDF |
+| `formatTanggalIndonesia(v)` | `25 Juni 2026` | teks/dokumen tanpa nama hari |
+| `formatTanggalLengkap(v)` | `Kamis, 25 Juni 2026` | riwayat & detail unit |
+| `formatTanggalWaktu(v)` | `25 Jun 2026 - 14:30 WIB` | waktu log/aktivitas (zona `Asia/Jakarta` eksplisit) |
 | `tanggalHariIni()` | `YYYY-MM-DD` lokal | default tanggal form |
 | `BULAN_LIST`, `getNamaBulan(n)` | `Januari`… | filter periode |
 
@@ -538,13 +543,22 @@ default seeder (hanya berlaku pada instalasi baru).
 
 ## 6. Verifikasi Sebelum Commit
 
-Jalankan berurutan; jangan mengaku selesai tanpa output yang mendukung:
+Saat iterasi revisi, **jangan** menjalankan seluruh suite berulang kali — suite
+penuh ±5 menit dan coverage ±10 menit. Uji hanya file yang tersentuh:
 
 ```bash
-composer analyse                                   # Larastan level 5, 0 error
-npx tsc --noEmit                                   # 0 error
+php artisan test --compact tests/Feature/<FileTerkait>Test.php
+php artisan test --compact --filter=nama_kasus
+```
+
+Jalankan berurutan **sebelum commit**; jangan mengaku selesai tanpa output yang
+mendukung:
+
+```bash
 vendor/bin/pint --dirty --format agent             # formatting PHP
-php artisan test --compact                         # seluruh suite
+npx tsc --noEmit                                   # 0 error
+composer analyse                                   # Larastan level 5, 0 error
+php artisan test --compact                         # seluruh suite (sekali, di akhir)
 npm run build                                      # manifest Vite valid
 ```
 
@@ -553,7 +567,12 @@ tidak ada horizontal scroll, tidak ada target sentuh < 24px, dan daftar kartu
 muncul di bawah `md`.
 
 Coverage: `composer test-coverage` menegakkan total **dan per file** ≥ 80%.
-Menambah cabang logika baru berarti menambah test, bukan menurunkan gate.
+Jalankan sekali sebelum merge, bukan tiap revisi. Menambah cabang logika baru
+berarti menambah test, bukan menurunkan gate.
+
+Bila suite penuh dihentikan di tengah jalan (SIGTERM), **jangan** menganggapnya
+lulus — ulangi per file yang terpengaruh, dan catat bahwa full suite belum
+dijalankan pada commit tersebut.
 
 ## 7. Deployment
 
@@ -580,9 +599,12 @@ Aturan yang sudah tercatat (jangan diduplikasi di sini):
 
 | Area | File |
 |---|---|
+| Semua file (verifikasi & cara jalankan test) | `.ai/rules/verification.md` |
 | Semua file (deployment) | `.ai/rules/deployment.md` |
 | `tests/**`, `phpunit.xml` | `.ai/rules/general.md`, `.ai/rules/tests.md` |
 | `app/Http/Controllers/PelaporanBm/**` | `.ai/rules/pelaporan-bm.md` |
+| `app/Http/Controllers/PencatatanBm/**`, `app/Services/PencatatanBm/**`, `resources/js/Pages/PencatatanBm/**` | `.ai/rules/pencatatan-bm.md` |
+| `app/Models/**` | `.ai/rules/models.md` |
 
 Aturan baru yang tahan lama (keputusan, jebakan non-obvious, batasan tetap)
 dicatat dengan **`record-rule`**, bukan dengan memory pribadi agent — hanya

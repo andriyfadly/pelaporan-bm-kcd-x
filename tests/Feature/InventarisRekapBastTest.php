@@ -216,7 +216,6 @@ class InventarisRekapBastTest extends TestCase
                 // Acuan menerjemahkan rincian kondisi ke teks
                 // (`rekapan_ba.php:113-121`); sentinel '-' tampil '-'.
                 ->where('daftar.0.kondisi', 'Baik')
-                ->where('kodeBast', 'AR.03.05-CADISDIK.WIL-X')
                 ->where('total', 1));
     }
 

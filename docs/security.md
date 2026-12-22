@@ -5,6 +5,13 @@
 
 ## 1. Matriks RBAC (aktual, 32 permission + 5 role)
 
+Rincian 32 permission: **8** Pelaporan BM + **10** Pencatatan BM + **11**
+Distribusi BHP, ditambah **3** lintas domain (`kelola-user`,
+`lihat-log-aktivitas`, `kelola-master-data-sekolah`). Dua yang pertama muncul di
+tabel Pelaporan BM karena dipakai bersama; `kelola-master-data-sekolah` menjaga
+`/master-data/profil-sekolah` dan `/master-data/kode-sekolah`
+(`docs/api.md` §2.I).
+
 ### Pelaporan BM (10 permission)
 
 | Kemampuan | super_admin | admin_kcd | operator/bendahara |
@@ -260,5 +267,5 @@ Rute log error (`/admin/log-error` via opcodesio/log-viewer): `role:super_admin`
 - [ ] `TURNSTILE_ENABLED=true` + key valid; HTTPS + cookie secure
 - [ ] `composer audit` bersih; `npm audit` ditinjau
 - [ ] Backup DB terjadwal & pernah diuji restore
-- [x] Test regresi: `php artisan test --compact` (1234 test lulus, 6 skipped, 8258 assertion), `npx tsc --noEmit`, Pint
+- [x] Test regresi: `php artisan test --compact` (1303 test lulus, 6 skipped, 9056 assertion), `npx tsc --noEmit`, Pint
 - [ ] `composer test-coverage` tetap wajib dijalankan sebagai gate coverage sebelum merge

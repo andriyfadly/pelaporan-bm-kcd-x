@@ -590,6 +590,7 @@ class InventarisPendaftaranTest extends TestCase
         KodeBarang::create([
             'kode_barang' => '1.3.2.10.01',
             'uraian' => 'Komputer Unit Induk',
+            'jenis_aset' => 'KOMPUTER',
             'satuan' => 'Unit',
         ]);
         KodeBarang::create([
@@ -615,7 +616,7 @@ class InventarisPendaftaranTest extends TestCase
             ->getJson(route('pencatatan-bm.inventaris.cari-kode-barang', ['q' => '1.3.2.10']))
             ->assertOk()
             ->assertJsonFragment(['kode_barang' => '1.3.2.10.01.02.003', 'uraian' => 'Notebook', 'satuan' => 'Unit'])
-            ->assertJsonFragment(['kode_barang' => '1.3.2.10.01', 'uraian' => 'Komputer Unit Induk', 'satuan' => 'Unit'])
+            ->assertJsonFragment(['kode_barang' => '1.3.2.10.01', 'uraian' => 'Komputer Unit Induk', 'jenis_aset' => 'KOMPUTER', 'satuan' => 'Unit'])
             ->assertJsonMissing(['kode_barang' => '1.3.2.10..']);
 
         // Pencarian berdasarkan nama barang (case-insensitive)

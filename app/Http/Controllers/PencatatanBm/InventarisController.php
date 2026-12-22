@@ -304,6 +304,21 @@ class InventarisController extends Controller
             'nilai_perolehan_unit' => (float) ($validated['nilai_perolehan_unit'] ?? $validated['harga_satuan'] ?? 0),
         ];
 
+        // `jenis_aset` selalu diturunkan dari katalog, bukan dari input klien.
+        // Kode berganti = ikuti katalog apa adanya (termasuk NULL bila kode di
+        // luar katalog, supaya nilai lama tidak tertinggal). Kode sama tapi unit
+        // lama kosong = isi dari katalog agar baris hasil impor/sinkronisasi ikut
+        // lengkap saat diedit.
+        if ($validated['kode_barang'] !== $unit->kode_barang) {
+            $atribut['jenis_aset'] = KodeBarang::where('kode_barang', $validated['kode_barang'])->value('jenis_aset');
+        } elseif (blank($unit->jenis_aset)) {
+            $jenisAsetKatalog = KodeBarang::where('kode_barang', $validated['kode_barang'])->value('jenis_aset');
+
+            if (filled($jenisAsetKatalog)) {
+                $atribut['jenis_aset'] = $jenisAsetKatalog;
+            }
+        }
+
         DB::transaction(function () use ($unit, $targetIds, $atribut, $kondisiBaru, $validated, $tanggal, $volumeBaru, $request): void {
             Sekolah::whereKey($unit->sekolah_id)->lockForUpdate()->firstOrFail();
             $terkunciList = InventarisUnit::query()
@@ -570,7 +585,7 @@ class InventarisController extends Controller
             ->where('kode_barang', 'not like', '%.')
             ->orderBy('kode_barang')
             ->limit(100)
-            ->get(['kode_barang', 'uraian', 'satuan']);
+            ->get(['kode_barang', 'uraian', 'jenis_aset', 'satuan']);
 
         return response()->json($results);
     }
@@ -712,6 +727,7 @@ class InventarisController extends Controller
             'volume' => $run->count(),
             'kode_barang' => $pertama->kode_barang,
             'nama_barang' => $pertama->nama_barang,
+            'jenis_aset' => $pertama->jenis_aset,
             'merk_tipe' => $pertama->merk_tipe,
             'bahan' => $pertama->bahan,
             'foto_path' => $fotoPath,

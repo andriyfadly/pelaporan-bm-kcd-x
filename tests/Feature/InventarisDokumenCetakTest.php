@@ -103,7 +103,7 @@ class InventarisDokumenCetakTest extends TestCase
             'opsi' => ['tanggal' => now()],
         ])->render();
 
-        $this->assertStringContainsString('PEMERINTAH DAERAH PROVINSI JAWA BARAT', $html);
+        $this->assertStringContainsString('PEMERINTAH PROVINSI JAWA BARAT', $html);
         $this->assertStringContainsString('KARTU INVENTARIS RUANGAN (KIR)', $html);
     }
 

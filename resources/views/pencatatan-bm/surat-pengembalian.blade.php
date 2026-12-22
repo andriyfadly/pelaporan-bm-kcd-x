@@ -95,26 +95,22 @@
     </tr>
 </table>
 
+@php
+    // Kota surat mengikuti profil sekolah, bukan konstanta. Fallback lama
+    // menulis 'Cirebon' hardcoded sehingga sekolah tanpa `kota_kab` mencetak
+    // kota yang salah di surat resmi; sekarang kota kosong hanya dihilangkan.
+    $kotaSurat = preg_replace(
+        '/^(Kota|Kabupaten)\s+/i',
+        '',
+        ucwords(mb_strtolower(trim((string) ($sekolah['kota_kab'] ?? '')))),
+    );
+@endphp
 <table style="width: 100%; border-collapse: collapse; margin-top: 10px;">
     <tr>
         <td style="width: 45%;"></td>
         <td style="width: 55%;">
-            {{-- Acuan memisahkan kota dan tanggal menjadi dua baris berlabel
-                 (`surat_permohonan_kembali.php:277-282`). --}}
-            <table style="width: 100%; font-size: 11pt; line-height: 1.5;">
-                <tr>
-                    <td style="width: 42%;">Dikeluarkan di</td>
-                    <td style="width: 5%;">:</td>
-                    <td style="width: 53%;">{{ $sekolah['kota_kab'] ?? '-' }}</td>
-                </tr>
-                <tr>
-                    <td>Pada tanggal</td>
-                    <td>:</td>
-                    <td>{{ $tanggal?->translatedFormat('j F Y') ?? '-' }}</td>
-                </tr>
-            </table>
-            <div style="height: 6mm;"></div>
             <div style="text-align: center;">
+                {{ $kotaSurat !== '' ? $kotaSurat.', ' : '' }}{{ $tanggal?->translatedFormat('j F Y') ?? '-' }}<br>
                 <b>KEPALA SEKOLAH</b><br>
                 <b>{{ mb_strtoupper($namaSekolah) }}</b>
                 <div style="height: 23mm;"></div>

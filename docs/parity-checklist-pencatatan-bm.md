@@ -36,8 +36,9 @@ Aturan:
    ubah penanda di sini. Jangan hapus butir.
 
 Test yang membaca source/xlsx acuan (`PencatatanBmParityTest`) otomatis
-skip bila checkout `../pencatatan-bm-kcd-x` tidak tersedia. Jalankan dengan
-checkout acuan untuk hasil penuh: 52 passed (341 assertions), tanpa skip.
+skip bila checkout `../pencatatan-bm-kcd-x` tidak tersedia. Tanpa checkout
+acuan hasilnya 45 passed + 6 skipped (245 assertions, 51 kasus); dengan checkout
+acuan seluruh 51 kasus berjalan tanpa skip.
 
 ## 2. Status Ringkas
 
@@ -126,8 +127,8 @@ kontrol < 24 px (label/checkbox diperiksa sebagai satu target).
 |U-07|Buku Penyaluran|Header 2 tingkat: 9 grup/16 kolom default, 17 saat mode `Pilih`; zebra, badge kondisi, BAST biru/polos, pencarian ruang/penerima|`[x]`|`PencatatanBmParityTest`, `InventarisDokumenCetakTest`|
 |U-08|Buku Penyaluran|Urutan tombol `REKAP PENYALURAN PDF` lalu `SIMPAN DATA` (kiri → kanan)|`[x]`|`test_urutan_tombol_buku_penyaluran_mengikuti_acuan`|
 |U-09|Buku Penyaluran|History BAST/Pakta per unit, generate ulang butuh pengembalian|`[x]`|`InventarisDocumentTest`|
-|U-10|Pengembalian|Satu unit memakai semua; sebagian hanya banyak unit; tanggal salur; history + unduh ulang|`[x]`|`InventarisReturnTest`|
-|U-11|Rekapan BA|Kolom, modal nomor, aksi `Edit No`/`Input No`/`Selesai`, tombol `Export ke Excel (.xlsx)`|`[x]`|`PencatatanBmParityTest`, `InventarisRekapBastTest`|
+|U-10|Pengembalian|Satu unit memakai semua; sebagian hanya banyak unit; tanggal salur; history + unduh ulang; modal menampilkan nomor BA otomatis + galat kode klasifikasi|`[x]`|`InventarisReturnTest`, `InventarisNomorDokumenTest`|
+|U-11|Rekapan BA|Kolom, status `Selesai`, tombol `Export ke Excel (.xlsx)`; tanpa aksi input/edit nomor manual|`[x]`|`PencatatanBmParityTest`, `InventarisRekapBastTest`|
 |U-12|Data Pengguna|8 kolom, grup pegawai A–Z, satu baris per transaksi, modal nomor/tanggal surat, dua tombol cetak|`[x]`|`InventarisDashboardPenggunaTest`|
 |U-13|Labeling|Panel cari + tahun + `Pilih Semua yang Tampil` + `Kembali` + `Cetak Label Terpilih`; preview kotak label|`[x]`|`PencatatanBmParityTest`, `InventarisLabelTest`|
 |U-14|Buku Inventaris|`Tanggal Laporan`, `Tahun Perolehan`, blok penanda tangan, `GENERATE LAPORAN PDF` (tab baru)|`[x]`|`InventarisDokumenCetakTest`|
@@ -166,7 +167,7 @@ Diperiksa pada aplikasi berjalan (`/pencatatan-bm`), bukan hanya test:
 |F-05|Salur massal|Satu request = satu rentang/satu unit; gagal satu = rollback|`[x]`|`InventarisPenyaluranMassalTest`|
 |F-06|Reset massal|Koreksi, bukan `DELETE`; unit `dikembalikan` ditolak|`[x]`|`InventarisPenyaluranMassalTest`|
 |F-07|Pengembalian|Unit/rentang, BA pengembalian, nomor otomatis, snapshot pejabat|`[x]`|`InventarisReturnTest`, `InventarisSnapshotPejabatTest`|
-|F-08|Rekapan BA|Isi/ubah/batalkan nomor, serial tidak dipakai ulang, export mengikuti filter|`[x]`|`InventarisBeritaAcaraTest`, `InventarisRekapBastTest`|
+|F-08|Rekapan BA|Endpoint `PUT`/`DELETE berita-acara/{dokumen}` (koreksi/batal nomor audit) tetap ada dan teruji; **UI hanya-baca** — tidak ada tombol input/edit nomor. Serial tidak dipakai ulang, export mengikuti filter|`[x]`|`InventarisBeritaAcaraTest`, `InventarisRekapBastTest`|
 |F-09|Register|Susun ulang kronologis per `kode_barang`+`tahun`; `DIHAPUS_*` dikecualikan; dokumen lama snapshot|`[x]`|`InventarisRegisterKronologisTest`, `InventarisRegisterConcurrencyTest`|
 |F-10|Sinkronisasi|Realisasi `disetujui` → unit, idempoten|`[x]`|`InventarisSyncTest`|
 |F-11|Mutasi|Salur/mutasi/koreksi lewat satu jalur histori|`[x]`|`InventarisMutationTest`|
@@ -189,7 +190,7 @@ Diperiksa pada aplikasi berjalan (`/pencatatan-bm`), bukan hanya test:
 |B-07|Tidak ada `confirm()` browser; destruktif lewat `ConfirmDialog`|`[x]`|`PencatatanBmUiKontrakTest`|
 |B-08|Nama berkas & mode kirim per dokumen|`[x]`|§7, §8|
 |B-09|Semua route cetak diuji 302/200 + tipe berkas|`[x]`|`InventarisDokumenCetakTest`, `InventarisRekapBastTest`|
-|B-10|Suite hijau di SQLite dan PostgreSQL untuk query ber-lock|`[x]`|`php artisan test --configuration=phpunit.pgsql.xml` (1.303 passed, 6 skipped). Perbaikan: tiebreak `kode_barang`+`id` pada urutan Buku Penyaluran|
+|B-10|Suite hijau di SQLite dan PostgreSQL untuk query ber-lock|`[x]`|`php artisan test --configuration=phpunit.pgsql.xml` hijau di `kcd_x_superapps_test`. Perbaikan: tiebreak `kode_barang`+`id` pada urutan Buku Penyaluran|
 
 ## 7. Ceklis Cetak PDF — Wajib 100%
 
@@ -230,6 +231,7 @@ Aturan umum (berlaku semua dokumen):
 |PDF-FAKTA-02|Nama berkas `FAKTA_PDF_{...}.pdf`|`[x]`|`namaFileDokumen`|
 |PDF-FAKTA-03|Mode `download()`|`[x]`|`test_pdf_dokumen_tersimpan_tetap_attachment`|
 |PDF-FAKTA-04|Render visual tanpa baris yatim|`[x]`|`InventarisPdfGoldenTest`|
+|PDF-FAKTA-05|Baris `Nomor: {serial}/{kode}` di bawah judul (koreksi 2026-12-22; acuan tanpa nomor)|`[x]`|`InventarisDokumenNarasiTest::test_fakta_integritas_memuat_nomor_hasil_generate`|
 
 ### 7.3 BA Pengembalian — `cetak_pengembalian.php`
 

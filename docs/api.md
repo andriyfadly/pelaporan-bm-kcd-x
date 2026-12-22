@@ -17,22 +17,23 @@ Dokumentasi rute web, controller, middleware, dan format payload data aplikasi.
 
 ## 2. Ringkasan Endpoint
 
-Cakupan dokumen ini terhadap rute terdaftar (`php artisan route:list`, **317
+Cakupan dokumen ini terhadap rute terdaftar (`php artisan route:list`, **330
 entri method+URI**):
 
 | Grup | Rute | Dokumentasi |
 |---|---|---|
 | `/distribusi-bhp` | 169 (65 flat + 52 `bos` + 52 `bopd`) | §2.H — tabel flat; 52×2 rute per-dana dinyatakan sebagai duplikat berprefix, permission sama |
-| `/pencatatan-bm` | 52 entri (45 path unik) | §2.3 + `docs/pencatatan-bm-peta.md` §2 (per halaman) |
+| `/pencatatan-bm` | 54 entri (47 path unik) | §3 + `docs/pencatatan-bm-peta.md` §2 (per halaman) |
 | `/pelaporan-bm` | 32 | §2.A–§2.E2 |
 | `/master-data` | 30 | §2.I |
-| `/admin` | 25 | §2.F2 |
-| **Subtotal domain aplikasi** | **296** | |
+| `/admin` | 24 | §2.F2 |
+| **Subtotal domain aplikasi** | **309** | |
 | `kartu-barang` (publik) | 1 | `docs/pencatatan-bm-peta.md` §2.13 |
 | Vendor/kerangka | 20 | tidak didokumentasikan ulang: Fortify `user/*` (5), `login` (2), `ubah-password` (2), Sanctum `csrf-cookie`, `storage` (2), `logout`, `up`, `_boost`, `_inertia` (2), `dashboard`/`home` (redirect), dan `/` |
+| **Total** | **330** | |
 
-Batas jujur: tabel §2.H mendaftar rute **flat**; 96 rute `bos`/`bopd` adalah
-padanan berprefix dengan controller & permission identik, bukan rute baru
+Batas jujur: tabel §2.H mendaftar rute **flat**; 104 rute `bos`/`bopd` (52 × 2)
+adalah padanan berprefix dengan controller & permission identik, bukan rute baru
 dengan perilaku berbeda.
 
 
@@ -166,8 +167,7 @@ permission granular.
 | GET/POST | `/admin/kode-barang` | — | `KodeBarangController` (katalog pagu) |
 | POST | `/admin/kode-barang/import` | — | throttle 10/menit, 5 kolom `.xlsx/.xls` |
 | DELETE | `/admin/kode-barang/{kodeBarang}` | — | hapus satu kode |
-| GET | `/admin/log-error` | `viewLogViewer` | viewer `opcodesio/log-viewer` (super_admin + admin_kcd) |
-| GET | `/admin/log-error/{view?}` | `viewLogViewer` | `IndexController` — halaman viewer |
+| GET | `/admin/log-error` dan `/admin/log-error/{view?}` | `viewLogViewer` | satu rute dengan parameter opsional — `IndexController` (super_admin + admin_kcd) |
 | GET | `/admin/log-error/api/hosts` | `viewLogViewer` | `HostsController::index` — daftar host log |
 | GET | `/admin/log-error/api/logs` | `viewLogViewer` | `LogsController::index` — daftar berkas log |
 | GET | `/admin/log-error/api/folders` | `viewLogViewer` | `FoldersController::index` |
@@ -189,7 +189,7 @@ gate `viewLogViewer` didefinisikan `AppServiceProvider.php:43` sebagai
 `$user->can('lihat-log-aktivitas')`, jadi efektifnya sama dengan permission itu.
 Rute `/admin/log-error/api/*` berasal dari paket `opcodesio/log-viewer`; nama
 controller-nya sengaja tidak diberi namespace aplikasi. Total rute `admin/*`
-= **25** (`php artisan route:list --path=admin`).
+= **24** (`php artisan route:list --path=admin`).
 
 Fortify menyediakan `POST /logout`, `GET|POST /user/confirm-password`,
 `PUT /user/password`, `PUT /user/profile-information`,
@@ -417,9 +417,11 @@ Tabel rute **per halaman** (termasuk pemetaan controller → halaman Inertia →
 template cetak, dan asal-usul file acuan) ada di
 `docs/pencatatan-bm-peta.md` §2. Bagian ini fokus pada kontrak payload.
 
-Sumber tunggal unit inventaris adalah `pelaporan_bm_realisasi` yang periodenya
-(`sekolah_id`, `bulan_realisasi`, `tahun`) berstatus `disetujui` di
-`pelaporan_bm_kunci_laporan`. Tidak ada jalur input unit manual.
+Unit inventaris terbentuk dari dua jalur: **sinkronisasi** `pelaporan_bm_realisasi`
+yang periodenya (`sekolah_id`, `bulan_realisasi`, `tahun`) berstatus `disetujui`
+di `pelaporan_bm_kunci_laporan`, atau **pendaftaran manual/impor** oleh pemegang
+`kelola-inventaris-bm` (`inventaris_unit.realisasi_id` NULL). Keduanya memakai
+layanan penomoran register yang sama.
 
 `sekolah_id` selalu dari `resolveSekolahId()` (operator dipaksa ke sekolahnya;
 admin tanpa sekolah melihat lintas sekolah). Data sekolah lain dijawab **404**,
@@ -429,7 +431,10 @@ bukan 403, agar UUID sekolah lain tidak membocorkan keberadaan data.
 |---|---|---|---|
 | GET | `/master-data/kode-sekolah` | `KodeSekolahController::index` | `kelola-master-data-sekolah` (daftar lintas sekolah, hanya-baca) |
 | GET | `/pencatatan-bm` | `DashboardController::index` | `lihat-pencatatan-bm` |
+| GET | `/pencatatan-bm/statistik` | `DashboardController::statistik` | `lihat-pencatatan-bm` (JSON ringkasan kartu) |
 | GET | `/pencatatan-bm/kondisi/{kode}` | `DashboardController::rincian` | `lihat-pencatatan-bm` |
+| GET | `/pencatatan-bm/data-barang` | `DataBarangController::index` | `lihat-pencatatan-bm` (konsol `data_barang.php`, tanpa entri sidebar) |
+| PUT | `/pencatatan-bm/data-barang/{unit}` | `DataBarangController::update` | `kelola-inventaris-bm` (hanya `keadaan_perolehan`/`harga_satuan`/`keterangan`) |
 | GET | `/pencatatan-bm/inventaris` | `InventarisController::index` | `lihat-pencatatan-bm` |
 | GET | `/pencatatan-bm/inventaris/register-berikutnya` | `InventarisController::nextRegister` | `kelola-inventaris-bm` (parameter `kode_barang`, `tahun`, `volume`, `tanggal_perolehan`, `bulan_perolehan`; mensimulasikan penyisipan kronologis lalu mengembalikan `register` tunggal atau rentang `003`/`004-006` tanpa menaikkan sequence) |
 | GET | `/pencatatan-bm/inventaris/cari-kode-barang` | `InventarisController::cariKodeBarang` | `kelola-inventaris-bm` + `throttle:120,1` (JSON autocomplete kode leaf `master_data_kode_barang`) |
@@ -437,9 +442,12 @@ bukan 403, agar UUID sekolah lain tidak membocorkan keberadaan data.
 | PUT | `/pencatatan-bm/inventaris/{unit}` | `InventarisController::update` | `kelola-inventaris-bm` |
 | DELETE | `/pencatatan-bm/inventaris/{unit}` | `InventarisController::destroy` | `kelola-inventaris-bm` |
 | POST | `/pencatatan-bm/inventaris-import` | `PendaftaranInventarisController::import` | `kelola-inventaris-bm` (parse 9 kolom, simpan ke session, arahkan ke verifikasi) |
+| POST | `/pencatatan-bm/inventaris-import-langsung` | `PendaftaranInventarisController::importLangsung` | `kelola-inventaris-bm` (jalur `proses_import_langsung.php`: langsung menulis unit tanpa halaman verifikasi) |
 | GET | `/pencatatan-bm/inventaris-import/verifikasi` | `PendaftaranInventarisController::halamanVerifikasi` | `kelola-inventaris-bm` |
+| GET | `/pencatatan-bm/inventaris-import/batalkan` | `PendaftaranInventarisController::batalkanVerifikasi` | `kelola-inventaris-bm` (kosongkan sesi verifikasi) |
 | POST | `/pencatatan-bm/inventaris-import/simpan` | `PendaftaranInventarisController::simpanVerifikasi` | `kelola-inventaris-bm` |
-| GET | `/pencatatan-bm/inventaris-template` | `PendaftaranInventarisController::template` | `kelola-inventaris-bm` |
+| GET | `/pencatatan-bm/inventaris-template` | `PendaftaranInventarisController::template` | `kelola-inventaris-bm` (template 9 kolom) |
+| GET | `/pencatatan-bm/inventaris-template-langsung` | `PendaftaranInventarisController::templateLangsung` | `kelola-inventaris-bm` (template 11 kolom jalur langsung) |
 | GET | `/pencatatan-bm/inventaris/{unit}` | `InventarisController::show` | `lihat-pencatatan-bm` |
 | GET | `/pencatatan-bm/inventaris/{unit}/kartu` | `InventarisController::kartu` | `lihat-pencatatan-bm` |
 | GET | `/kartu-barang/{unit}` | `InventarisController::kartuPublik` | Publik (`throttle:60,1`, tanpa login — tujuan scan QR label) |
@@ -457,10 +465,10 @@ bukan 403, agar UUID sekolah lain tidak membocorkan keberadaan data.
 | GET | `/pencatatan-bm/pengembalian` | `PengembalianController::index` | `lihat-pencatatan-bm` |
 | POST | `/pencatatan-bm/pengembalian` | `PengembalianController::store` | `proses-pengembalian-bm` |
 | GET | `/pencatatan-bm/pengguna` | `DataPenggunaController::index` | `lihat-pencatatan-bm` |
-| GET | `/pencatatan-bm/berita-acara` | `BeritaAcaraController::index` | `cetak-inventaris-bm` |
+| GET | `/pencatatan-bm/berita-acara` | `BeritaAcaraController::index` | `cetak-inventaris-bm` — hanya-baca, tanpa prop `kodeBast` |
 | GET | `/pencatatan-bm/berita-acara/export` | `BeritaAcaraController::export` | `cetak-inventaris-bm` + `throttle:30,1` |
-| PUT | `/pencatatan-bm/berita-acara/{dokumen}` | `BeritaAcaraController::update` | `cetak-inventaris-bm` |
-| DELETE | `/pencatatan-bm/berita-acara/{dokumen}` | `BeritaAcaraController::destroy` | `cetak-inventaris-bm` |
+| PUT | `/pencatatan-bm/berita-acara/{dokumen}` | `BeritaAcaraController::update` | `cetak-inventaris-bm` — koreksi audit, **tidak** dipanggil UI |
+| DELETE | `/pencatatan-bm/berita-acara/{dokumen}` | `BeritaAcaraController::destroy` | `cetak-inventaris-bm` — pembatalan audit, **tidak** dipanggil UI |
 | GET | `/pencatatan-bm/penomoran/{jenis}` | `PenomoranController::pratinjau` | `cetak-inventaris-bm` |
 | GET | `/pencatatan-bm/buku-inventaris` | `DokumenInventarisController::halamanBukuInventaris` | `cetak-inventaris-bm` |
 | GET | `/pencatatan-bm/dokumen` | `DokumenInventarisController::index` | `cetak-inventaris-bm` |

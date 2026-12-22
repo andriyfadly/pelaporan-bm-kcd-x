@@ -58,6 +58,8 @@ interface Props {
     riwayatRingkas: Riwayat[];
     riwayat: Riwayat[];
     kondisiList: Record<string, string>;
+    nomorPengembalianBerikutnya: string | null;
+    nomorPengembalianError: string | null;
     canProsesPengembalian: boolean;
 }
 
@@ -83,7 +85,7 @@ const waktuWib = (nilai: string | null): string => formatTanggalWaktu(nilai);
 const rupiah = (nilai: number): string =>
     new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(nilai);
 
-export default function Index({ baris, riwayatRingkas, riwayat, kondisiList, canProsesPengembalian }: Props) {
+export default function Index({ baris, riwayatRingkas, riwayat, kondisiList, nomorPengembalianBerikutnya, nomorPengembalianError, canProsesPengembalian }: Props) {
     const [target, setTarget] = useState<Baris | null>(null);
     const [mode, setMode] = useState<'semua' | 'sebagian'>('semua');
     const [unitReg, setUnitReg] = useState('');
@@ -477,6 +479,34 @@ export default function Index({ baris, riwayatRingkas, riwayat, kondisiList, can
                             </span>
                         </p>
 
+                        <FieldLabel label="Nomor Berita Acara (Otomatis)" htmlFor="modal-nomor-pengembalian">
+                            <input
+                                id="modal-nomor-pengembalian"
+                                readOnly
+                                value={nomorPengembalianBerikutnya ?? ''}
+                                placeholder="Otomatis"
+                                aria-describedby={nomorPengembalianError ? 'modal-nomor-pengembalian-galat' : undefined}
+                                className={`mt-1 w-full rounded-xl border px-3 py-2 font-mono text-sm ${
+                                    nomorPengembalianError
+                                        ? 'border-rose-300 bg-rose-50 text-rose-700'
+                                        : 'border-slate-200 bg-slate-50 text-slate-500'
+                                }`}
+                            />
+                        </FieldLabel>
+                        {nomorPengembalianError ? (
+                            <p
+                                id="modal-nomor-pengembalian-galat"
+                                role="alert"
+                                className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700"
+                            >
+                                {nomorPengembalianError}
+                            </p>
+                        ) : (
+                            <p className="text-xs text-slate-500">
+                                Nomor ini diterbitkan otomatis saat Anda menekan Cetak &amp; Proses. Serial tidak pernah dipakai ulang.
+                            </p>
+                        )}
+
                         <div className="mt-4 space-y-3">
                             <WajibNote />
 
@@ -564,7 +594,7 @@ export default function Index({ baris, riwayatRingkas, riwayat, kondisiList, can
                             <button
                                 type="button"
                                 onClick={proses}
-                                disabled={prosesModal}
+                                disabled={prosesModal || !nomorPengembalianBerikutnya}
                                 className="inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-blue-600 px-4 text-sm font-bold text-white disabled:opacity-60"
                             >
                                 <FileText className="h-4 w-4" /> {prosesModal ? 'Memproses...' : 'Cetak & Proses'}

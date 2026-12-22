@@ -33,7 +33,7 @@ kode_barang             → master_data_kode_barang
 
 ## 3. Distribusi BHP
 
-Tabel yang benar-benar ada saat ini lihat `docs/database.md` §5. Beberapa
+Tabel yang benar-benar ada saat ini lihat `docs/database.md` §3. Beberapa
 entitas source digabung atau belum dibuat; lihat kolom Status.
 
 | Entitas source | Tabel target | Status | Catatan |

@@ -34,7 +34,7 @@
             @endif
         </td>
         <td class="kop-teks">
-            <div class="kop-baris">PEMERINTAH DAERAH PROVINSI JAWA BARAT</div>
+            <div class="kop-baris">PEMERINTAH PROVINSI JAWA BARAT</div>
             <div class="kop-baris">DINAS PENDIDIKAN</div>
             <div class="kop-baris">CABANG DINAS PENDIDIKAN WILAYAH X</div>
             <div class="kop-sekolah {{ $varian === 'kir' ? 'kop-sekolah-kir' : '' }}">{{ $namaSekolah }}</div>

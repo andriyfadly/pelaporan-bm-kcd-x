@@ -5,11 +5,19 @@ paths:
 
 # Tests
 
+## Uji file terkait saat iterasi, suite penuh hanya sebelum commit
+Saat mengerjakan revisi, jalankan hanya file test yang tersentuh:
+`php artisan test --compact tests/Feature/<Nama>Test.php` atau
+`--filter=nama_kasus`. Suite penuh (±5 menit) dan `composer test-coverage`
+(±10 menit) dijalankan **sekali di akhir**, bukan tiap perubahan. Jangan
+mengklaim selesai bila proses test dihentikan (SIGTERM/exit 143): ulangi file
+yang terpengaruh dan nyatakan full suite belum jalan.
+
 ## withoutVite di base TestCase
 Panggil $this->withoutVite() di tests/TestCase::setUp: halaman Inertia me-render 500 bila Vite manifest belum di-build. Test feature tidak merender asset frontend, jadi tanpa aturan ini test salah-gagal.
 
 ## Gate coverage per-file, bukan hanya total
-composer test-coverage memeriksa total >= 80% (flag --min) DAN tiap file >= 80% via tests/coverage-per-file.php (parse Clover XML). Status proyek: 100% semua file. Saat menambah kode baru, tutup baris yang belum tercakup agar gate tetap hijau. Cek gap satu file: XDEBUG_MODE=coverage vendor/bin/phpunit <file> --coverage-clover /tmp/cov.xml lalu baca atribut count="0" pada <line type="stmt">.
+composer test-coverage memeriksa total >= 80% (flag --min) DAN tiap file >= 80% via tests/coverage-per-file.php (parse Clover XML). Status proyek: 96.5% total, semua file >= 80%. Saat menambah kode baru, tutup baris yang belum tercakup agar gate tetap hijau. Cek gap satu file: XDEBUG_MODE=coverage vendor/bin/phpunit <file> --coverage-clover /tmp/cov.xml lalu baca atribut count="0" pada <line type="stmt">.
 
 ## Jebakan yang ditangkap `composer analyse` di test
 - `TestResponse::getSession()` tidak ada (hanya `RedirectResponse`). Pakai `session('key')`.

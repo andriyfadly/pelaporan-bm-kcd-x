@@ -2,8 +2,7 @@
 
 > Engine: **PostgreSQL**. Seluruh id entitas bisnis memakai UUID
 > (`HasUuids`); tabel bawaan Spatie memakai bigint. Sumber kebenaran:
-> `database/migrations/` (60 file; 5 migrasi terbaru belum dijalankan di DB lokal
-> saat ringkasan ini diperbarui). Di bawah ini ringkasan per 2026-12-06
+> `database/migrations/` (65 file). Di bawah ini ringkasan per 2026-12-22
 > (+ `activity_log`; tabel BHP dipisah fisik per sumber dana).
 
 ## 1. Diagram Relasi (tekstual)
@@ -31,7 +30,7 @@ users N──N roles / permissions (tabel Spatie: roles, permissions,
 model_has_roles, model_has_permissions, role_has_permissions)
 ```
 
-### Distribusi BHP (domain terpisah — lihat §5)
+### Distribusi BHP (domain terpisah — lihat §3)
 
 > **Penting:** tabel transaksi & master barang BHP **dipisah fisik per sumber
 > dana** menjadi `bhp_bos_*` dan `bhp_bopd_*` (migrasi
@@ -151,7 +150,7 @@ Spatie permission (`roles`, `permissions`, `model_has_*`, `role_has_permissions`
 Fortify (`password_reset_tokens`, 2FA di users, `passkeys`), `sessions`,
 `cache`, `jobs`/`job_batches`/`failed_jobs`.
 
-## 5. Tabel Distribusi BHP
+## 3. Tabel Distribusi BHP
 
 Domain BHP terpisah total dari `pelaporan_bm_*` (lihat
 `docs/requirements/domain-boundaries.md`). Semua memakai UUID.
@@ -178,6 +177,8 @@ Domain BHP terpisah total dari `pelaporan_bm_*` (lihat
 | `2026_12_06_000001_add_nilai_total_to_bhp_pengajuan_detail` | Kolom `nilai_total` bigint nullable di `bhp_bos_pengajuan_detail` & `bhp_bopd_pengajuan_detail` — nilai FIFO eksak saat approval |
 | `2026_12_18_142314_add_last_login_to_users_table` | `users.last_login` timestamptz nullable, diisi listener event `Login` |
 | `2026_12_07_120000_backfill_spb_payload_items` | Data fix, bukan skema: isi `payload['items']` dokumen lama `surat_permintaan`, `buku_pengeluaran`, `buku_penyaluran` dari snapshot periode dokumen. Idempoten; dokumen tanpa relasi pengajuan dilewati (`report()`), `down()` no-op |
+
+> Migrasi domain Pencatatan BM (termasuk `2026_12_22_000001_backfill_jenis_aset_on_inventaris_unit`) didaftar di §6.
 
 ### Master
 
@@ -229,7 +230,7 @@ mandiri tetap ter-scope; idempotensi per sekolah+dana+bulan dijaga
 `DokumenService::generateStokOpname` (bukan unique index, karena
 `bhp_pengajuan_id` NULL membuat unique biasa tidak menahan duplikat).
 
-## 6. Konvensi & Batasan
+## 4. Konvensi & Batasan
 
 - Uang BM: `numeric(15,2)`; volume `numeric(10,2)`; bulan int 1–12 (bukan date).
 - Uang BHP: bigint rupiah (harga satuan, nilai total).
@@ -291,14 +292,18 @@ mandiri tetap ter-scope; idempotensi per sekolah+dana+bulan dijaga
 - Migrasi legacy: kolom `*_lama` (BM) dan `source_id` (BHP) + `updateOrCreate`
   idempoten.
 
-## 7. Perintah Terkait
+## 5. Perintah Terkait
 
 ```bash
 php artisan migrate --seed        # instalasi baru (sekalian katalog kode barang + impor BHP legacy)
 php artisan db:seed --class=KodeBarangSeeder  # isi katalog kode barang saja (idempoten)
 php artisan app:migrasi-data-lama # impor dump legacy BM (idempoten, tanpa log)
-php artisan migrate:fresh --seed  # reset total (DEV SAJA)
 ```
+
+> `php artisan migrate:fresh` **dilarang** — perintah itu menghapus seluruh isi
+> database. Reset skema hanya lewat test (SQLite `:memory:`); bila benar-benar
+> perlu skema bersih, buat database baru lalu `php artisan migrate --force` di
+> sana. Aturan lengkap: `AGENTS.md` §2 dan `docs/deployment.md` §8.6.
 
 Katalog kode barang (12.938 baris) dibundel di `database/data/kode_barang.sql.gz`
 dan dijalankan `KodeBarangSeeder` dari `DatabaseSeeder`. Tanpa katalog ini
@@ -319,7 +324,7 @@ diulang (idempotent).
 
 ---
 
-## 8. Tabel Pencatatan BM (inventaris aset)
+## 6. Tabel Pencatatan BM (inventaris aset)
 
 Migrasi: `2026_10_27_000001_create_inventaris_master_tables.php` (ruang,
 pegawai — kemudian di-rename), `2026_10_27_000002_create_inventaris_tables.php`
@@ -329,7 +334,24 @@ pegawai — kemudian di-rename), `2026_10_27_000002_create_inventaris_tables.php
 `master_data_ruang`/`master_data_pegawai` + kolom `aktif`),
 `2026_10_27_000005_create_master_data_jabatan_and_penugasan_tables.php`,
 `2026_10_27_000006_drop_pejabat_sekolah_table.php`,
-`2026_10_27_000007_drop_jabatan_ruang_from_master_data_pegawai.php`.
+`2026_10_27_000007_drop_jabatan_ruang_from_master_data_pegawai.php`,
+`2026_10_27_000008_rename_legacy_indexes_on_master_tables.php` (indeks legacy),
+`2026_10_29_000001_allow_manual_inventaris_units.php` (`realisasi_id` nullable +
+`unit_index` untuk pendaftaran manual/impor),
+`2026_10_29_000002_reset_register_per_tahun.php` (counter register per tahun),
+`2026_10_29_000003_make_tahun_perolehan_required.php` (`tahun_perolehan` NOT
+NULL), `2026_10_29_000004_rename_penempatan_to_penyaluran.php` (jenis histori
+`penempatan` → `penyaluran`), `2026_11_01_000001_add_kop_and_kode_surat_to_sekolah_table.php`
+(kode klasifikasi BAST/Pakta/Pengembalian + kop),
+`2026_11_30_000001_add_logo_path_to_master_data_sekolah_table.php` (logo kop),
+`2026_12_02_000001_add_pembelian_id_and_keadaan_perolehan_to_inventaris_unit.php`
+(`pembelian_id` + `keadaan_perolehan` + indeks batch),
+`2026_12_02_000002_add_jabatan_to_master_data_pegawai.php` (kolom `jabatan`
+teks bebas nullable untuk paritas form acuan; jabatan struktural tetap di
+`master_data_penugasan_pegawai`), dan
+`2026_12_22_000001_backfill_jenis_aset_on_inventaris_unit.php` (data fix:
+isi `jenis_aset` unit lama dari `master_data_kode_barang`; idempoten,
+`down()` no-op).
 
 ```text
 master_data_sekolah 1─┬─* master_data_ruang  1─* inventaris_unit ─1─* inventaris_mutasi
@@ -355,7 +377,7 @@ menghasilkan N unit, `unit_index` 1..N) atau pendaftaran manual/impor
 | `sekolah_id` | uuid FK `master_data_sekolah` | restrict; **immutable** |
 | `realisasi_id` | uuid FK `pelaporan_bm_realisasi` nullable | restrict; NULL = input manual/impor |
 | `unit_index` | int nullable | unique bersama `realisasi_id` |
-| `kode_barang`, `nama_barang`, `jenis_aset`, `merk_tipe`, `no_sertifikat`, `ukuran_bangunan`, `satuan` | | snapshot sumber |
+| `kode_barang`, `nama_barang`, `jenis_aset`, `merk_tipe`, `no_sertifikat`, `ukuran_bangunan`, `satuan` | | snapshot sumber; `jenis_aset` **selalu** diturunkan dari `master_data_kode_barang` (bukan input klien) |
 | `nomor_register` | varchar(10) | `001`, `002`, … unique per `(sekolah_id, kode_barang, tahun_perolehan)` |
 | `tanggal_perolehan`, `bulan_perolehan`, `tahun_perolehan` | | dari BA/realisasi atau input manual |
 | `asal_perolehan` | varchar(150) nullable | BOS/APBN/Hibah; diisi pada input manual |
@@ -386,9 +408,13 @@ tanpa tahun diisi `0` saat migrasi per-tahun.
 
 Master milik sekolah, soft delete, kolom `aktif`. Nama ruang unik
 case-insensitive per sekolah (unique index `lower(nama_ruang)`).
-`master_data_pegawai` hanya menyimpan identitas: `nama_lengkap`, `nip`,
-`pangkat_golongan`. **Tidak ada kolom jabatan maupun ruang** — jabatan berasal
-dari `master_data_penugasan_pegawai`, penempatan aset dari `inventaris_unit.ruang_id`.
+`master_data_pegawai` menyimpan identitas: `nama_lengkap`, `nip`,
+`pangkat_golongan`, dan kolom `jabatan` **teks bebas** (nullable) yang
+dikembalikan oleh `2026_12_02_000002_add_jabatan_to_master_data_pegawai` demi
+paritas form acuan. **Tidak ada kolom `ruang`** — penempatan aset berasal dari
+`inventaris_unit.ruang_id`, dan jabatan struktural (penandatangan dokumen,
+koordinator divisi) tetap berasal dari `master_data_penugasan_pegawai`. Kolom
+`jabatan` teks hanya label informatif pada daftar pegawai.
 
 ### `master_data_jabatan` / `master_data_penugasan_pegawai`
 
@@ -396,7 +422,7 @@ dari `master_data_penugasan_pegawai`, penempatan aset dari `inventaris_unit.ruan
 bebas diubah — kecuali tiga jabatan wajib penandatangan yang kode dan namanya
 dikunci). `master_data_penugasan_pegawai` menyimpan satu periode per baris:
 `definitif`/`plt`/`plh`. Penugasan koordinator divisi BHP memakai jabatan
-`koordinator_divisi` + `divisi_id` (lihat §5); jabatan sekolah lain selalu
+`koordinator_divisi` + `divisi_id` (lihat §3); jabatan sekolah lain selalu
 `divisi_id = NULL`, dan unique index dibedakan per divisi supaya satu sekolah
 dapat punya koordinator di banyak divisi. Menambah penugasan aktif menutup periode sebelumnya
 (H-1), jadi satu jabatan hanya punya satu pemegang efektif dan tidak ada

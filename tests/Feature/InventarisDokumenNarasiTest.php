@@ -89,7 +89,7 @@ class InventarisDokumenNarasiTest extends TestCase
         ])->render();
 
         foreach ([
-            'PEMERINTAH DAERAH PROVINSI JAWA BARAT',
+            'PEMERINTAH PROVINSI JAWA BARAT',
             'CABANG DINAS PENDIDIKAN WILAYAH X',
             'BERITA ACARA PENYALURAN',
             'BARANG MILIK DAERAH (BMD)',
@@ -105,7 +105,7 @@ class InventarisDokumenNarasiTest extends TestCase
         }
     }
 
-    public function test_fakta_integritas_tanpa_baris_nomor(): void
+    public function test_fakta_integritas_memuat_nomor_hasil_generate(): void
     {
         $data = $this->payload();
         $data['dokumen']->jenis = 'fakta_integritas';
@@ -126,11 +126,13 @@ class InventarisDokumenNarasiTest extends TestCase
             'Berita Acara Pengembalian',
             'Penanggungjawab Inventaris',
             'rangkap 2 (dua)',
+            'Nomor: 001/AR.03.05-CADISDIK.WIL-X',
         ] as $teks) {
             $this->assertStringContainsString($teks, $html);
         }
 
-        $this->assertStringNotContainsString('Nomor:', $html);
+        // Koreksi 2026-12-22: titik-titik pengisi dihapus, nomor langsung tercetak.
+        $this->assertStringNotContainsString('Nomor: .', $html);
     }
 
     public function test_berita_acara_pengembalian_memuat_nomor_bast_lama(): void
@@ -179,9 +181,52 @@ class InventarisDokumenNarasiTest extends TestCase
             'Bpk./Ibu BUDI SANTOSO, S.Kom',
             'paling lambat 7 (tujuh) hari kerja',
             'KEPALA SEKOLAH',
+            'Kuningan, 12 Maret 2026',
             'Demikian surat ini disampaikan',
         ] as $teks) {
             $this->assertStringContainsString($teks, $html);
         }
+        $this->assertStringNotContainsString('Dikeluarkan di', $html);
+        $this->assertStringNotContainsString('Pada tanggal', $html);
+    }
+
+    public function test_surat_permohonan_kota_mengikuti_profil_sekolah(): void
+    {
+        $data = $this->payload();
+        $data['dokumen']->jenis = 'surat_pengembalian';
+
+        // Kota + tanggal satu baris di atas "KEPALA SEKOLAH", mengikuti kolom
+        // `kota_kab` sekolah (permintaan pengguna 2026-12-22).
+        $html = view('pencatatan-bm.surat-pengembalian', [
+            'dokumen' => $data['dokumen'],
+            'judul' => 'Surat Permohonan Pengembalian',
+            'sekolah' => null,
+            'pejabat' => [],
+            'labelJabatan' => [],
+        ])->render();
+
+        $this->assertStringContainsString('Kuningan, 12 Maret 2026<br>', $html);
+        $this->assertStringContainsString('KEPALA SEKOLAH', $html);
+    }
+
+    public function test_surat_permohonan_tanpa_kota_tidak_mencetak_cirebon(): void
+    {
+        $data = $this->payload();
+        $data['dokumen']->jenis = 'surat_pengembalian';
+        $payload = $data['dokumen']->payload;
+        $payload['sekolah']['kota_kab'] = null;
+        $data['dokumen']->payload = $payload;
+
+        $html = view('pencatatan-bm.surat-pengembalian', [
+            'dokumen' => $data['dokumen'],
+            'judul' => 'Surat Permohonan Pengembalian',
+            'sekolah' => null,
+            'pejabat' => [],
+            'labelJabatan' => [],
+        ])->render();
+
+        // Fallback lama menulis 'Cirebon' hardcoded: salah untuk sekolah lain.
+        $this->assertStringNotContainsString('Cirebon', $html);
+        $this->assertStringContainsString('12 Maret 2026<br>', $html);
     }
 }

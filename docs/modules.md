@@ -115,7 +115,7 @@ sinkronisasi → unit inventaris**, atau langsung **tambah manual/impor** oleh
 operator sekolah. SPJ/realisasi yang belum disetujui hanya sumber potensial,
 bukan inventaris aktif.
 
-Peta lengkap modul ini — 52 rute (45 path unik), 14 controller, 9 service,
+Peta lengkap modul ini — 54 rute (47 path unik), 14 controller, 9 service,
 6 model, 14 halaman Inertia, 11 template cetak, dan asal-usul tiap file acuan
 `../pencatatan-bm-kcd-x` — ada di
 `docs/pencatatan-bm-peta.md`. Bagian ini menjelaskan **alur**; dokumen peta itu
@@ -183,9 +183,12 @@ menjelaskan **struktur dan pemetaan**.
   History per unit fisik mempertahankan snapshot tahun, catatan, dan penerima;
   PDF BA lama tetap dapat diunduh.
 - **Rekapan BA** (`/pencatatan-bm/berita-acara`): rekap BAST dengan kolom nomor
-  urut, nomor surat lengkap, barang, register, kondisi, penerima, dan tanggal;
-  nomor bisa diisi/dikoreksi atau dibatalkan (dengan alasan) tanpa menghapus
-  dokumen, dan seluruh rekap bisa diekspor ke Excel.
+  urut, nomor surat lengkap, barang, register, kondisi, penerima, dan tanggal.
+  Nomor surat **terbit otomatis** saat BAST dibuat dari Buku Penyaluran, jadi
+  halaman ini hanya-baca: tidak ada aksi `Input No`/`Edit No`/`Batalkan`, kolom
+  terakhir berisi status `Selesai`. Koreksi nomor tetap tersedia di backend
+  (`PUT`/`DELETE berita-acara/{dokumen}`) untuk kebutuhan audit, tanpa tombol UI.
+  Seluruh rekap bisa diekspor ke Excel.
 - **Kartu Inventaris Ruangan / Buku Inventaris / Labeling**: cetak langsung dari
   menu Pencatatan BM — KIR per ruang (13 kolom, opsi empat penanda tangan),
   **Buku Inventaris** 18 kolom melalui halaman filter `/pencatatan-bm/buku-inventaris`
@@ -279,8 +282,10 @@ Hak akses:
 
 Dokumen memakai kop dari `master_data_sekolah` dan penandatangan dari
 `master_data_penugasan_pegawai` yang berlaku pada tanggal dokumen, bukan kop
-legacy. Master `master_data_pegawai` hanya identitas; jabatan tidak lagi
-disimpan di sana. Data historis legacy tidak dimigrasikan.
+legacy. Master `master_data_pegawai` menyimpan identitas; kolom `jabatan` di
+sana hanya teks bebas informatif (paritas form acuan), sedangkan jabatan
+struktural selalu berasal dari penugasan. Data historis legacy tidak
+dimigrasikan.
 
 ---
 

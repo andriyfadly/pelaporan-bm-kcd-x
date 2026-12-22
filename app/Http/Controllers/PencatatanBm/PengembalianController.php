@@ -11,6 +11,7 @@ use App\Models\PencatatanBm\InventarisUnit;
 use App\Models\PencatatanBm\Mutasi;
 use App\Services\PencatatanBm\DokumenInventarisService;
 use App\Services\PencatatanBm\MutasiInventarisService;
+use App\Services\PencatatanBm\NomorDokumenInventarisService;
 use App\Support\PencatatanBm\KelompokPengadaan;
 use App\Support\RentangRegister;
 use Illuminate\Database\Eloquent\Builder;
@@ -105,11 +106,38 @@ class PengembalianController extends Controller
             $petaMutasi[$mutasi->id]['units'][$mutasi->inventaris_unit_id] ?? [],
         ));
 
+        $nomor = ['bast' => null, 'fakta_integritas' => null];
+        $nomorError = [];
+        if ($sekolahId !== null) {
+            foreach (array_keys($nomor) as $jenis) {
+                try {
+                    $nomor[$jenis] = app(NomorDokumenInventarisService::class)->pratinjau($sekolahId, $jenis);
+                } catch (ValidationException $exception) {
+                    $nomorError[$jenis] = $exception->errors()['nomor'][0];
+                }
+            }
+        }
+
+        $nomorPengembalian = null;
+        $nomorPengembalianError = null;
+        if ($sekolahId !== null) {
+            try {
+                $nomorPengembalian = app(NomorDokumenInventarisService::class)->pratinjau($sekolahId, 'pengembalian');
+            } catch (ValidationException $exception) {
+                // Pesan wajib sampai ke UI: tanpa ini modal hanya menampilkan
+                // placeholder `.......` tanpa alasan, dan pengguna mengira
+                // tombolnya rusak (paritas `PenyaluranController::index`).
+                $nomorPengembalianError = $exception->errors()['nomor'][0] ?? null;
+            }
+        }
+
         return Inertia::render('PencatatanBm/Pengembalian/Index', [
             'baris' => $this->susunBaris($units, $petaBast, $penyaluran),
             'riwayatRingkas' => $riwayatBaris->take(5)->values()->all(),
             'riwayat' => $riwayatBaris->all(),
             'kondisiList' => InventarisUnit::KONDISI_FORM,
+            'nomorPengembalianBerikutnya' => $nomorPengembalian,
+            'nomorPengembalianError' => $nomorPengembalianError,
             'canProsesPengembalian' => $request->user()->can('proses-pengembalian-bm'),
         ]);
     }

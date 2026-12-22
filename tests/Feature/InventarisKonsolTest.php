@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\Master\KodeBarang;
 use App\Models\Master\Pegawai;
 use App\Models\Master\Ruang;
 use App\Models\Master\Sekolah;
@@ -92,6 +93,60 @@ class InventarisKonsolTest extends TestCase
         $this->assertSame('Logam', $unit->bahan);
         $this->assertSame('001', $unit->nomor_register);
         $this->assertSame('9500000.00', $unit->harga_satuan);
+    }
+
+    public function test_edit_kode_barang_menyelaraskan_jenis_aset_dari_katalog(): void
+    {
+        activity()->withoutLogging(fn () => KodeBarang::create([
+            'kode_barang' => '1.3.2.10.01.02.002',
+            'uraian' => 'Laptop',
+            'jenis_aset' => 'PERSONAL KOMPUTER',
+            'satuan' => 'Unit',
+        ]));
+        activity()->withoutLogging(fn () => KodeBarang::create([
+            'kode_barang' => '1.3.2.10.01.02.003',
+            'uraian' => 'Proyektor',
+            'jenis_aset' => 'ALAT LABORATORIUM',
+            'satuan' => 'Unit',
+        ]));
+
+        $this->actingAs($this->operator)
+            ->put(route('pencatatan-bm.inventaris.update', $this->unit), $this->payload([
+                'kode_barang' => '1.3.2.10.01.02.003',
+                'nama_barang' => 'Proyektor',
+            ]))
+            ->assertRedirect()
+            ->assertSessionHas('success');
+
+        $this->assertSame('ALAT LABORATORIUM', $this->unit->fresh()->jenis_aset);
+    }
+
+    /**
+     * Unit hasil impor/sinkronisasi lama bisa tersimpan tanpa `jenis_aset`.
+     * Menyimpan edit tanpa mengganti kode tetap harus mengisi kolom itu dari
+     * katalog, supaya form edit dan dokumen cetak tidak menampilkan kosong.
+     */
+    public function test_edit_mengisi_jenis_aset_kosong_dari_katalog(): void
+    {
+        activity()->withoutLogging(fn () => KodeBarang::create([
+            'kode_barang' => '1.3.2.10.01.02.002',
+            'uraian' => 'Lap Top',
+            'jenis_aset' => 'PERSONAL KOMPUTER',
+            'satuan' => 'Unit',
+        ]));
+        activity()->withoutLogging(fn () => $this->unit->update(['jenis_aset' => null]));
+
+        $this->assertNull($this->unit->fresh()->jenis_aset);
+
+        $this->actingAs($this->operator)
+            ->put(route('pencatatan-bm.inventaris.update', $this->unit), $this->payload([
+                'kode_barang' => '1.3.2.10.01.02.002',
+                'nama_barang' => 'Lap Top',
+            ]))
+            ->assertRedirect()
+            ->assertSessionHas('success');
+
+        $this->assertSame('PERSONAL KOMPUTER', $this->unit->fresh()->jenis_aset);
     }
 
     public function test_edit_menolak_register_bentrok_saat_kode_diubah(): void
