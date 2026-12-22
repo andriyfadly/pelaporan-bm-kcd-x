@@ -3,8 +3,8 @@
 > Gate: `composer test-coverage` (driver Xdebug/PCOV, line coverage ≥ 80%) wajib
 > hijau sebelum merge. Gate memeriksa dua level: total ≥ 80% (flag `--min`
 > phpunit) **dan** tiap file ≥ 80% (script `tests/coverage-per-file.php` atas
-> Clover XML). Status terakhir (2026-12-22): **1303 passed / 6 skipped / 9056
-> assertions** dari 121 file Feature + 4 file Unit, **42** di antaranya domain
+> Clover XML). Status terakhir (2026-12-22): **1313 passed / 6 skipped / 9080
+> assertions** dari 121 file Feature + 5 file Unit, **42** di antaranya domain
 > Distribusi BHP. Enam test di-skip karena lingkungan: ekstensi `zip` dan
 > checkout acuan `../pencatatan-bm-kcd-x` tidak tersedia. Coverage gate tetap
 > wajib dijalankan sebelum merge.

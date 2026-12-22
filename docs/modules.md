@@ -207,6 +207,10 @@ menjelaskan **struktur dan pemetaan**.
   dan label
   aset 2-up yang QR-nya mengarah ke halaman Kartu Barang publik
   (`/kartu-barang/{unit}`, dapat dipindai tanpa login).
+  Tabel laporan dipecah otomatis per 100 baris (`PecahBarisPdf`) agar DomPDF
+  tidak kehabisan memori, dan render berjalan di dalam `BatasMemoriPdf` yang
+  menaikkan `memory_limit` selama proses lalu mengembalikannya (detail:
+  `.ai/rules/pencatatan-bm-pdf.md`).
 - **Data Pengguna Barang** (`/pencatatan-bm/pengguna`): satu baris per
   **transaksi penyaluran** (bukan per unit) — register digabung sebagai rentang
   (`001-004`), `VOL` = jumlah unit dalam batch, `Tgl`/`Bln`/`Thn` memakai angka

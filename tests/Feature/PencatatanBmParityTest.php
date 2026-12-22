@@ -519,7 +519,11 @@ class PencatatanBmParityTest extends TestCase
 
         $this->assertSame(320, array_sum($mm), 'Total lebar kolom acuan harus 320 mm (330 mm - margin 5 mm kiri/kanan).');
 
-        $blade = (string) file_get_contents(base_path('resources/views/pencatatan-bm/buku-inventaris.blade.php'));
+        // Kolom hidup di partial yang dipanggil per potongan tabel, bukan di
+        // blade induk (tabel dipecah per 100 baris oleh `PecahBarisPdf`).
+        $blade = (string) file_get_contents(
+            base_path('resources/views/pencatatan-bm/partials/buku-inventaris-tabel.blade.php')
+        );
 
         preg_match_all('/<col style="width: ([0-9.]+)%;">/', $blade, $col);
         $persen = array_map('floatval', $col[1]);

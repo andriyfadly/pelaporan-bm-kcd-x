@@ -11,6 +11,7 @@ use App\Models\PencatatanBm\Foto;
 use App\Models\PencatatanBm\InventarisUnit;
 use App\Models\PencatatanBm\Mutasi;
 use App\Services\Master\PenugasanPegawaiService;
+use App\Support\BatasMemoriPdf;
 use App\Support\NamaGelar;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Dompdf\Canvas;
@@ -98,32 +99,36 @@ class DokumenInventarisService
      */
     public function bukuInventaris(Sekolah $sekolah, Collection $units, int $tahun, ?string $tanggal = null): Response
     {
-        $pdf = $this->pdf('pencatatan-bm.buku-inventaris', [
-            'judul' => 'Buku Inventaris',
-            'tahun' => $tahun,
-            'units' => $units,
-            'sekolah' => $sekolah,
-            // Acuan (`buku_inventaris_pdf.php:31-33`) membaca `kop_surat` hidup
-            // saat cetak, bukan pejabat pada tanggal laporan.
-            'pejabat' => $this->pejabat($sekolah->id),
-            'labelJabatan' => $this->penugasan->labelPenandatangan((string) $sekolah->id),
-            'tanggal' => Carbon::parse($tanggal ?? now()->toDateString()),
-        ], self::F4_LANDSCAPE, 'landscape');
+        // Laporan tabel lebar: 559 baris butuh ±250 MB, jadi batas memori
+        // dinaikkan selama render saja (lihat `BatasMemoriPdf`).
+        return BatasMemoriPdf::dengan(BatasMemoriPdf::LAPORAN_BESAR, function () use ($sekolah, $units, $tahun, $tanggal): Response {
+            $pdf = $this->pdf('pencatatan-bm.buku-inventaris', [
+                'judul' => 'Buku Inventaris',
+                'tahun' => $tahun,
+                'units' => $units,
+                'sekolah' => $sekolah,
+                // Acuan (`buku_inventaris_pdf.php:31-33`) membaca `kop_surat` hidup
+                // saat cetak, bukan pejabat pada tanggal laporan.
+                'pejabat' => $this->pejabat($sekolah->id),
+                'labelJabatan' => $this->penugasan->labelPenandatangan((string) $sekolah->id),
+                'tanggal' => Carbon::parse($tanggal ?? now()->toDateString()),
+            ], self::F4_LANDSCAPE, 'landscape');
 
-        // Ukur teks footer setelah jumlah halaman final tersedia.
-        $pdf->render();
+            // Ukur teks footer setelah jumlah halaman final tersedia.
+            $pdf->render();
 
-        $pdf->getDomPDF()->getCanvas()->page_script(function (int $halaman, int $total, Canvas $canvas): void {
-            $teks = "Halaman {$halaman}/{$total}";
-            $font = 'Helvetica-Oblique';
-            $lebar = $canvas->get_text_width($teks, $font, 8);
+            $pdf->getDomPDF()->getCanvas()->page_script(function (int $halaman, int $total, Canvas $canvas): void {
+                $teks = "Halaman {$halaman}/{$total}";
+                $font = 'Helvetica-Oblique';
+                $lebar = $canvas->get_text_width($teks, $font, 8);
 
-            // Acuan `buku_inventaris_pdf.php:127-128`: footer 15 mm dari tepi
-            // bawah; baseline teks sekitar 10 mm dari tepi.
-            $canvas->text(($canvas->get_width() - $lebar) / 2, $canvas->get_height() - 32.75, $teks, $font, 8);
+                // Acuan `buku_inventaris_pdf.php:127-128`: footer 15 mm dari tepi
+                // bawah; baseline teks sekitar 10 mm dari tepi.
+                $canvas->text(($canvas->get_width() - $lebar) / 2, $canvas->get_height() - 32.75, $teks, $font, 8);
+            });
+
+            return $pdf->stream($this->namaFile('buku_inventaris'));
         });
-
-        return $pdf->stream($this->namaFile('buku_inventaris'));
     }
 
     /**
@@ -131,13 +136,13 @@ class DokumenInventarisService
      */
     public function sensus(Sekolah $sekolah, Collection $units, string $search = ''): Response
     {
-        return $this->pdf('pencatatan-bm.sensus', [
+        return BatasMemoriPdf::dengan(BatasMemoriPdf::LAPORAN_BESAR, fn (): Response => $this->pdf('pencatatan-bm.sensus', [
             'judul' => 'Sensus Aset',
             'units' => $units,
             'sekolah' => $sekolah,
             'search' => $search,
         ], self::F4_LANDSCAPE, 'landscape')
-            ->stream($this->namaFile('Sensus_Barang_Milik_Daerah', now()->format('Ymd')));
+            ->stream($this->namaFile('Sensus_Barang_Milik_Daerah', now()->format('Ymd'))));
     }
 
     /**
@@ -177,7 +182,7 @@ class DokumenInventarisService
 
     public function unduh(Dokumen $dokumen): Response
     {
-        return $this->render($dokumen)->download($this->namaFileDokumen($dokumen));
+        return BatasMemoriPdf::respons(BatasMemoriPdf::DOKUMEN, fn (): Response => $this->render($dokumen)->download($this->namaFileDokumen($dokumen)));
     }
 
     /**
@@ -188,7 +193,7 @@ class DokumenInventarisService
      */
     public function stream(Dokumen $dokumen): Response
     {
-        return $this->render($dokumen)->stream($this->namaFileDokumen($dokumen));
+        return BatasMemoriPdf::respons(BatasMemoriPdf::DOKUMEN, fn (): Response => $this->render($dokumen)->stream($this->namaFileDokumen($dokumen)));
     }
 
     private function render(Dokumen $dokumen)

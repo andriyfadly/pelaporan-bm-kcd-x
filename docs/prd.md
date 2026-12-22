@@ -201,7 +201,7 @@ dan barang sehingga request bersamaan tidak menghasilkan stok negatif.
 ### Non-fungsional
 - Keamanan: lihat `docs/security.md` (RBAC matrix, throttle, validasi).
 - Kualitas: Pint lolos, `tsc --noEmit` 0 error, PHPUnit coverage 96.5% (semua
-  file ≥ 80%) via `composer test-coverage`, 1303 test / 9056 assertions saat
+  file ≥ 80%) via `composer test-coverage`, 1313 test / 9080 assertions saat
   dokumen diperbarui.
 - Dokumentasi: relative path saja (aturan `docs/guidelines.md`).
 

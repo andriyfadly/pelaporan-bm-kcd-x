@@ -604,6 +604,7 @@ Aturan yang sudah tercatat (jangan diduplikasi di sini):
 | `tests/**`, `phpunit.xml` | `.ai/rules/general.md`, `.ai/rules/tests.md` |
 | `app/Http/Controllers/PelaporanBm/**` | `.ai/rules/pelaporan-bm.md` |
 | `app/Http/Controllers/PencatatanBm/**`, `app/Services/PencatatanBm/**`, `resources/js/Pages/PencatatanBm/**` | `.ai/rules/pencatatan-bm.md` |
+| PDF Pencatatan BM (`app/Support/PencatatanBm/**`, `BatasMemoriPdf.php`, `resources/views/pencatatan-bm/**`) | `.ai/rules/pencatatan-bm-pdf.md` |
 | `app/Models/**` | `.ai/rules/models.md` |
 
 Aturan baru yang tahan lama (keputusan, jebakan non-obvious, batasan tetap)

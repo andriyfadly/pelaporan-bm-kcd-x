@@ -25,8 +25,13 @@
     <div>{{ mb_strtoupper($sekolah->nama_sekolah) }}</div>
 </div>
 
-<table>
-    <thead>
+{{-- Tabel dipecah per kelompok baris: DomPDF menaikkan memori hampir linear
+     terhadap jumlah sel dalam SATU tabel. Tabel kedua dan seterusnya wajib
+     dipisah halaman agar `<thead>` tidak terulang di tengah halaman. --}}
+@php($nomorAwal = 0)
+@forelse(\App\Support\PencatatanBm\PecahBarisPdf::kelompok($rincian) as $indeksPotongan => $potongan)
+<table @if(\App\Support\PencatatanBm\PecahBarisPdf::butuhPemisahHalaman($indeksPotongan)) style="page-break-before: always;" @endif>
+<thead>
     <tr>
         <th rowspan="2" style="width: 8mm;">NO</th>
         <th rowspan="2" style="width: 35mm;">NAMA BARANG</th>
@@ -51,9 +56,9 @@
     </tr>
     </thead>
     <tbody>
-    @foreach($rincian as $i => $item)
+    @foreach($potongan as $offset => $item)
         <tr>
-            <td class="mid">{{ $i + 1 }}</td>
+            <td class="mid">{{ $nomorAwal + $offset + 1 }}</td>
             <td>{{ $item['nama_barang'] ?? '-' }}</td>
             <td>{{ $item['merk_tipe'] ?? '-' }}</td>
             <td class="mid">{{ $item['kode_barang'] }}</td>
@@ -73,6 +78,38 @@
     @endforeach
     </tbody>
 </table>
+@php($nomorAwal += count($potongan))
+@empty
+{{-- Tanpa data tabel tetap dicetak berisi header saja; acuan juga begitu
+     (`buku_salur_pdf.php:340-356`) dan tidak menambah baris kosong. --}}
+<table>
+<thead>
+    <tr>
+        <th rowspan="2" style="width: 8mm;">NO</th>
+        <th rowspan="2" style="width: 35mm;">NAMA BARANG</th>
+        <th rowspan="2" style="width: 25mm;">MERK/TIPE</th>
+        <th rowspan="2" style="width: 28mm;">KODE BARANG</th>
+        <th colspan="6">PENGADAAN</th>
+        <th colspan="4">PENYALURAN</th>
+        <th rowspan="2" style="width: 18mm;">NO. REG</th>
+        <th rowspan="2" style="width: 31mm;">KETERANGAN</th>
+    </tr>
+    <tr>
+        <th style="width: 8mm;">TGL</th>
+        <th style="width: 8mm;">BLN</th>
+        <th style="width: 10mm;">THN</th>
+        <th style="width: 10mm;">Vol</th>
+        <th style="width: 15mm;">SATUAN</th>
+        <th style="width: 27mm;">HARGA SATUAN</th>
+        <th style="width: 27mm;">LOKASI</th>
+        <th style="width: 10mm;">Vol</th>
+        <th style="width: 15mm;">SATUAN</th>
+        <th style="width: 45mm;">NAMA PENERIMA</th>
+    </tr>
+</thead>
+    <tbody></tbody>
+</table>
+@endforelse
 
 </body>
 </html>

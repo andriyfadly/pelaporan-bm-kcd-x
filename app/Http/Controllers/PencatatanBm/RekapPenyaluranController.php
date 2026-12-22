@@ -7,6 +7,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Master\Sekolah;
 use App\Models\PencatatanBm\InventarisUnit;
 use App\Models\PencatatanBm\Mutasi;
+use App\Support\BatasMemoriPdf;
 use App\Support\NormalisasiTeks;
 use App\Support\PencatatanBm\KelompokPengadaan;
 use App\Support\RentangRegister;
@@ -60,14 +61,18 @@ class RekapPenyaluranController extends Controller
 
         $sekolah = Sekolah::findOrFail($sekolahId);
 
-        $pdf = Pdf::loadView('pencatatan-bm.rekap-penyaluran', [
-            'judul' => 'Rekap Penyaluran Belanja Modal',
-            'sekolah' => $sekolah,
-            'units' => $units,
-            'rincian' => $this->rincian($units, $urutkanLokasi),
-        ])->setPaper([0, 0, 935.43, 609.45], 'landscape');
+        // Tabel 16 kolom selebar F4: batas memori dinaikkan selama render
+        // (lihat `BatasMemoriPdf` untuk angka pengukurannya).
+        return BatasMemoriPdf::dengan(BatasMemoriPdf::LAPORAN_BESAR, function () use ($sekolah, $units, $urutkanLokasi, $sekolahId): Response {
+            $pdf = Pdf::loadView('pencatatan-bm.rekap-penyaluran', [
+                'judul' => 'Rekap Penyaluran Belanja Modal',
+                'sekolah' => $sekolah,
+                'units' => $units,
+                'rincian' => $this->rincian($units, $urutkanLokasi),
+            ])->setPaper([0, 0, 935.43, 609.45], 'landscape');
 
-        return $pdf->stream('rekap_penyaluran_'.$sekolahId.'.pdf');
+            return $pdf->stream('rekap_penyaluran_'.$sekolahId.'.pdf');
+        });
     }
 
     /** @return Builder<InventarisUnit> */

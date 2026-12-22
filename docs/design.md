@@ -65,6 +65,11 @@ Dokumen cetak tidak memakai `text-*` Tailwind; satuannya milimeter dan point.
 - Tabel lebar DomPDF tetap memakai lebar kolom persen berjumlah tepat `100%`
   tanpa `table-layout: fixed`; nilai mm acuan dikonversi ke persen dari total
   lebar acuan (320 mm untuk Buku Inventaris), bukan dari lebar kertas.
+- **Laporan tabel lebar dipecah per 100 baris** (`PecahBarisPdf`) dan setiap
+  tabel setelah yang pertama memakai `page-break-before: always`. DomPDF
+  menaikkan memori hampir linear terhadap jumlah sel dalam satu tabel: 559 baris
+  butuh 470 MB, 1.500 baris 2,1 GB. Pemecahan menurunkannya ~4× dengan biaya
+  ±10% halaman tambahan. Angka dan alasannya di `.ai/rules/pencatatan-bm-pdf.md`.
 
 ## 4. Layout
 

@@ -41,6 +41,17 @@
                 'vol' => $grup->count(),
             ])
             ->values());
+
+    // Nomor grup harus tetap urut antar-potongan tabel, jadi diberi nomor di
+    // sini sebelum dipecah (bukan memakai indeks loop per potongan).
+    $grupBernomor = $kelompok
+        ->map(fn ($daftar, $nama) => ['nama' => (string) $nama, 'rows' => $daftar->all()])
+        ->values()
+        ->map(fn (array $satu, int $urutan) => ['nomor' => $urutan + 1] + $satu);
+
+    // Pemecahan per grup (bukan per baris): `rowspan` nama pegawai tidak boleh
+    // terputus di tengah tabel.
+    $potonganSensus = \App\Support\PencatatanBm\PecahBarisPdf::kelompokkanGrup($grupBernomor->all());
 @endphp
 
 <div class="judul">
@@ -60,24 +71,30 @@
         <th style="width: 12%;">VOL/SATUAN</th>
     </tr>
     </thead>
-    @forelse($kelompok as $nama => $daftar)
-        <tbody>
-        @foreach($daftar as $i => $baris)
-            <tr>
-                @if($i === 0)
-                    <td rowspan="{{ $daftar->count() }}" class="mid">{{ $loop->parent->iteration }}</td>
-                    <td rowspan="{{ $daftar->count() }}" class="nama">{{ $nama }}</td>
-                @endif
-                <td class="mid reg">{{ $baris['reg'] ?: '-' }}</td>
-                <td>
-                    <span class="nama">{{ $baris['unit']->nama_barang ?? '-' }}</span><br>
-                    <span class="merk">{{ $baris['unit']->merk_tipe ?? '-' }} ({{ $baris['unit']->kode_barang }})</span>
-                </td>
-                <td class="mid">{{ $baris['unit']->ruang?->nama_ruang ?: '-' }}</td>
-                <td class="mid">{{ $baris['vol'] }} {{ $baris['unit']->satuan ?: 'Unit' }}</td>
-            </tr>
+    @forelse($potonganSensus as $indeksPotongan => $grupPotongan)
+        @if(\App\Support\PencatatanBm\PecahBarisPdf::butuhPemisahHalaman($indeksPotongan))
+            </table>
+            <table>
+        @endif
+        @foreach($grupPotongan as $grupSatu)
+            <tbody>
+            @foreach($grupSatu['rows'] as $offset => $baris)
+                <tr>
+                    @if($offset === 0)
+                        <td rowspan="{{ count($grupSatu['rows']) }}" class="mid">{{ $grupSatu['nomor'] }}</td>
+                        <td rowspan="{{ count($grupSatu['rows']) }}" class="nama">{{ $grupSatu['nama'] }}</td>
+                    @endif
+                    <td class="mid reg">{{ $baris['reg'] ?: '-' }}</td>
+                    <td>
+                        <span class="nama">{{ $baris['unit']->nama_barang ?? '-' }}</span><br>
+                        <span class="merk">{{ $baris['unit']->merk_tipe ?? '-' }} ({{ $baris['unit']->kode_barang }})</span>
+                    </td>
+                    <td class="mid">{{ $baris['unit']->ruang?->nama_ruang ?: '-' }}</td>
+                    <td class="mid">{{ $baris['vol'] }} {{ $baris['unit']->satuan ?: 'Unit' }}</td>
+                </tr>
+            @endforeach
+            </tbody>
         @endforeach
-        </tbody>
     @empty
         <tbody>
         <tr><td colspan="6" class="kosong">Tidak ada data penyerahan barang yang ditemukan.</td></tr>

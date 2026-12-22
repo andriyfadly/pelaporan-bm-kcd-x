@@ -362,7 +362,7 @@ adalah path di bawah `resources/js/Pages/`. Dua halaman tidak lewat
 
 ## 7. Testing & Kualitas
 
-- 1303 test lulus / 6 skipped / 9056 assertions (121 file Feature + 4 file Unit,
+- 1313 test lulus / 6 skipped / 9080 assertions (121 file Feature + 5 file Unit,
   42 di antaranya BHP): Feature per modul + Unit (Fortify, relasi, gate, rate
   limit). DB SQLite in-memory (`phpunit.xml`), seed `PeranDanHakAksesSeeder` per test.
 - Gate: `composer test` (cepat), `composer test-coverage` (driver Xdebug/PCOV;
