@@ -231,9 +231,10 @@ Ada dua jalur masuk yang bermuara ke tabel `inventaris_unit`:
    unit. Hanya periode yang sudah `disetujui` Admin KCD yang diproses.
 2. **Pendaftaran manual/impor** — operator mengisi barang langsung (dengan AJAX
    autocomplete kode/nama barang via `/pencatatan-bm/inventaris/cari-kode-barang`
-   yang menyaring kode leaf dari `master_data_kode_barang` dan mengisi otomatis
-   `kode_barang`, `nama_barang`, `satuan`, serta pratinjau nomor register — juga
-   tersedia pada modal Edit) atau impor Excel/CSV. Kolom mengikuti
+   dari `master_data_kode_barang` yang menampilkan kode, uraian, dan `jenis_aset`
+   di setiap baris saran, lalu mengisi otomatis
+   `kode_barang`, `nama_barang`, `jenis_aset`, `satuan`, serta pratinjau nomor
+   register — juga tersedia pada modal Edit) atau impor Excel/CSV. Kolom mengikuti
    `template_import_inventaris.xlsx` aplikasi acuan (9 kolom, urutan acuan):
    Kode Barang, Nama Barang, Merek / Type, Tanggal, Bulan Perolehan, Tahun
    Perolehan, Satuan, Volume, Harga Satuan. Impor bersifat all-or-nothing.

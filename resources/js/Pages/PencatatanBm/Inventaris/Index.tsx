@@ -262,11 +262,16 @@ function KodeBarangAutocomplete({
                                     onSelect(item);
                                     setTerbuka(false);
                                 }}
-                                className="block w-full px-3 py-2 text-left text-xs hover:bg-blue-50 transition"
+                                className="flex w-full items-center gap-2 px-3 py-2 text-left text-xs hover:bg-blue-50 transition"
                             >
                                 <span className="font-mono font-bold text-slate-800">{item.kode_barang}</span>
-                                <span className="text-slate-500"> — </span>
+                                <span className="text-slate-500">—</span>
                                 <span className="text-slate-700">{item.uraian}</span>
+                                {item.jenis_aset && (
+                                    <span className="ml-auto shrink-0 rounded bg-slate-100 px-1.5 py-0.5 text-xs font-semibold text-slate-600">
+                                        {item.jenis_aset}
+                                    </span>
+                                )}
                             </button>
                         ))
                     )}
@@ -924,7 +929,7 @@ export default function Index({ units, filter, tahunList, asalList, kondisiList,
 
             </div>
 
-            <Modal isOpen={modalInput} onClose={tutupInput} title="INPUT DATA INVENTARIS MANUAL">
+            <Modal isOpen={modalInput} onClose={tutupInput} title="INPUT DATA INVENTARIS MANUAL" maxWidth="4xl">
                 <form
                     onSubmit={simpanInput}
                     encType="multipart/form-data"
@@ -1260,7 +1265,7 @@ export default function Index({ units, filter, tahunList, asalList, kondisiList,
                 </form>
             </Modal>
 
-            <Modal isOpen={modalEdit !== null} onClose={tutupEdit} title="EDIT DATA INVENTARIS">
+            <Modal isOpen={modalEdit !== null} onClose={tutupEdit} title="EDIT DATA INVENTARIS" maxWidth="4xl">
                 <form onSubmit={simpanEdit} className="space-y-3">
                     <WajibNote />
 
