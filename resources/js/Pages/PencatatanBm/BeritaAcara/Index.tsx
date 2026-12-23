@@ -82,7 +82,7 @@ export default function Index({ daftar, total, search, canCetak }: Props) {
                         <>
                         <ul className="divide-y divide-slate-100 md:hidden">
                             {daftarTampil.map((item) => (
-                                <li key={item.id} className="space-y-2 p-4">
+                                <li key={item.id} className="space-y-2 p-4 even:bg-slate-50/60">
                                     <div className="flex items-start justify-between gap-2">
                                         <span className="font-mono text-xs font-bold text-blue-700">{item.nomor ?? 'Nomor belum diisi'}</span>
                                         <span className="text-right text-xs text-slate-500">{item.tanggal ?? '-'}</span>
@@ -130,7 +130,7 @@ export default function Index({ daftar, total, search, canCetak }: Props) {
                                 </thead>
                                 <tbody>
                                     {daftarTampil.map((item, index) => (
-                                        <tr key={item.id} className="border-b border-slate-50 last:border-0">
+                                        <tr key={item.id} className="border-b border-slate-50 last:border-0 even:bg-slate-50/60">
                                             <td className="px-4 py-3 text-slate-500">{index + 1}</td>
                                             <td className="px-4 py-3 font-mono text-xs text-slate-700">{item.no_urut || '[Belum Diisi]'}</td>
                                             <td className="px-4 py-3 font-mono text-xs text-slate-700">{item.nomor ?? '-'}</td>

@@ -40,7 +40,7 @@
     table.kop { width: 100%; border-collapse: collapse; text-align: center; }
     table.kop td { vertical-align: middle; padding: 0; }
     .kop-logo { width: 27mm; }
-    .kop-logo img { width: 25mm; height: 30mm; }
+    .kop-logo img { width: 25mm; height: auto; }
     .kop-teks { font-family: 'Times New Roman', 'Times', serif; }
     /* Baris pertama menempel garis pembatas, jadi tidak perlu margin bawah. */
     .kop-teks h1 { font-family: 'Times New Roman', 'Times', serif; font-size: 15px; font-weight: bold; margin: 0; text-transform: uppercase; }

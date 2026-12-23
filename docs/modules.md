@@ -186,7 +186,9 @@ menjelaskan **struktur dan pemetaan**.
   urut, nomor surat lengkap, barang, register, kondisi, penerima, dan tanggal.
   Nomor surat **terbit otomatis** saat BAST dibuat dari Buku Penyaluran, jadi
   halaman ini hanya-baca: tidak ada aksi `Input No`/`Edit No`/`Batalkan`, kolom
-  terakhir berisi status `Selesai`. Koreksi nomor tetap tersedia di backend
+  terakhir berisi status `Selesai`. Baris tabel dan kartu mobile memakai latar
+  selang-seling tipis (`even:bg-slate-50/60`) agar mudah ditelusuri. Koreksi
+  nomor tetap tersedia di backend
   (`PUT`/`DELETE berita-acara/{dokumen}`) untuk kebutuhan audit, tanpa tombol UI.
   Seluruh rekap bisa diekspor ke Excel.
 - **Kartu Inventaris Ruangan / Buku Inventaris / Labeling**: cetak langsung dari

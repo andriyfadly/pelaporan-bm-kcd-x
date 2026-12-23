@@ -402,6 +402,33 @@ export default function AppLayout({ title = 'Dashboard', children }: Props) {
     const [openLaporan, setOpenLaporan] = usePersistedSection('laporan', isLaporanActive);
     const [openRealisasiBm, setOpenRealisasiBm] = usePersistedSection('realisasiBm', isRealisasiBmActive);
 
+    // Sidebar bersifat akordeon: membuka satu seksi utama menutup seksi utama lain.
+    const toggleSection = (section: SidebarSection, open: boolean): void => {
+        const sections: Array<[SidebarSection, boolean, (value: boolean) => void]> = [
+            ['bhp', openBhp, setOpenBhp],
+            ['master', openMaster, setOpenMaster],
+            ['masterDataAset', openMasterDataAset, setOpenMasterDataAset],
+            ['pencatatan', openPencatatan, setOpenPencatatan],
+            ['laporan', openLaporan, setOpenLaporan],
+            ['realisasiBm', openRealisasiBm, setOpenRealisasiBm],
+        ];
+        for (const [key, isOpen, setter] of sections) {
+            if (key === section) setter(open);
+            else if (open && isOpen) setter(false);
+        }
+    };
+
+    useEffect(() => {
+        if (isBhpActive) toggleSection('bhp', true);
+        else if (isMasterActive) toggleSection('master', true);
+        else if (isMasterDataActive) toggleSection('masterDataAset', true);
+        else if (isPencatatanActive) toggleSection('pencatatan', true);
+        else if (isLaporanActive) toggleSection('laporan', true);
+        else if (isRealisasiBmActive) toggleSection('realisasiBm', true);
+        // Hanya bereaksi saat berpindah halaman, bukan saat render biasa.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [currentPath]);
+
     const sidebarNavRef = useRef<HTMLDivElement>(null);
 
     useLayoutEffect(() => {
@@ -590,7 +617,7 @@ export default function AppLayout({ title = 'Dashboard', children }: Props) {
                             >
                                 <button
                                     type="button"
-                                    onClick={() => setOpenMaster(!openMaster)}
+                                    onClick={() => toggleSection('master', !openMaster)}
                                     aria-expanded={openMaster}
                                     aria-controls="nav-master"
                                     className={`w-full flex items-center justify-between px-3.5 py-3 rounded-xl text-sm font-semibold transition cursor-pointer ${isMasterActive
@@ -699,7 +726,7 @@ export default function AppLayout({ title = 'Dashboard', children }: Props) {
                             >
                                 <button
                                     type="button"
-                                    onClick={() => setOpenLaporan(!openLaporan)}
+                                    onClick={() => toggleSection('laporan', !openLaporan)}
                                     aria-expanded={openLaporan}
                                     aria-controls="nav-laporan"
                                     className={`w-full flex items-center justify-between px-3.5 py-3 rounded-xl text-sm font-semibold transition cursor-pointer ${isLaporanActive
@@ -735,7 +762,7 @@ export default function AppLayout({ title = 'Dashboard', children }: Props) {
                                 )}
                             </div>
 
-                            {canBhp && <BhpHtmlMenu currentPath={currentPath} collapsed={collapsed} openBhp={openBhp} setOpenBhp={setOpenBhp} permissions={permissions} periodeQuery={reportQuery} />}
+                            {canBhp && <BhpHtmlMenu currentPath={currentPath} collapsed={collapsed} openBhp={openBhp} setOpenBhp={(open) => toggleSection('bhp', open)} permissions={permissions} periodeQuery={reportQuery} />}
 
                             {canPencatatan && (
                                 <div
@@ -750,7 +777,7 @@ export default function AppLayout({ title = 'Dashboard', children }: Props) {
                                     )}
                                     <button
                                         type="button"
-                                        onClick={() => setOpenPencatatan(!openPencatatan)}
+                                        onClick={() => toggleSection('pencatatan', !openPencatatan)}
                                         aria-expanded={openPencatatan}
                                         aria-controls="nav-pencatatan"
                                         className={`w-full flex items-center justify-between px-3.5 py-3 rounded-xl text-sm font-semibold transition cursor-pointer ${isPencatatanActive
@@ -995,7 +1022,7 @@ export default function AppLayout({ title = 'Dashboard', children }: Props) {
                                 )}
                                 <button
                                     type="button"
-                                    onClick={() => setOpenRealisasiBm(!openRealisasiBm)}
+                                    onClick={() => toggleSection('realisasiBm', !openRealisasiBm)}
                                     aria-expanded={openRealisasiBm}
                                     aria-controls="nav-realisasi-bm"
                                     className={`w-full flex items-center justify-between px-3.5 py-3 rounded-xl text-sm font-semibold transition cursor-pointer ${isRealisasiBmActive
@@ -1048,7 +1075,7 @@ export default function AppLayout({ title = 'Dashboard', children }: Props) {
                                 )}
                             </div>
 
-                            {canBhp && <BhpHtmlMenu currentPath={currentPath} collapsed={collapsed} openBhp={openBhp} setOpenBhp={setOpenBhp} permissions={permissions} periodeQuery={reportQuery} />}
+                            {canBhp && <BhpHtmlMenu currentPath={currentPath} collapsed={collapsed} openBhp={openBhp} setOpenBhp={(open) => toggleSection('bhp', open)} permissions={permissions} periodeQuery={reportQuery} />}
 
                             {canPencatatan && (
                                 <div
@@ -1063,7 +1090,7 @@ export default function AppLayout({ title = 'Dashboard', children }: Props) {
                                     )}
                                     <button
                                         type="button"
-                                        onClick={() => setOpenPencatatan(!openPencatatan)}
+                                        onClick={() => toggleSection('pencatatan', !openPencatatan)}
                                         aria-expanded={openPencatatan}
                                         aria-controls="nav-pencatatan-user"
                                         className={`w-full flex items-center justify-between px-3.5 py-3 rounded-xl text-sm font-semibold transition cursor-pointer ${isPencatatanActive
@@ -1199,7 +1226,7 @@ export default function AppLayout({ title = 'Dashboard', children }: Props) {
                                 >
                                     <button
                                         type="button"
-                                        onClick={() => setOpenMasterDataAset(!openMasterDataAset)}
+                                        onClick={() => toggleSection('masterDataAset', !openMasterDataAset)}
                                         aria-expanded={openMasterDataAset}
                                         aria-controls="nav-master-data-aset"
                                         className={`w-full flex items-center justify-between px-3.5 py-3 rounded-xl text-sm font-semibold transition cursor-pointer ${isMasterDataActive

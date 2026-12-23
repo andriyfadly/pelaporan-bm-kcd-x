@@ -361,6 +361,9 @@ magick "$SRC" -define icon:auto-resize=16,32,48,64 public/favicon.ico
   ke section aktif yang expand saat pindah halaman, refresh, atau membuka drawer
   mobile. Pada tampilan sekolah, menu **Data Barang**, **Input Realisasi**, dan
   **Data Realisasi** dikelompokkan dalam collapse **Realisasi BM**.
+- Seksi utama sidebar bersifat akordeon: membuka satu seksi menutup seksi utama
+  lain yang sedang terbuka (termasuk saat pindah domain). Sub-grup BOS/BOPD di
+  dalam Distribusi BHP tetap dapat terbuka bersamaan.
 - Input berkas (`<input type="file">`): wajib beri border, background, dan
   utilitas `file:*` agar tombol pilih berkas terlihat jelas di Tailwind v4.
 - Tampilan tanggal: jangan tampilkan ISO mentah; pakai helper
